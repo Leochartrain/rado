@@ -146,6 +146,18 @@ public partial class RaftView : Node3D
                     break;
                 case Station.Anchor: Open(s, tile.Open); break;
                 case Station.Smelter: s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0; break;
+                case Station.Grill:
+                    s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0;
+                    foreach (var part in s.GetNode("Content").GetChildren().Cast<Node3D>()) part.Visible = part.Name == $"{tile.Melting}{tile.MeltLeft <= 0}";
+                    break;
+                case Station.Planter:
+                    foreach (var part in s.GetNode("Content").GetChildren().Cast<Node3D>())
+                    {
+                        part.Visible = part.Name == $"{tile.Melting}";
+                        float grown = Mathf.Clamp(1 - tile.MeltLeft / 260f, 0, 1);
+                        part.Scale = new Vector3(1, 0.25f + 0.75f * grown, 1);
+                    }
+                    break;
                 case Station.Streamer: s.GetNode<Node3D>("Flag").Rotation = new Vector3(0, -(w.Wind.Angle + raft.Yaw) + Mathf.Sin(time * 0.9f) * 0.06f, 0); break;
                 case Station.Lantern: s.GetNode<OmniLight3D>("Light").LightEnergy = _night * 1.8f; break;
             }
@@ -270,6 +282,7 @@ public partial class RopeView : MeshInstance3D
 {
     const int Segments = 20, Sides = 5;
     readonly ImmediateMesh _mesh = new();
+    public float Radius { get; init; } = 0.0075f;
 
     public override void _Ready()
     {
@@ -305,7 +318,7 @@ public partial class RopeView : MeshInstance3D
             {
                 Vector3 N(int s) { float g = Mathf.Tau * s / Sides; return side * Mathf.Cos(g) + up * Mathf.Sin(g); }
                 Vector3 n0 = N(j), n1 = N(j + 1);
-                const float r = 0.0075f;
+                float r = Radius;
                 void V(Vector3 n, Vector3 p) { _mesh.SurfaceSetNormal(n); _mesh.SurfaceAddVertex(p + n * r); }
                 V(n0, p0); V(n1, p1); V(n0, p1);
                 V(n0, p0); V(n1, p0); V(n1, p1);

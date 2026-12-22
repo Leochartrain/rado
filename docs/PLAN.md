@@ -128,6 +128,23 @@ Reste provisoire : sons synthétisés, pas de bras visibles pendant la nage, mou
 - **Sauvegarde version 3**, versions 1 et 2 encore lues (objets convertis).
 - **Mesure** 1080p, qualité moyenne : 123 img/s petit radeau, 107 grand radeau à étage, 101 en construisant, 137 sous l'eau.
 
+### Demandes de Léo du 2026-12-23, deuxième série
+**Fonds marins** (ADR 0009)
+- Relief : plaine vers -15 m, récifs vers -9 m, canyons vers -45 m ; rochers, coraux, forêts d'algues (on s'y cache du requin). La couleur et la lumière baissent avec la profondeur.
+- Épaves à fouiller : la première est près du départ, 3 à 5 coffres accessibles chacune. Seuls ces coffres donnent des engrenages de laiton.
+- Animaux : bancs de poissons, tortue qui mène à une épave non fouillée, méduses qui piquent, baleine qui passe.
+
+**Menus et fabrication**, inspirés du principe de Raft (onglets, liste, détail, table de recherche), avec les couleurs, icônes et règles de Rado
+- Fenêtre à cinq onglets : matériaux, outils, vivre à bord, naviguer, plonger.
+- **Table d'étude** : démonter un objet l'apprend. Sept recettes à débloquer, dont la fonderie, la lanterne et le grappin renforcé.
+- **Canne à pêche** (`Fishing.cs`), **gril**, **bac de culture**, **appât** contre le requin.
+- **Plongée** : palmes (vitesse ×1,4), bouteille d'air (souffle ×3), lampe automatique.
+- Barre de 7 cases : la canne est en [5], boire passe en [6], manger en [7].
+- **Sauvegarde version 5**, versions 1 à 4 encore lues.
+- Écart avec SPEC 5.6 : les recettes à étudier sont visibles d'avance, en grisé, avec ce qu'il faut étudier.
+
+Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras visibles pendant la nage.
+
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)
 1. **Q1, priorité** : après le PMV, d'abord la beauté (phase 2) ou d'abord plus de jeu (phase 3) ?
 2. **Q2, durée** : 12 à 18 h pour l'histoire, est-ce la bonne taille ?

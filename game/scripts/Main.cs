@@ -28,7 +28,9 @@ public partial class Main : Node3D
     ShoalsView _shoals = null!;
     Hud _hud = null!;
     Sounds _sounds = null!;
-    Node3D _body = null!, _held = null!, _spear = null!, _hammer = null!, _paddle = null!;
+    Node3D _body = null!, _held = null!, _spear = null!, _hammer = null!, _paddle = null!, _rod = null!, _float = null!;
+    RopeView _line = null!;
+    SpotLight3D _lamp = null!;
     Camera3D _cam = null!;
     HookModel _hookWorld = null!;
     RopeView _rope = null!;
@@ -80,6 +82,7 @@ public partial class Main : Node3D
         if (_args.ContainsKey("give"))
         {
             foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40);
+            if (!_args.ContainsKey("selftest")) _world.LearnAll();
             _world.Craft(Recipe.Still, new Cell(new Hex(1, -1), 0));
             _world.Craft(Recipe.Net, new Cell(new Hex(0, -1), 0));
             _world.Build(new Spot(Piece.Foundation, new Hex(-1, 0)));
@@ -109,7 +112,8 @@ public partial class Main : Node3D
             _placing = r;
         };
         _hud.PieceChosen += p => { _piece = p; Pieces(false); };
-        _hud.ItemUsed += i => { if (i == Item.Water) _world.Drink(); else if (i is Item.Potato or Item.Beet) _world.Eat(); };
+        _hud.ItemUsed += i => { if (i == Item.Water) _world.Drink(); else if (i == Item.Bait) _world.ThrowBait(); else _world.Eat(i); };
+        _hud.StudyAsked += i => _world.Study(i);
         AddChild(_menu = new PauseMenu(_settings));
         _menu.Resumed += () => Pause(false);
         _menu.Quit += Leave;
@@ -133,6 +137,15 @@ public partial class Main : Node3D
         _cam.AddChild(_paddle = new Node3D { Visible = false });
         _paddle.AddChild(new PaddleModel());
         _paddle.AddChild(new ArmModel(1, new Vector3(0.45f, -0.70f, 0.30f), 0.017f) { Position = new Vector3(0, 0.02f, 0) });
+        _cam.AddChild(_rod = new Node3D { Visible = false });
+        _rod.AddChild(Props.Tool(Recipe.Rod));
+        _rod.AddChild(new ArmModel(1, new Vector3(0.22f, -0.62f, 0.75f), 0.021f) { Position = new Vector3(0, -0.10f, 0) });
+        AddChild(_line = new RopeView { Visible = false, Radius = 0.0022f });
+        AddChild(_float = new Node3D { Visible = false });
+        Mats.Part(_float, Mats.Cyl(0.045f, 0.07f, 14), Mats.Cork, new Vector3(0, 0.01f, 0));
+        Mats.Part(_float, Mats.Cyl(0.046f, 0.03f, 14), Mats.Std(new Color(0.89f, 0.38f, 0.30f), 0.5f), new Vector3(0, 0.05f, 0));
+        Mats.Part(_float, Mats.Cyl(0.008f, 0.16f, 6), Mats.Std(Colors.White), new Vector3(0, 0.12f, 0));
+        _cam.AddChild(_lamp = new SpotLight3D { Position = new Vector3(0.15f, 0.12f, 0), LightColor = new Color(1, 0.86f, 0.62f), SpotRange = 26, SpotAngle = 34, SpotAttenuation = 0.7f, SpotAngleAttenuation = 0.8f, LightEnergy = 0 });
         _cam.AddChild(_ropeRight = new ArmModel(1, new Vector3(0.30f, -0.88f, -0.38f), 0.0075f));
         _cam.AddChild(_ropeLeft = new ArmModel(-1, new Vector3(0.40f, -0.85f, -0.40f), 0.0075f));
         BuildParticles();
@@ -148,6 +161,8 @@ public partial class Main : Node3D
             case "build": _tool = Tool.Hammer; break;
             case "pieces": _tool = Tool.Hammer; _hud.PiecesOpen = true; break;
             case "paddle": _world.Craft(Recipe.Paddle); _tool = Tool.Paddle; break;
+            case "study": _world.Craft(Recipe.Desk); _hud.InventoryOpen = true; _hud.Studying = true; break;
+            case "rod": _world.Craft(Recipe.Rod); _tool = Tool.Rod; _world.Fishing.Cast((-_cam.GlobalBasis.Z).S(), 0.3f); break;
             case "keys": _menu.Open(true); _menu.OpenTab(2); break;
             case "spear": _world.Craft(Recipe.Spear); _tool = Tool.Spear; break;
             case "pause": _menu.Open(true); break;
@@ -213,7 +228,7 @@ public partial class Main : Node3D
     void Wheel(int way)
     {
         if (_tool == Tool.Hammer) (_piece, _placing) = ((Piece)Mathf.PosMod((int)_piece + way, Enum.GetValues<Piece>().Length), null);
-        else Select((Tool)Mathf.PosMod((int)_tool + way, 4));
+        else Select((Tool)Mathf.PosMod((int)_tool + way, Enum.GetValues<Tool>().Length));
     }
 
     /// <summary>Left click for the tools that act at once; the hook charges in _PhysicsProcess.</summary>
@@ -238,6 +253,11 @@ public partial class Main : Node3D
         {
             if (!_world.HasPaddle) _hud.Say(T("paddle.missing"));
         }
+        else if (_tool == Tool.Rod)
+        {
+            if (!_world.HasTool(Recipe.Rod)) _hud.Say(T("rod.missing"));
+            else if (_world.Fishing.State != LineState.In) { _world.Fishing.Pull(); (_kick, _waitRelease) = (1, true); }
+        }
         else if (_world.Hook.State == HookState.Idle && (_world.Player.Swimming || _world.Shark.InReach)) Strike(false);
     }
 
@@ -257,6 +277,7 @@ public partial class Main : Node3D
         _tool = t;
         _waitRelease = true;
         _world.RecallHook();
+        _world.Fishing.Pull();
     }
 
     void Pause(bool on)
@@ -336,6 +357,7 @@ public partial class Main : Node3D
             case Act.Spear: Select(Tool.Spear); break;
             case Act.Hammer: Select(Tool.Hammer); break;
             case Act.Paddle: Select(Tool.Paddle); break;
+            case Act.Rod: Select(Tool.Rod); break;
             case Act.Drink: _world.Drink(); break;
             case Act.Eat: _world.Eat(); break;
             case Act.Help: _hud.ToggleHelp(); break;
@@ -351,9 +373,10 @@ public partial class Main : Node3D
         if (_paused) { _sounds.Reel(false, 0); return; }
         if ((_saveIn -= delta) <= 0) SaveNow();
         bool held = Keys.Held(Act.Main) && Playing;
-        if (_tool != Tool.Hook || !Playing || _world.Player.Swimming) { _charging = false; _charge = 0; }
+        bool rod = _tool == Tool.Rod && _world.HasTool(Recipe.Rod) && _world.Fishing.State == LineState.In;
+        if (_tool != Tool.Hook && !rod || !Playing || _world.Player.Swimming) { _charging = false; _charge = 0; }
         if (!held) _waitRelease = false;
-        bool press = held && !_waitRelease && _tool == Tool.Hook && !_world.Player.Swimming;
+        bool press = held && !_waitRelease && (_tool == Tool.Hook || rod) && !_world.Player.Swimming;
         bool reel = false;
         if (_args.ContainsKey("demo")) reel = Bot();
         else if (_world.Hook.State == HookState.Idle)
@@ -426,6 +449,7 @@ public partial class Main : Node3D
     {
         _charging = false;
         _charge = 0;
+        if (_tool == Tool.Rod) { if (_world.Fishing.Cast((-_cam.GlobalBasis.Z).S(), charge)) { _sounds.Play("throw", -6); _kick = -0.6f; } return; }
         if (_world.ThrowHook(_held.GlobalPosition.S(), (-_cam.GlobalBasis.Z).S(), charge)) { _sounds.Play("throw"); _kick = -1; }
     }
 
@@ -471,6 +495,16 @@ public partial class Main : Node3D
             case GameEventKind.HookCaught: _sounds.Play("catch", -2); _kick = 1; break;
             case GameEventKind.HookReleased: _sounds.Play("snap", -2); _kick = -0.7f; break;
             case GameEventKind.Built or GameEventKind.Crafted or GameEventKind.CrateOpened or GameEventKind.BarrelOpened or GameEventKind.Repaired: _sounds.Play("wood"); break;
+            case GameEventKind.LineCast: _sounds.Play("splash", -18); return;
+            case GameEventKind.LineIn: return;
+            case GameEventKind.FishBites: _sounds.Play("splash", -6); break;
+            case GameEventKind.FishGone: break;
+            case GameEventKind.FishCaught: _sounds.Play("catch", -4); return;
+            case GameEventKind.DeskOpened: Bag(true); _hud.Studying = true; return;
+            case GameEventKind.Studied: _sounds.Play("wood", -8); return;
+            case GameEventKind.Learned: _sounds.Play("gain", -4); _hud.Say(T("ev.Learned", T("recipe." + e.Recipe)), 6); return;
+            case GameEventKind.BaitThrown: _sounds.Play("throw", -2); break;
+            case GameEventKind.Cooked or GameEventKind.Grown or GameEventKind.CookStarted or GameEventKind.Planted: _sounds.Play("wood", -8); break;
             case GameEventKind.Drank or GameEventKind.Ate: _sounds.Play("drink"); break;
             case GameEventKind.Fainted: _hud.Blackout(); break;
             case GameEventKind.Collected or GameEventKind.NetCaught or GameEventKind.StillReady or GameEventKind.GullGift: _sounds.Play("gain", -10); break;
@@ -563,7 +597,24 @@ public partial class Main : Node3D
         float pull = _thrust > 0 ? Mathf.Sin((1 - _thrust) * Mathf.Tau) : 0;
         _paddle.Position = new Vector3(0.30f, -0.16f - go * 0.16f, -0.52f - pull * 0.16f);
         _paddle.RotationDegrees = new Vector3(18 + pull * 38, 0, 24 - go * 18);
+        DrawRod(dt);
         if (_tool == Tool.Hook && go > 0) _held.Position += new Vector3(-0.05f, 0.02f, -0.30f) * go;
+    }
+
+    void DrawRod(float dt)
+    {
+        var fish = _world.Fishing;
+        bool have = _tool == Tool.Rod && _world.HasTool(Recipe.Rod), outside = have && fish.State != LineState.In;
+        _rod.Visible = have && !_world.Player.Swimming;
+        float bite = fish.State == LineState.Biting ? 1 : 0, lift = _tool == Tool.Rod ? _charge : 0;
+        _rod.Position = new Vector3(0.27f, -0.26f + Mathf.Max(0, _kick) * 0.06f, -0.46f);
+        _rod.RotationDegrees = new Vector3(-38 + lift * 62 + Mathf.Max(0, _kick) * 26 - bite * (7 + Mathf.Sin((float)_elapsed * 34) * 2), 0, 6);
+        _line.Visible = _float.Visible = outside && _rod.Visible;
+        if (!_line.Visible) return;
+        _float.Position = fish.Float.G();
+        _float.Rotation = new Vector3(Mathf.Sin((float)_elapsed * 1.7f) * 0.15f, 0, Mathf.Cos((float)_elapsed * 1.3f) * 0.15f + bite * 0.6f);
+        var tip = _rod.GlobalTransform * new Vector3(0, 1.75f, -0.14f);
+        _line.Draw(_rod.GlobalTransform * new Vector3(0, 1.05f, -0.04f), tip, _float.Position + Vector3.Up * 0.08f, bite > 0 ? 1 : 0.35f, 0);
     }
 
     /// <summary>What the hammer would act on: floor underfoot by the view ray, places and pieces by the rules of the sim.</summary>
@@ -628,6 +679,12 @@ public partial class Main : Node3D
         if (_tool == Tool.Hammer && !_world.Player.Swimming) return HammerHint();
         if (_tool == Tool.Spear && !_world.HasSpear) return T("spear.missing");
         if (_tool == Tool.Paddle && !_world.HasPaddle) return T("paddle.missing");
+        if (_tool == Tool.Rod && !_world.Player.Swimming)
+        {
+            if (!_world.HasTool(Recipe.Rod)) return T("rod.missing");
+            if (_world.Fishing.State == LineState.Biting) return T("rod.bite");
+            if (_world.Fishing.State == LineState.Waiting) return T("rod.wait");
+        }
         var r = _world.InReach();
         if (r.Gull != null) return T("hint.gull", r.Gull.Fed);
         if (r.Station is { } cell) return StationHint(_world.Raft.TileAt(cell)!);
@@ -656,10 +713,12 @@ public partial class Main : Node3D
             case Station.SolarStill:
                 return tile.StillWater >= 1 ? T("still.ready", (int)tile.StillWater) : _world.IsDaylight ? T("still.wait", (int)(tile.StillWater * 100)) : T("still.night");
             case Station.Anchor: return T(tile.Open ? "anchor.up" : "anchor.down");
-            case Station.Smelter:
-                if (tile.MeltLeft > 0) return T("smelter.wait", Mathf.CeilToInt(tile.MeltLeft));
-                if (tile.Melting is { } done) return T("smelter.ready", T("item." + Recipes.Smelting[done]).ToLowerInvariant());
-                return _world.NextToMelt() is { } raw ? T("smelter.start", T("item." + raw).ToLowerInvariant()) : T("smelter.empty");
+            case Station.Desk: return T("desk.open");
+            case Station.Smelter or Station.Grill or Station.Planter:
+                string kind = tile.Station.ToString().ToLowerInvariant();
+                if (tile.MeltLeft > 0) return T(kind + ".wait", Mathf.CeilToInt(tile.MeltLeft));
+                if (tile.Melting is { } done) return T("smelter.ready", T("item." + Recipes.Turns(tile.Station)[done]).ToLowerInvariant());
+                return _world.NextFor(tile.Station) is { } raw ? T(kind + ".start", T("item." + raw).ToLowerInvariant()) : T(kind + ".empty");
             default:
                 if (!tile.Open) return T("sail.set");
                 float d = N.Vector2.Dot(_world.Raft.SailDirection(tile), _world.Wind.Direction);

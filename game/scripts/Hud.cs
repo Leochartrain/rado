@@ -7,7 +7,7 @@ using static Rado.Client.Txt;
 
 namespace Rado.Client;
 
-public enum Tool { Hook, Spear, Hammer, Paddle }
+public enum Tool { Hook, Spear, Hammer, Paddle, Rod }
 
 /// <summary>Provisional HUD: needs, hotbar, messages, inventory. The final interface is diegetic (SPEC 5.11).</summary>
 public partial class Hud : CanvasLayer
@@ -18,6 +18,7 @@ public partial class Hud : CanvasLayer
     public event Action<Recipe>? CraftAsked;
     public event Action<Item>? ItemUsed;
     public event Action<Piece>? PieceChosen;
+    public event Action<Item>? StudyAsked;
 
     ProgressBar _health = null!, _thirst = null!, _hunger = null!, _charge = null!, _breath = null!;
     Label _hint = null!, _log = null!, _clock = null!, _fps = null!, _about = null!;
@@ -28,10 +29,20 @@ public partial class Hud : CanvasLayer
     readonly List<(string text, double until)> _messages = [];
     readonly List<SubViewport> _studios = [];
     readonly Dictionary<Item, (Button slot, Label count)> _slots = [];
-    readonly Dictionary<Recipe, (Button make, Label cost)> _recipes = [];
+    readonly Dictionary<Recipe, (Button pick, Label state)> _recipes = [];
+    readonly Dictionary<Craftbook, (Button tab, Control list)> _tabs = [];
+    readonly Dictionary<Item, (Button study, Label state)> _studies = [];
+    readonly Dictionary<Item, Texture2D> _itemPics = [];
+    readonly Dictionary<Recipe, Texture2D> _recipePics = [];
+    readonly List<(Control line, TextureRect pic, Label name, Label count)> _needs = [];
+    Control _craftPane = null!, _studyPane = null!;
+    Label _craftTitle = null!, _bigName = null!, _bigAbout = null!, _plans = null!;
+    TextureRect _bigPic = null!;
+    Button _make = null!;
+    Recipe _picked;
     readonly Dictionary<Piece, (Button pick, Label cost)> _pieces = [];
     readonly List<(PanelContainer box, Label key, Label count)> _bar = [];
-    static readonly Act[] BarKeys = [Act.Hook, Act.Spear, Act.Hammer, Act.Paddle, Act.Drink, Act.Eat];
+    static readonly Act[] BarKeys = [Act.Hook, Act.Spear, Act.Hammer, Act.Paddle, Act.Rod, Act.Drink, Act.Eat];
     double _now;
     int _studioFrames = 30;
 
@@ -40,10 +51,13 @@ public partial class Hud : CanvasLayer
     public bool InventoryOpen
     {
         get => _inventory.Visible;
-        set { _inventory.Visible = value; _studioFrames = 3; _about.Text = T("inv.hover"); }
+        set { _inventory.Visible = value; _studioFrames = 3; _about.Text = T("inv.hover"); Studying = false; }
     }
-    /// <summary>For the self-test: the button that makes this recipe, or the slot of this item.</summary>
-    public Button ButtonOf(Recipe r) => _recipes[r].make;
+    /// <summary>The desk takes the place of the recipes.</summary>
+    public bool Studying { get => _studyPane.Visible; set => (_studyPane.Visible, _craftPane.Visible) = (value, !value); }
+    /// <summary>For the self-test: the button that makes this recipe (its page opened), or the slot of this item.</summary>
+    public Button ButtonOf(Recipe r) { Pick(r); return _make; }
+    public Button StudyButton(Item i) => _studies[i].study;
     public Button ButtonOf(Item i) => _slots[i].slot;
     public Button ButtonOf(Piece p) => _pieces[p].pick;
     public bool PiecesOpen { get => _pieceMenu.Visible; set { _pieceMenu.Visible = value; _studioFrames = 3; } }
@@ -112,9 +126,9 @@ public partial class Hud : CanvasLayer
     {
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
         row.AddThemeConstantOverride("separation", 8);
-        Place(row, Control.LayoutPreset.CenterBottom, new Vector2(-320, -118), new Vector2(640, 88));
+        Place(row, Control.LayoutPreset.CenterBottom, new Vector2(-368, -118), new Vector2(736, 88));
         root.AddChild(row);
-        Node3D[] models = [new HookModel(), new SpearModel(), new HammerModel(), new PaddleModel(), Props.Item(Item.Water), Props.Item(Item.Potato)];
+        Node3D[] models = [new HookModel(), new SpearModel(), new HammerModel(), new PaddleModel(), Props.Tool(Recipe.Rod), Props.Item(Item.Water), Props.Item(Item.Potato)];
         for (int i = 0; i < models.Length; i++)
         {
             var box = new PanelContainer { CustomMinimumSize = new Vector2(88, 88), MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -129,7 +143,7 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    // --- Inventory ------------------------------------------------------------------------------
+    // --- Bag, crafting and study -------------------------------------------------------------------
 
     void BuildInventory(Control root)
     {
@@ -146,57 +160,182 @@ public partial class Hud : CanvasLayer
         both.AddThemeConstantOverride("separation", 24);
         center.AddChild(both);
 
-        var bag = Panel(both, 590);
+        BuildCraft(both);
+        BuildStudy(both);
+        var bag = Panel(both, 640);
         Title(bag, T("inv.title"));
-        var grid = new GridContainer { Columns = 5 };
-        grid.AddThemeConstantOverride("h_separation", 10);
-        grid.AddThemeConstantOverride("v_separation", 10);
+        var grid = new GridContainer { Columns = 6 };
+        grid.AddThemeConstantOverride("h_separation", 8);
+        grid.AddThemeConstantOverride("v_separation", 8);
         bag.AddChild(grid);
         foreach (var item in Enum.GetValues<Item>())
         {
-            var b = Slot(108);
+            var b = Slot(98);
             grid.AddChild(b);
-            var pic = Picture(Props.Item(item), 92);
+            var pic = Picture(Props.Item(item), 82);
+            _itemPics[item] = pic.Texture;
             pic.SetAnchorsPreset(Control.LayoutPreset.FullRect);
             b.AddChild(pic);
-            var n = Text(b, 22);
-            Place(n, Control.LayoutPreset.BottomRight, new Vector2(-70, -36), new Vector2(60, 30));
+            var n = Text(b, 21);
+            Place(n, Control.LayoutPreset.BottomRight, new Vector2(-70, -34), new Vector2(62, 30));
             n.HorizontalAlignment = HorizontalAlignment.Right;
             b.MouseEntered += () => _about.Text = $"{T("item." + item)}\n{T("about." + item)}";
             b.Pressed += () => ItemUsed?.Invoke(item);
             _slots[item] = (b, n);
         }
-        _about = Text(bag, 19);
-        _about.CustomMinimumSize = new Vector2(580, 84);
+        _about = Text(bag, 18);
+        _about.CustomMinimumSize = new Vector2(600, 80);
         _about.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _note = Text(bag, 16);
+        _note.CustomMinimumSize = new Vector2(600, 0);
+        _note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _note.Modulate = new Color(1, 1, 1, 0.7f);
+        // Recipe details borrow the pictures of the bag.
+        Pick(Recipe.Rope);
+    }
 
-        var craft = Panel(both, 1010);
-        Title(craft, T("craft.title"));
-        var list = new GridContainer { Columns = 2 };
-        list.AddThemeConstantOverride("h_separation", 24);
-        list.AddThemeConstantOverride("v_separation", 8);
-        craft.AddChild(list);
-        foreach (var r in Enum.GetValues<Recipe>())
+    /// <summary>Tabs, the recipes of one tab, and the details of one recipe.</summary>
+    void BuildCraft(Control parent)
+    {
+        var panel = Panel(parent, 860);
+        _craftPane = (Control)panel.GetParent();
+        _craftTitle = Text(panel, 28);
+        _craftTitle.AddThemeColorOverride("font_color", Saffron);
+        var row = new HBoxContainer { CustomMinimumSize = new Vector2(0, 560) };
+        row.AddThemeConstantOverride("separation", 18);
+        panel.AddChild(row);
+        var tabs = new VBoxContainer();
+        tabs.AddThemeConstantOverride("separation", 10);
+        row.AddChild(tabs);
+        var lists = new Control { CustomMinimumSize = new Vector2(350, 0) };
+        row.AddChild(lists);
+        foreach (var page in Enum.GetValues<Craftbook>())
         {
-            var row = new HBoxContainer { CustomMinimumSize = new Vector2(492, 0) };
-            row.AddThemeConstantOverride("separation", 10);
-            list.AddChild(row);
-            row.AddChild(Picture(RecipeModel(r), 76));
-            var text = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
-            row.AddChild(text);
-            Text(text, 20).Text = T("recipe." + r);
-            var cost = Text(text, 15);
-            cost.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            var make = Slot(0);
-            make.CustomMinimumSize = new Vector2(112, 46);
-            make.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-            make.AddThemeFontSizeOverride("font_size", 17);
-            make.Pressed += () => CraftAsked?.Invoke(r);
-            row.AddChild(make);
-            _recipes[r] = (make, cost);
+            var tab = Slot(84);
+            tab.TooltipText = T("tab." + page);
+            tabs.AddChild(tab);
+            var icon = Picture(TabModel(page), 70);
+            icon.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            tab.AddChild(icon);
+            var list = new VBoxContainer { Visible = false };
+            list.AddThemeConstantOverride("separation", 8);
+            list.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            lists.AddChild(list);
+            _tabs[page] = (tab, list);
+            tab.Pressed += () => Pick(Enum.GetValues<Recipe>().First(r => Recipes.Page(r) == page));
+            foreach (var r in Enum.GetValues<Recipe>().Where(r => Recipes.Page(r) == page))
+            {
+                var b = Slot(0);
+                b.CustomMinimumSize = new Vector2(350, 72);
+                list.AddChild(b);
+                var pic = Picture(RecipeModel(r), 62);
+                _recipePics[r] = pic.Texture;
+                Place(pic, Control.LayoutPreset.CenterLeft, new Vector2(6, -31), new Vector2(62, 62));
+                b.AddChild(pic);
+                var name = Text(b, 20);
+                name.Text = T("recipe." + r);
+                name.VerticalAlignment = VerticalAlignment.Center;
+                Place(name, Control.LayoutPreset.CenterLeft, new Vector2(80, -20), new Vector2(230, 40));
+                var state = Text(b, 20);
+                state.HorizontalAlignment = HorizontalAlignment.Right;
+                state.VerticalAlignment = VerticalAlignment.Center;
+                Place(state, Control.LayoutPreset.CenterRight, new Vector2(-44, -20), new Vector2(34, 40));
+                b.Pressed += () => Pick(r);
+                _recipes[r] = (b, state);
+            }
         }
-        _note = Text(craft, 17);
-        _note.Modulate = new Color(1, 1, 1, 0.75f);
+        var detail = new VBoxContainer { CustomMinimumSize = new Vector2(340, 0) };
+        detail.AddThemeConstantOverride("separation", 10);
+        row.AddChild(detail);
+        _bigPic = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, CustomMinimumSize = new Vector2(340, 170) };
+        detail.AddChild(_bigPic);
+        _bigName = Text(detail, 25, centered: true);
+        _bigAbout = Text(detail, 17);
+        _bigAbout.CustomMinimumSize = new Vector2(340, 74);
+        _bigAbout.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        var needs = new VBoxContainer { CustomMinimumSize = new Vector2(0, 176) };
+        needs.AddThemeConstantOverride("separation", 4);
+        detail.AddChild(needs);
+        for (int i = 0; i < 4; i++)
+        {
+            var line = new HBoxContainer();
+            line.AddThemeConstantOverride("separation", 10);
+            needs.AddChild(line);
+            var pic = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, CustomMinimumSize = new Vector2(40, 40) };
+            line.AddChild(pic);
+            var name = Text(line, 18);
+            name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            _needs.Add((line, pic, name, Text(line, 18)));
+        }
+        _make = Slot(0);
+        _make.CustomMinimumSize = new Vector2(340, 56);
+        _make.AddThemeFontSizeOverride("font_size", 21);
+        _make.AddThemeStyleboxOverride("normal", Style(new Color(0.50f, 0.34f, 0.09f, 0.95f), 6));
+        _make.AddThemeStyleboxOverride("hover", Style(new Color(0.66f, 0.45f, 0.12f, 1), 6));
+        _make.Pressed += () => CraftAsked?.Invoke(_picked);
+        detail.AddChild(_make);
+    }
+
+    static Node3D TabModel(Craftbook page) => page switch
+    {
+        Craftbook.Materials => Props.Item(Item.Rope), Craftbook.Tools => new HammerModel(), Craftbook.Living => Props.Station(Station.SolarStill),
+        Craftbook.Sailing => RaisedSail(), _ => Props.Tool(Recipe.Flippers),
+    };
+
+    void Pick(Recipe r)
+    {
+        _picked = r;
+        var page = Recipes.Page(r);
+        foreach (var (p, (tab, list)) in _tabs)
+        {
+            list.Visible = p == page;
+            tab.AddThemeStyleboxOverride("normal", p == page ? SlotOn : TabOff);
+        }
+        foreach (var (other, (b, _)) in _recipes) b.AddThemeStyleboxOverride("normal", other == r ? SlotOn : TabOff);
+        _craftTitle.Text = T("tab." + page).ToUpperInvariant();
+        _bigPic.Texture = _recipePics[r];
+        _bigName.Text = T("recipe." + r);
+        _bigAbout.Text = T("make." + r);
+        var cost = Recipes.Cost(r);
+        for (int i = 0; i < _needs.Count; i++)
+        {
+            _needs[i].line.Visible = i < cost.Count;
+            if (i >= cost.Count) continue;
+            _needs[i].pic.Texture = _itemPics[cost[i].item];
+            _needs[i].name.Text = T("item." + cost[i].item);
+        }
+    }
+
+    /// <summary>The desk: what can be taken apart, and what it would teach.</summary>
+    void BuildStudy(Control parent)
+    {
+        var panel = Panel(parent, 760);
+        _studyPane = (Control)panel.GetParent();
+        _studyPane.Visible = false;
+        Title(panel, T("study.title"));
+        var intro = Text(panel, 18);
+        intro.Text = T("study.intro");
+        intro.CustomMinimumSize = new Vector2(716, 0);
+        intro.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        var grid = new GridContainer { Columns = 5 };
+        grid.AddThemeConstantOverride("h_separation", 10);
+        grid.AddThemeConstantOverride("v_separation", 10);
+        panel.AddChild(grid);
+        foreach (var item in Recipes.Studies)
+        {
+            var b = Slot(0);
+            b.CustomMinimumSize = new Vector2(135, 134);
+            grid.AddChild(b);
+            var pic = Picture(Props.Item(item), 84);
+            Place(pic, Control.LayoutPreset.CenterTop, new Vector2(-42, 4), new Vector2(84, 84));
+            b.AddChild(pic);
+            var state = Text(b, 15, centered: true);
+            Place(state, Control.LayoutPreset.TopWide, new Vector2(0, 86), new Vector2(0, 44));
+            b.Pressed += () => StudyAsked?.Invoke(item);
+            _studies[item] = (b, state);
+        }
+        _plans = Text(panel, 18);
+        _plans.CustomMinimumSize = new Vector2(716, 190);
     }
 
     // --- Building pieces ------------------------------------------------------------------------
@@ -244,7 +383,10 @@ public partial class Hud : CanvasLayer
     static VBoxContainer Panel(Control parent, float width)
     {
         var p = new PanelContainer { CustomMinimumSize = new Vector2(width, 0) };
-        p.AddThemeStyleboxOverride("panel", Style(Petrol with { A = 0.93f }, 22));
+        var frame = Style(Petrol with { A = 0.93f }, 22);
+        frame.SetBorderWidthAll(2);
+        frame.BorderColor = new Color(0.72f, 0.52f, 0.22f, 0.65f);
+        p.AddThemeStyleboxOverride("panel", frame);
         parent.AddChild(p);
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 14);
@@ -275,6 +417,7 @@ public partial class Hud : CanvasLayer
     {
         Recipe.Spear => new SpearModel(), Recipe.Paddle => new PaddleModel(), Recipe.ReinforcedHook => new HookModel(),
         Recipe.SeaweedRope => Props.Item(Item.Rope),
+        Recipe.Rod or Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Props.Tool(r),
         Recipe.Sail => RaisedSail(),
         _ => Recipes.Makes(r) is var (item, _) ? Props.Item(item) : Props.Station(Recipes.Places(r)),
     };
@@ -377,10 +520,10 @@ public partial class Hud : CanvasLayer
         for (int i = 0; i < _bar.Count; i++)
         {
             var (box, _, count) = _bar[i];
-            bool on = i == (int)tool, have = (Tool)i switch { Tool.Spear => w.HasSpear, Tool.Paddle => w.HasPaddle, _ => true };
+            bool on = i == (int)tool, have = (Tool)i switch { Tool.Spear => w.HasSpear, Tool.Paddle => w.HasPaddle, Tool.Rod => w.HasTool(Recipe.Rod), _ => true };
             box.AddThemeStyleboxOverride("panel", on ? SlotOn : SlotOff);
             box.Modulate = have ? Colors.White : new Color(1, 1, 1, 0.35f);
-            if (i >= 4) count.Text = $"{(i == 4 ? w.Inventory[Item.Water] : w.Inventory[Item.Potato] + w.Inventory[Item.Beet])}";
+            if (i >= 5) count.Text = $"{(i == 5 ? w.Inventory[Item.Water] : w.Inventory.Counts.Where(c => Recipes.Meal(c.Key) != null).Sum(c => c.Value))}";
         }
         if (InventoryOpen)
         {
@@ -390,19 +533,51 @@ public partial class Hud : CanvasLayer
                 count.Text = n > 0 ? $"{n}" : "";
                 slot.Modulate = n > 0 ? Colors.White : new Color(1, 1, 1, 0.35f);
             }
-            foreach (var (r, (make, cost)) in _recipes)
-            {
-                bool done = w.Owned(r);
-                cost.Text = CostText(w, Recipes.Cost(r));
-                make.Text = T(done ? "craft.done" : Recipes.Places(r) != Station.None ? "craft.place" : "craft.make");
-                make.Disabled = done || !w.Inventory.Has(Recipes.Cost(r));
-            }
+            if (Studying) RefreshStudy(w); else RefreshCraft(w);
         }
         // Textures finish loading during the first frames: take the pictures again for a moment.
         if (_studioFrames > 0 && _studioFrames-- > 0)
             foreach (var v in _studios) v.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
     }
 
+    void RefreshCraft(World w)
+    {
+        foreach (var (r, (pick, state)) in _recipes)
+        {
+            bool known = w.Knows(r), can = known && !w.Owned(r) && w.Inventory.Has(Recipes.Cost(r));
+            state.Text = !known ? "?" : w.Owned(r) ? "✓" : can ? "●" : "";
+            state.Modulate = can ? Saffron : Colors.White;
+            pick.Modulate = known ? Colors.White : new Color(1, 1, 1, 0.45f);
+        }
+        var cost = Recipes.Cost(_picked);
+        for (int i = 0; i < cost.Count; i++)
+        {
+            var (_, _, _, count) = _needs[i];
+            int have = w.Inventory[cost[i].item];
+            count.Text = $"{have} / {cost[i].n}";
+            count.Modulate = have >= cost[i].n ? Leaf : Coral;
+        }
+        bool knows = w.Knows(_picked), done = w.Owned(_picked);
+        _bigAbout.Text = knows ? T("make." + _picked) : T("craft.locked", string.Join(", ", Recipes.Study(_picked).Where(i => !w.Studied.Contains(i)).Select(i => T("item." + i).ToLowerInvariant())));
+        _make.Text = T(!knows ? "craft.unknown" : done ? "craft.done" : Recipes.Places(_picked) != Station.None ? "craft.place" : "craft.make");
+        _make.Disabled = !knows || done || !w.Inventory.Has(cost);
+    }
+
+    void RefreshStudy(World w)
+    {
+        foreach (var (item, (study, state)) in _studies)
+        {
+            bool done = w.Studied.Contains(item), have = w.Inventory[item] > 0;
+            state.Text = T("item." + item) + "\n" + T(done ? "study.done" : have ? "study.do" : "study.missing");
+            state.Modulate = done ? Leaf : have ? Saffron : Colors.White;
+            study.Disabled = done || !have;
+            study.Modulate = done || have ? Colors.White : new Color(1, 1, 1, 0.45f);
+        }
+        _plans.Text = string.Join("\n", Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).Count > 0).Select(r =>
+            $"{(w.Knows(r) ? "✓" : "?")}  {T("recipe." + r)} : {string.Join(" + ", Recipes.Study(r).Select(i => T("item." + i).ToLowerInvariant() + (w.Studied.Contains(i) ? " ✓" : "")))}"));
+    }
+
+    static readonly StyleBoxFlat TabOff = Style(new Color(0.09f, 0.21f, 0.23f, 0.9f), 6);
     static readonly StyleBoxFlat SlotOff = Style(Petrol, 8), SlotOn = Framed();
     static StyleBoxFlat Framed() { var s = Style(Petrol with { A = 0.9f }, 8); s.SetBorderWidthAll(3); s.BorderColor = Saffron; return s; }
 

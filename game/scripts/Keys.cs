@@ -6,7 +6,7 @@ using Godot;
 namespace Rado.Client;
 
 /// <summary>Everything the player can bind to a key or a mouse button. Escape and the wheel stay fixed.</summary>
-public enum Act { Forward, Back, Left, Right, Up, Dive, Main, Second, Use, Turn, Remove, Bag, Help, Hook, Spear, Hammer, Paddle, Drink, Eat }
+public enum Act { Forward, Back, Left, Right, Up, Dive, Main, Second, Use, Turn, Remove, Bag, Help, Hook, Spear, Hammer, Paddle, Rod, Drink, Eat }
 
 /// <summary>Key bindings, by physical position. Positive code: key; negative: mouse button.</summary>
 public static class Keys
@@ -17,7 +17,7 @@ public static class Keys
         [Act.Up] = (int)Key.Space, [Act.Dive] = (int)Key.Ctrl, [Act.Main] = -(int)MouseButton.Left, [Act.Second] = -(int)MouseButton.Right,
         [Act.Use] = (int)Key.E, [Act.Turn] = (int)Key.R, [Act.Remove] = (int)Key.X, [Act.Bag] = (int)Key.Tab, [Act.Help] = (int)Key.H,
         [Act.Hook] = (int)Key.Key1, [Act.Spear] = (int)Key.Key2, [Act.Hammer] = (int)Key.Key3, [Act.Paddle] = (int)Key.Key4,
-        [Act.Drink] = (int)Key.Key5, [Act.Eat] = (int)Key.Key6,
+        [Act.Rod] = (int)Key.Key5, [Act.Drink] = (int)Key.Key6, [Act.Eat] = (int)Key.Key7,
     };
     static readonly Dictionary<Act, int> Map = new(Defaults);
 

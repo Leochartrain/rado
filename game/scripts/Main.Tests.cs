@@ -48,6 +48,7 @@ public partial class Main
             _world.StageDive(at.X, at.Z, at.Y - Rado.Sim.Sea.Seabed.HeightAt(at.X, at.Z));
             _yaw = Mathf.Atan2(at.X - to.X, at.Z - to.Z);
         }
+        if (_args.ContainsKey("gear")) { foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp }) _world.Craft(r); }
         if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, 1.5f, -13), new N.Vector3(2.4f, 0, 0.1f));
         if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
         if (_args.ContainsKey("shark")) _world.StageShark();
@@ -74,6 +75,10 @@ public partial class Main
         foreach (int q in new[] { -3, -2 }) B(Piece.Armor, q, 0);
         void S(Recipe what, int q, int r, int level = 0) => _world.Craft(what, new Cell(new Hex(q, r), level));
         S(Recipe.Sail, -1, 0); S(Recipe.Streamer, 0, -2); S(Recipe.Anchor, -3, 1); S(Recipe.Smelter, 1, 1); S(Recipe.Lantern, 4, 0, 1);
+        S(Recipe.Desk, -1, -2); S(Recipe.Grill, 0, 2); S(Recipe.Planter, -1, 2); S(Recipe.Planter, -2, 2);
+        if (_world.Raft.TileAt(new Cell(new Hex(0, 2), 0)) is { } grill) (grill.Melting, grill.MeltLeft) = (Item.Fish, 20);
+        if (_world.Raft.TileAt(new Cell(new Hex(-1, 2), 0)) is { } bed) (bed.Melting, bed.MeltLeft) = (Item.Potato, 60);
+        if (_world.Raft.TileAt(new Cell(new Hex(-2, 2), 0)) is { } bed2) (bed2.Melting, bed2.MeltLeft) = (Item.Beet, 0);
         if (_world.Raft.TileAt(new Cell(new Hex(-1, 0), 0)) is { Station: Station.Sail } sail) sail.Open = true;
         if (_args.ContainsKey("anchored") && _world.Raft.TileAt(new Cell(new Hex(-3, 1), 0)) is { } anchor) anchor.Open = true;
         if (_args.ContainsKey("q")) { var at = new Hex((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }
@@ -143,8 +148,8 @@ public partial class Main
 
         float thirst = _world.Survival.Thirst;
         int tiles = _world.Raft.Tiles.Count;
-        await Tap(Key.Key5);
-        Check("[5] drinks", _world.Survival.Thirst > thirst);
+        await Tap(Key.Key6);
+        Check("[6] drinks", _world.Survival.Thirst > thirst);
         await Tap(Key.Key3);
         _pitch = -0.75f;
         for (int i = 0; i < 40 && _aimSpot == null; i++) { _yaw += 0.16f; await Wait(0.03); }
@@ -157,12 +162,30 @@ public partial class Main
         await Press(_hud.ButtonOf(Recipe.Spear));
         Check("clicking makes the spear", _world.HasSpear);
         await Press(_hud.ButtonOf(Recipe.ReinforcedHook));
-        Check("clicking makes the reinforced hook", _world.Hook.Reinforced);
+        Check("a recipe not studied yet cannot be made", !_world.Hook.Reinforced);
+        await Press(_hud.ButtonOf(Recipe.Rod));
+        Check("clicking makes the rod", _world.HasTool(Recipe.Rod));
         float hunger = _world.Survival.Hunger;
         await Press(_hud.ButtonOf(Item.Potato));
         Check("clicking a potato eats it", _world.Survival.Hunger > hunger);
         await Tap(Key.Escape);
         Check("[Esc] closes the bag without pausing", !_hud.InventoryOpen && !_paused);
+
+        // The desk, then fishing.
+        _world.Craft(Recipe.Desk);
+        if (_world.Raft.AllTiles().First(t => t.tile.Station == Station.Desk) is var desk) player.PutOnDeck(desk.cell.Hex.ToLocal());
+        await Tap(Key.Key1); await Tap(Key.E); await Wait(0.2);
+        Check("[E] at the desk opens the studies", _hud.InventoryOpen && _hud.Studying);
+        await Press(_hud.StudyButton(Item.MetalIngot));
+        Check("clicking studies the ingot", _world.Knows(Recipe.ReinforcedHook));
+        await Tap(Key.Escape);
+        _world.Craft(Recipe.ReinforcedHook);
+        await Tap(Key.Key5);
+        _pitch = -0.1f;
+        Click(MouseButton.Left, true); await Wait(0.4); Click(MouseButton.Left, false); await Wait(0.2);
+        Check("[5] then holding and releasing casts the line", _world.Fishing.State != LineState.In);
+        Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
+        Check("clicking again brings it back", _world.Fishing.State == LineState.In);
 
         // The raft: sail, rotation, dismantling, piece menu, paddle.
         int planks = _world.Inventory[Item.Plank];
@@ -200,7 +223,8 @@ public partial class Main
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
         Check("clicking builds the wall", _world.Raft.Edges.ContainsValue(Piece.Wall));
         foreach (var e in _world.Raft.Edges.Keys.ToList()) _world.Dismantle(new Spot(Piece.Wall, e.Hex, e.Level, e.Side)); // the way to the sea must be free
-        _world.Craft(Recipe.Paddle);
+        _world.Inventory.Add(Item.Plank, 10); // the desk and the rod used most of them
+        Check("the paddle can be made", _world.Craft(Recipe.Paddle));
         await Tap(Key.Key4);
         Click(MouseButton.Left, true); await Wait(0.1); Click(MouseButton.Left, false);
         Check("[4] then click paddles", _tool == Tool.Paddle && _world.StrikeCooldown > 0.5f);

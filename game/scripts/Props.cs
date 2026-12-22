@@ -20,7 +20,7 @@ public static class Props
         CopperRock = Grain(new Color(0.42f, 0.52f, 0.46f), 0.1f, 0.8f), Copper = Mats.Std(new Color(0.86f, 0.44f, 0.24f), 0.32f, 0.9f),
         Rust = Grain(new Color(0.62f, 0.34f, 0.20f), 0.5f, 0.75f), Steel = Mats.Std(new Color(0.58f, 0.60f, 0.62f), 0.38f, 0.9f),
         Skin = Grain(new Color(0.95f, 0.72f, 0.42f)), Beetroot = Grain(new Color(0.62f, 0.10f, 0.24f)), Straw = Grain(new Color(1.0f, 0.82f, 0.46f)),
-        Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
+        Roast = Grain(new Color(0.55f, 0.32f, 0.14f)), Soil = Grain(new Color(0.30f, 0.21f, 0.14f)), Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
         Weed = TwoSided(new Color(0.62f, 0.60f, 0.12f)), Ember = new() { AlbedoColor = new Color(1, 0.5f, 0.15f), EmissionEnabled = true, Emission = new Color(1, 0.35f, 0.08f), EmissionEnergyMultiplier = 3 };
     static StandardMaterial3D TwoSided(Color c) => new() { AlbedoColor = c, Roughness = 0.75f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
@@ -107,6 +107,57 @@ public static class Props
         return lid;
     }
 
+    // --- Equipment --------------------------------------------------------------------------------
+
+    static readonly StandardMaterial3D Rubber = Mats.Std(new Color(0.10f, 0.24f, 0.26f), 0.55f), Bone = Mats.Std(new Color(0.86f, 0.80f, 0.66f), 0.6f);
+
+    /// <summary>Things worn or held that have no class of their own.</summary>
+    public static Node3D Tool(Recipe r)
+    {
+        var n = new Node3D();
+        switch (r)
+        {
+            case Recipe.Rod:
+                Mats.Part(n, Shapes.Tube([new(0, -0.35f, 0), new(0, 0.3f, 0), new(0, 1.0f, -0.03f), new(0, 1.75f, -0.14f)], [0.017f, 0.014f, 0.009f, 0.004f], 8, 5), Wood[2]);
+                Mats.Part(n, Mats.Cyl(0.021f, 0.20f, 10), Mats.Rope, new Vector3(0, -0.10f, 0));
+                Mats.Part(n, Mats.Cyl(0.026f, 0.034f, 16), Mats.Brass, new Vector3(0, 0.05f, 0.036f), new Vector3(0, 0, 90));
+                Mats.Part(n, Mats.Cyl(0.004f, 0.034f, 6), Mats.Brass, new Vector3(0.022f, 0.05f, 0.056f), new Vector3(90, 0, 0));
+                for (int k = 0; k < 3; k++) Scaled(n, Ring, Mats.Brass, 0.05f, new Vector3(0, 0.55f + k * 0.5f, -0.012f - k * k * 0.03f));
+                break;
+            case Recipe.Flippers:
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    var f = new Node3D { Position = new Vector3(s * 0.13f, 0, 0), RotationDegrees = new Vector3(0, s * -7, 0) };
+                    n.AddChild(f);
+                    Mats.Part(f, Shapes.Tube([new(0, 0.03f, 0.16f), new(0, 0.035f, 0), new(0, 0.02f, -0.2f), new(0, 0.005f, -0.44f)], [0.05f, 0.062f, 0.085f, 0.115f], 14, 5, (k, a) => Mathf.Lerp(1, Mathf.Lerp(0.85f, 0.07f, k), Mathf.Abs(Mathf.Sin(a)))), Rubber);
+                    Mats.Part(f, Mats.Box(0.115f, 0.014f, 0.035f), Mats.Canvas, new Vector3(0, 0.082f, 0.06f));
+                }
+                break;
+            case Recipe.AirFlask:
+                Mats.Part(n, Shapes.Tube([new(0, -0.24f, 0), new(0, -0.20f, 0), new(0, 0.14f, 0), new(0, 0.22f, 0)], [0.09f, 0.115f, 0.115f, 0.05f], 20, 5), Copper);
+                foreach (float y in new[] { -0.13f, 0.08f }) Mats.Part(n, Mats.Cyl(0.120f, 0.035f, 20), Mats.Brass, new Vector3(0, y, 0));
+                Mats.Part(n, Mats.Cyl(0.03f, 0.10f, 12), Mats.Brass, new Vector3(0, 0.28f, 0));
+                Scaled(n, Ring, Mats.Brass, 0.28f, new Vector3(0, 0.34f, 0));
+                Mats.Part(n, Shapes.Tube([new(0.03f, 0.28f, 0), new(0.16f, 0.30f, 0.04f), new(0.20f, 0.12f, 0.08f), new(0.17f, -0.05f, 0.10f)], [0.014f, 0.014f, 0.014f, 0.014f], 8, 6), Rubber);
+                Mats.Part(n, Mats.Cyl(0.035f, 0.05f, 12), Mats.Brass, new Vector3(0.165f, -0.07f, 0.10f));
+                break;
+            case Recipe.DiveLamp:
+                Mats.Part(n, Mats.Cyl(0.075f, 0.16f, 18, 0.095f), Mats.Brass, default, new Vector3(90, 0, 0));
+                Mats.Part(n, Mats.Cyl(0.085f, 0.02f, 18), Ember, new Vector3(0, 0, 0.082f), new Vector3(90, 0, 0));
+                Mats.Part(n, new TorusMesh { InnerRadius = 0.082f, OuterRadius = 0.108f, Rings = 20, RingSegments = 8 }, Copper, new Vector3(0, 0, 0.085f), new Vector3(90, 0, 0));
+                Mats.Part(n, Shapes.Tube([new(0, 0.07f, 0.05f), new(0, 0.16f, 0.03f), new(0, 0.16f, -0.05f), new(0, 0.07f, -0.07f)], [0.012f, 0.012f, 0.012f, 0.012f], 8, 5), Mats.Iron);
+                break;
+        }
+        return n;
+    }
+
+    static readonly Mesh Sardine = SeaLife.Fish(0.27f, 0.5f);
+    static readonly ShaderMaterial Raw = SeaLife.Skin(new Color(0.16f, 0.34f, 0.40f), new Color(0.80f, 0.84f, 0.82f), new Color(0.90f, 0.94f, 0.94f), 0.5f, 0, stripe: 0.8f, shine: 0.7f),
+        Cooked = SeaLife.Skin(new Color(0.34f, 0.17f, 0.06f), new Color(0.80f, 0.52f, 0.24f), new Color(0.12f, 0.06f, 0.03f), 0.5f, 0, marks: 0.5f, scale: 12, shine: 0.45f);
+
+    /// <summary>A fish on its side.</summary>
+    static void Lay(Node3D n, bool cooked, float size, Vector3 pos, float yaw) => Scaled(n, Sardine, cooked ? Cooked : Raw, size, pos, new Vector3(0, yaw, 82));
+
     // --- Resources --------------------------------------------------------------------------------
 
     /// <summary>As seen in the bag, and lying on the sea floor.</summary>
@@ -159,6 +210,17 @@ public static class Props
                 foreach (int k in new[] { 0, 1, 2 })
                     Scaled(n, Mats.Cyl(0.16f, 0.09f, 4, 0.12f), i == Sim.Item.MetalIngot ? Steel : Copper, new Vector3(1, 1, 1.9f),
                         new Vector3(k == 2 ? 0 : k * 0.26f - 0.13f, k == 2 ? 0.095f : 0, 0)).RotationOrder = EulerOrder.Yxz;
+                break;
+            case Sim.Item.Fish: Lay(n, false, 0.62f, default, 60); Lay(n, false, 0.55f, new Vector3(0.05f, 0.05f, 0.17f), 74); break;
+            case Sim.Item.GrilledFish:
+                Lay(n, true, 0.62f, default, 60);
+                Mats.Part(n, Mats.Cyl(0.008f, 0.85f, 6), Wood[2], new Vector3(0, 0.02f, 0), new Vector3(90, 60, 0));
+                break;
+            case Sim.Item.BakedPotato: foreach (int k in new[] { 0, 1 }) { Scaled(n, Tuber, Roast, 0.12f, new Vector3(k * 0.2f - 0.1f, 0, k * 0.1f), new Vector3(0, k * 60, 0)); Mats.Part(n, Mats.Box(0.14f, 0.02f, 0.035f), Bone, new Vector3(k * 0.2f - 0.1f, 0.095f, k * 0.1f), new Vector3(0, k * 60 + 10, 0)); } break;
+            case Sim.Item.Bait:
+                Scaled(n, Bulb, Straw, 0.17f);
+                foreach (int k in new[] { 0, 60, 120 }) Scaled(n, Ring, Mats.Rope, 0.82f, default, new Vector3(90, k, 0));
+                Lay(n, false, 0.42f, new Vector3(0.05f, 0.17f, 0.02f), 30);
                 break;
             case Sim.Item.Gear:
                 Scaled(n, Ring, Mats.Brass, new Vector3(1, 1.4f, 1), new Vector3(0, 0.03f, 0));
@@ -309,6 +371,50 @@ public static class Props
                 var fire = Child(n, "Open");
                 Scaled(fire, Pebble, Ember, 0.20f, new Vector3(0, 0.20f, 0));
                 fire.AddChild(new OmniLight3D { Position = new Vector3(0.45f, 0.3f, 0), LightColor = new Color(1, 0.45f, 0.15f), OmniRange = 3, LightEnergy = 1.6f });
+                break;
+            case Sim.Station.Desk:
+                for (int k = 0; k < 4; k++) Mats.Part(n, Mats.Box(0.86f, 0.035f, 0.135f), Wood[k % 3], new Vector3(0, 0.72f, k * 0.14f - 0.21f));
+                foreach (float x in new[] { -0.36f, 0.36f }) foreach (float z in new[] { -0.2f, 0.2f }) Mats.Part(n, Mats.Box(0.06f, 0.71f, 0.06f), Wood[1], new Vector3(x, 0.355f, z));
+                Mats.Part(n, Mats.Box(0.74f, 0.07f, 0.04f), Wood[2], new Vector3(0, 0.62f, 0.2f));
+                // An open notebook, a brass lens on its stand, a gear.
+                foreach (float side in new[] { -1f, 1f }) Mats.Part(n, Mats.Box(0.15f, 0.012f, 0.20f), Bone, new Vector3(-0.16f + side * 0.076f, 0.75f, 0.03f), new Vector3(0, 8, side * 5));
+                Mats.Part(n, Mats.Cyl(0.05f, 0.015f, 14), Mats.Brass, new Vector3(0.2f, 0.745f, -0.05f));
+                Mats.Part(n, Mats.Cyl(0.007f, 0.26f, 8), Mats.Brass, new Vector3(0.2f, 0.87f, -0.05f));
+                Mats.Part(n, new TorusMesh { InnerRadius = 0.062f, OuterRadius = 0.076f, Rings = 20, RingSegments = 6 }, Mats.Brass, new Vector3(0.14f, 1.0f, -0.05f), new Vector3(20, 0, 0));
+                Mats.Part(n, Mats.Cyl(0.062f, 0.006f, 20), Mats.Glass, new Vector3(0.14f, 1.0f, -0.05f), new Vector3(20, 0, 0));
+                var cog = Item(Sim.Item.Gear);
+                (cog.Position, cog.Scale) = (new Vector3(0.24f, 0.745f, 0.14f), Vector3.One * 0.32f);
+                n.AddChild(cog);
+                break;
+            case Sim.Station.Grill:
+                for (int k = 0; k < 8; k++) Scaled(n, Pebble, Stone, 0.115f, new Vector3(Mathf.Cos(k * 0.785f) * 0.29f, 0.07f, Mathf.Sin(k * 0.785f) * 0.29f), new Vector3(0, k * 70, 0));
+                foreach (float x in new[] { -0.33f, 0.33f }) Mats.Part(n, Mats.Cyl(0.018f, 0.48f, 8), Mats.Iron, new Vector3(x, 0.24f, 0));
+                for (int k = 0; k < 7; k++) Mats.Part(n, Mats.Cyl(0.008f, 0.66f, 6), Mats.Iron, new Vector3(0, 0.40f, k * 0.06f - 0.18f), new Vector3(0, 0, 90));
+                foreach (int k in new[] { 0, 1, 2 }) Mats.Part(n, Mats.Cyl(0.035f, 0.42f, 8), Wood[k], new Vector3(0, 0.06f + k * 0.03f, 0), new Vector3(90, k * 60, 0));
+                var embers = Child(n, "Open");
+                Scaled(embers, Pebble, Ember, 0.15f, new Vector3(0, 0.05f, 0));
+                embers.AddChild(new OmniLight3D { Position = new Vector3(0, 0.3f, 0), LightColor = new Color(1, 0.45f, 0.15f), OmniRange = 3, LightEnergy = 1.4f });
+                var onIt = Child(n, "Content");
+                foreach (bool done in new[] { false, true })
+                {
+                    var fish = Child(onIt, "Fish" + done);
+                    Lay(fish, done, 0.46f, new Vector3(0, 0.445f, 0), 80);
+                    Scaled(Child(onIt, "Potato" + done), Tuber, done ? Roast : Skin, 0.095f, new Vector3(0, 0.48f, 0));
+                }
+                break;
+            case Sim.Station.Planter:
+                foreach (float z in new[] { -0.29f, 0.29f }) for (int k = 0; k < 2; k++) Mats.Part(n, Mats.Box(0.86f, 0.14f, 0.04f), Wood[k], new Vector3(0, 0.08f + k * 0.145f, z));
+                foreach (float x in new[] { -0.41f, 0.41f }) for (int k = 0; k < 2; k++) Mats.Part(n, Mats.Box(0.04f, 0.14f, 0.54f), Wood[2 - k], new Vector3(x, 0.08f + k * 0.145f, 0));
+                Mats.Part(n, Mats.Box(0.78f, 0.22f, 0.54f), Soil, new Vector3(0, 0.13f, 0));
+                var crop = Child(n, "Content");
+                foreach (bool beet in new[] { false, true })
+                {
+                    var row = Child(crop, beet ? "Beet" : "Potato");
+                    for (int p = 0; p < 3; p++)
+                        for (int k = 0; k < 6; k++)
+                            Scaled(row, Leaf, beet && k % 2 == 0 ? Beetroot : Green, 0.36f - k % 3 * 0.05f, new Vector3(p * 0.25f - 0.25f + Mathf.Cos(k * 1.05f) * 0.07f, 0.36f, Mathf.Sin(k * 1.05f) * 0.07f), new Vector3(0, -k * 60, 48));
+                    if (beet) for (int p = 0; p < 3; p++) Scaled(row, Bulb, Beetroot, 0.06f, new Vector3(p * 0.25f - 0.25f, 0.25f, 0));
+                }
                 break;
             case Sim.Station.Lantern:
                 Mats.Part(n, Mats.Cyl(0.04f, 1.5f, 10), Wood[1], new Vector3(-0.1f, 0.75f, 0));

@@ -196,6 +196,10 @@ public partial class Main
         RenderingServer.GlobalShaderParameterSet("sea_glow", new Vector3(glow.R, glow.G, glow.B));
         RenderingServer.GlobalShaderParameterSet("sea_haze", new Vector4(haze.R, haze.G, haze.B, under ? 0 : _env.FogDensity));
         if (under != _wasUnder) { _wasUnder = under; _skyIn = 0; _motes.Restart(); }
+        // The brass lamp lights itself where the day no longer reaches.
+        float dark = under && _world.HasTool(Recipe.DiveLamp) ? Mathf.Max(Mathf.SmoothStep(9f, 20f, depth), 1 - day) : 0;
+        _lamp.LightEnergy = Mathf.MoveToward(_lamp.LightEnergy, dark * 7, dt * 8);
+        _lamp.Visible = _lamp.LightEnergy > 0.01f;
         _motes.Emitting = under;
         _motes.GlobalPosition = cam;
         _motes.Visible = under;
