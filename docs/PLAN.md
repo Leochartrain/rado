@@ -143,6 +143,8 @@ Reste provisoire : sons synthétisés, pas de bras visibles pendant la nage, mou
 - **Sauvegarde version 5**, versions 1 à 4 encore lues.
 - Écart avec SPEC 5.6 : les recettes à étudier sont visibles d'avance, en grisé, avec ce qu'il faut étudier.
 
+**Mesure** 1080p, qualité moyenne : 124 img/s grand radeau (99e centile 9,1 ms), 126 sac ouvert, 158 au fond d'un canyon avec la lampe, 141 dans les algues, 123 devant une épave. 520 à 650 Mo de mémoire vidéo.
+
 Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras visibles pendant la nage.
 
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)
