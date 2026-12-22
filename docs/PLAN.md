@@ -9,8 +9,8 @@
 |---|---|
 | 0. Reconnaissance et plan | **Livrée, en attente de validation** (documents de premier jet, mesures faites) |
 | 0bis. PMV en boîte grise | **Jouable** (2026-12-22), à tester par Léo |
-| 1. Fondations | à faire |
-| 2. Tranche verticale | à faire |
+| 1. Fondations | **en cours** (branche `phase-1`) : sauvegarde, menu, contrôle, captures faits ; reste chaîne Blender et hook |
+| 2. Tranche verticale | **entamée** : ciel, mer, bras provisoires |
 | 3 à 7 | à faire |
 | 8. Coopération | seulement sur demande |
 
@@ -93,12 +93,19 @@ Contenu :
 219 img/s en moyenne, 5,2 ms au 99e centile, 230 Mo de mémoire vidéo, 86 Mo de RAM allouée par Godot (hors .NET). `tools/check` au vert : 10 tests de simulation, et un essai avec de vrais clics et touches.
 
 ### Ce qui manque ou reste provisoire
-- Pas de sauvegarde, pas de nage, pas de météo, d'animaux, d'îles ni de récit.
-- Modèles en volumes simples, pas de bras visibles, sons synthétisés, interface classique.
+- Pas de nage, pas de météo, d'animaux, d'îles ni de récit.
+- Modèles en volumes simples, bras gantés provisoires (générés par le code), sons synthétisés, interface classique.
 - Mer sans FFT ; corde sans simulation (affaissement calculé) ; pas de vue sous l'eau.
 - Le froid, la masse, le gîte et l'usure du radeau ne sont pas simulés : il suit la houle.
 - Recettes, vagues et courants sont dans le code, pas encore dans `data/`.
 - Équilibrage jamais testé par un humain.
+
+### Ajouts après le PMV (2026-12-22, branche `phase-1`)
+- **Sauvegarde versionnée** (`SaveGame.cs`, JSON) : une partie rechargée continue à l'identique (testé). Automatique toutes les 60 s, à la pause et en quittant. Fichier précédent gardé en `.bak`, fichier illisible mis de côté. Écart avec SPEC 5.12 : JSON au lieu de binaire, un seul emplacement ; position du joueur et direction du regard non enregistrées.
+- **Horloge de la mer** : `double` côté Sim et boucle de 600 s pour les vagues, sinon la précision se dégradait en quelques heures.
+- **Menu pause** : volume, souris, roulis, nouvelle partie, quitter. Pause automatique si la fenêtre perd le focus.
+- **Ciel** : nuages, soleil, lune, étoiles. **Mer** : écume en dentelle, collerette autour du radeau, crêtes translucides (64 plaques au maximum pour le masque du pont).
+- **Mesure** : 95 img/s en 1080p, 11,9 ms au 99e centile, 232 Mo de mémoire vidéo, **avec une autre partie ouverte en même temps** : à refaire seul.
 
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)
 1. **Q1, priorité** : après le PMV, d'abord la beauté (phase 2) ou d'abord plus de jeu (phase 3) ?

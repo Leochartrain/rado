@@ -175,7 +175,7 @@ public partial class DebrisView : Node3D
                 AddChild(n);
                 _nodes[d.Id] = n;
             }
-            var up = w.Waves.NormalAt(d.Position.X, d.Position.Z, w.Time, 0.6f).G();
+            var up = w.Waves.NormalAt(d.Position.X, d.Position.Z, w.WaveTime, 0.6f).G();
             var tilt = new Basis(new Quaternion(Vector3.Up, up));
             n.Transform = new Transform3D(tilt * new Basis(Vector3.Up, d.Yaw), d.Position.G());
         }
@@ -238,10 +238,9 @@ public partial class HookModel : Node3D
         {
             var arm = new Node3D { RotationDegrees = new Vector3(0, i * 90, 0) };
             AddChild(arm);
-            // Three short segments make a curved claw.
-            Mats.Part(arm, Mats.Cyl(0.015f, 0.12f, 7), Mats.Iron, new Vector3(0.05f, 0.18f, 0), new Vector3(0, 0, -68));
-            Mats.Part(arm, Mats.Cyl(0.014f, 0.11f, 7), Mats.Iron, new Vector3(0.125f, 0.165f, 0), new Vector3(0, 0, -132));
-            Mats.Part(arm, Mats.Cyl(0.0f, 0.1f, 7, 0.013f), Mats.Iron, new Vector3(0.155f, 0.085f, 0), new Vector3(0, 0, -6));
+            Mats.Part(arm, Shapes.Tube(
+                [new(0, 0.13f, 0), new(0.035f, 0.195f, 0), new(0.095f, 0.205f, 0), new(0.140f, 0.150f, 0), new(0.150f, 0.075f, 0)],
+                [0.016f, 0.0155f, 0.014f, 0.0105f, 0.002f]), Mats.Iron);
         }
     }
 }
@@ -260,7 +259,8 @@ public partial class RopeView : MeshInstance3D
         CustomAabb = new Aabb(new Vector3(-1e5f, -100, -1e5f), new Vector3(2e5f, 200, 2e5f));
     }
 
-    public void Draw(Vector3 a, Vector3 b, float tension, float time)
+    /// <summary>before: point where the rope comes from (other hand), then a (front hand), then b (hook).</summary>
+    public void Draw(Vector3 before, Vector3 a, Vector3 b, float tension, float time)
     {
         _mesh.ClearSurfaces();
         GlobalTransform = Transform3D.Identity;
@@ -273,18 +273,19 @@ public partial class RopeView : MeshInstance3D
         float sag = len * 0.09f * (1 - tension), shake = tension * 0.012f;
         Vector3 P(int i)
         {
+            if (i < 0) return before;
             float k = (float)i / Segments, bow = 4 * k * (1 - k);
             return a.Lerp(b, k) + Vector3.Down * sag * bow + side * Mathf.Sin(time * 70 + k * 18) * shake * bow;
         }
         _mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles);
-        for (int i = 0; i < Segments; i++)
+        for (int i = -1; i < Segments; i++)
         {
             Vector3 p0 = P(i), p1 = P(i + 1);
             for (int j = 0; j < Sides; j++)
             {
                 Vector3 N(int s) { float g = Mathf.Tau * s / Sides; return side * Mathf.Cos(g) + up * Mathf.Sin(g); }
                 Vector3 n0 = N(j), n1 = N(j + 1);
-                const float r = 0.009f;
+                const float r = 0.0075f;
                 void V(Vector3 n, Vector3 p) { _mesh.SurfaceSetNormal(n); _mesh.SurfaceAddVertex(p + n * r); }
                 V(n0, p0); V(n1, p1); V(n0, p1);
                 V(n0, p0); V(n1, p0); V(n1, p1);

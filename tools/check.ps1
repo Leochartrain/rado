@@ -12,7 +12,7 @@ $log = & $GodotConsole --headless --path "$Root\game" --quit-after 240 -- --seed
 $bad = [regex]::Matches($log, '(?m)^(SCRIPT ERROR|ERROR|Unhandled).*')
 Step 'scene principale sans erreur' ($bad.Count -eq 0)
 $bad | Select-Object -First 5 | ForEach-Object { $_.Value }
-$log = & $GodotConsole --headless --path "$Root\game" -- --seed=1 --give --selftest | Out-String
+$log = & $GodotConsole --headless --path "$Root\game" -- --seed=1 --give --selftest --save=user://test/selftest.json | Out-String
 Step 'commandes du joueur (clics et touches)' ($log -match 'SELFTEST PASS')
 [regex]::Matches($log, '(?m)^SELFTEST.*FAIL.*') | ForEach-Object { $_.Value }
 exit $fail

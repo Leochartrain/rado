@@ -31,7 +31,15 @@ public partial class Main : Node3D
     ShaderMaterial _seaMat = null!;
     StandardMaterial3D _ghostMat = null!;
     DirectionalLight3D _sun = null!;
-    ProceduralSkyMaterial _sky = null!;
+    ShaderMaterial _sky = null!;
+    ArmModel _heldArm = null!, _ropeRight = null!, _ropeLeft = null!;
+    PauseMenu _menu = null!;
+    readonly Settings _settings = Settings.Load();
+    SaveStore? _store;
+    Vector2 _drift, _cloudShift = new(0.13f, 0.4f);
+    double _saveIn = 60;
+    float _pull;
+    bool _paused, _reeling;
     Godot.Environment _env = null!;
 
     Vector3 _pos = new(0.5f, 0, -0.35f); // raft-local feet position (ADR 0004)
@@ -48,8 +56,16 @@ public partial class Main : Node3D
             var kv = a.TrimPrefix("--").Split('=', 2);
             _args[kv[0]] = kv.Length > 1 ? kv[1] : "1";
         }
+        // A test run that breaks must still end.
+        if (Automated || _args.ContainsKey("selftest"))
+            GetTree().CreateTimer(75).Timeout += () => { GD.PrintErr("TIMEOUT"); GetTree().Quit(3); };
         int seed = _args.TryGetValue("seed", out var s) ? int.Parse(s) : (int)(Time.GetUnixTimeFromSystem() % 100000);
-        _world = new World(seed, ArgF("hour", 8f));
+        // Test runs never touch the player's save.
+        if (_args.TryGetValue("save", out var file)) _store = new SaveStore(file);
+        else if (!Automated && !_args.ContainsKey("selftest") && !_args.ContainsKey("demo")) _store = new SaveStore("user://saves/partie.json");
+        if (_args.ContainsKey("selftest")) _store?.Archive(); // its own file, never the player's
+        var loaded = _store?.Read();
+        _world = loaded ?? new World(seed, ArgF("hour", 8f));
         _yaw = Mathf.DegToRad(ArgF("yaw", 60));
         _pitch = Mathf.DegToRad(ArgF("pitch", -8));
         if (_args.ContainsKey("give"))
@@ -69,11 +85,21 @@ public partial class Main : Node3D
         AddChild(_rope = new RopeView());
         AddChild(_sounds = new Sounds());
         AddChild(_hud = new Hud());
+        AddChild(_menu = new PauseMenu(_settings));
+        _menu.Resumed += () => Pause(false);
+        _menu.Quit += Leave;
+        _menu.NewGame += () => { _store?.Archive(); _store = null; _settings.Save(); GetTree().ReloadCurrentScene(); };
+        GetTree().AutoAcceptQuit = false;
+        if (loaded != null) { _hud.Say(T("save.loaded")); _hud.ToggleHelp(); }
+        if (_store is { FoundBroken: true }) _hud.Say(T("save.broken"), 10);
 
         _raft.AddChild(_body = new Node3D());
         _body.AddChild(_cam = new Camera3D { Position = new Vector3(0, EyeHeight, 0), Fov = 75, Near = 0.05f, Far = 4000 });
         _cam.AddChild(_held = new Node3D { Position = new Vector3(0.30f, -0.27f, -0.55f), RotationDegrees = new Vector3(-20, 0, 12) });
         _held.AddChild(new HookModel { Scale = Vector3.One * 0.62f });
+        _held.AddChild(_heldArm = new ArmModel(1, new Vector3(0.22f, -0.62f, 0.75f)) { Position = new Vector3(0, -0.055f, 0) });
+        _cam.AddChild(_ropeRight = new ArmModel(1, new Vector3(0.30f, -0.88f, -0.38f), 0.0075f));
+        _cam.AddChild(_ropeLeft = new ArmModel(-1, new Vector3(0.40f, -0.85f, -0.40f), 0.0075f));
         _cam.MakeCurrent();
 
         _ghostMat = Mats.Std(new Color(0.95f, 0.65f, 0.2f), 0.8f, 0, 0.45f);
@@ -82,12 +108,13 @@ public partial class Main : Node3D
 
         if (_args.GetValueOrDefault("menu") == "craft") _hud.CraftOpen = true;
         if (_args.GetValueOrDefault("menu") == "build") _build = true;
+        if (_args.GetValueOrDefault("menu") == "pause") _menu.Open(true);
         if (!Automated && !_args.ContainsKey("selftest")) Input.MouseMode = Input.MouseModeEnum.Captured;
         if (_args.ContainsKey("bench")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
     }
 
     /// <summary>Game has the mouse. The self-test plays without grabbing it.</summary>
-    bool Playing => Input.MouseMode == Input.MouseModeEnum.Captured || _args.ContainsKey("selftest");
+    bool Playing => !_paused && (Input.MouseMode == Input.MouseModeEnum.Captured || _args.ContainsKey("selftest"));
     bool Automated => _args.ContainsKey("capture") || _args.ContainsKey("bench");
     float ArgF(string k, float d) => _args.TryGetValue(k, out var v) ? float.Parse(v, System.Globalization.CultureInfo.InvariantCulture) : d;
 
@@ -95,7 +122,9 @@ public partial class Main : Node3D
 
     void BuildSky()
     {
-        _sky = new ProceduralSkyMaterial { SunAngleMax = 12, SunCurve = 0.08f };
+        _sky = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/sky.gdshader") };
+        _sky.SetShaderParameter("noise", Mats.Noise);
+        _sky.SetShaderParameter("cover", 0.5f);
         _env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
@@ -109,7 +138,7 @@ public partial class Main : Node3D
         AddChild(_sun = new DirectionalLight3D
         {
             ShadowEnabled = true, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
-            DirectionalShadowMaxDistance = 45, LightAngularDistance = 0.5f,
+            DirectionalShadowMaxDistance = 45, LightAngularDistance = 0.5f, ShadowBias = 0.06f, ShadowNormalBias = 3.5f,
         });
     }
 
@@ -148,6 +177,7 @@ public partial class Main : Node3D
             waves[i] = new Vector4(w.DirX, w.DirZ, w.Steepness, w.Wavelength);
         }
         _seaMat.SetShaderParameter("waves", waves);
+        _seaMat.SetShaderParameter("omega", _world.Waves.List.Select(w => w.Omega).Concat(new float[8]).Take(8).ToArray());
         _seaMat.SetShaderParameter("wave_count", _world.Waves.List.Count);
         _seaMat.SetShaderParameter("amplitude", _world.Waves.Amplitude);
         _seaMat.SetShaderParameter("foam_noise", Mats.Noise);
@@ -180,10 +210,15 @@ public partial class Main : Node3D
         Color Mix(Color n, Color g, Color d) => n.Lerp(g, Mathf.Clamp(gold + day, 0, 1)).Lerp(d, day);
         var top = Mix(new(0.022f, 0.040f, 0.085f), new(0.10f, 0.20f, 0.33f), new(0.12f, 0.30f, 0.47f));
         var hor = Mix(new(0.06f, 0.10f, 0.15f), new(0.86f, 0.47f, 0.26f), new(0.62f, 0.72f, 0.74f));
-        _sky.SkyTopColor = top;
-        _sky.SkyHorizonColor = hor;
-        _sky.GroundHorizonColor = hor;
-        _sky.GroundBottomColor = new Color(0.02f, 0.08f, 0.10f) * (0.2f + 0.8f * day);
+        _sky.SetShaderParameter("top_color", top);
+        _sky.SetShaderParameter("horizon_color", hor);
+        _sky.SetShaderParameter("cloud_light", Mix(new(0.06f, 0.08f, 0.12f), new(0.98f, 0.62f, 0.42f), new(0.93f, 0.93f, 0.90f)));
+        _sky.SetShaderParameter("cloud_dark", Mix(new(0.015f, 0.025f, 0.045f), new(0.36f, 0.24f, 0.32f), new(0.50f, 0.58f, 0.64f)));
+        _sky.SetShaderParameter("night", 1 - Mathf.SmoothStep(0.0f, 0.15f, elev));
+        _sky.SetShaderParameter("shift", _cloudShift);
+        var light = _sun.LightColor.SrgbToLinear() * _sun.LightEnergy;
+        _seaMat.SetShaderParameter("sun_dir", _sun.GlobalBasis.Z);
+        _seaMat.SetShaderParameter("sun_light", new Vector3(light.R, light.G, light.B));
         _env.FogLightColor = hor;
         _env.FogLightEnergy = night ? 0.5f : 0.9f;
         _raft.SetNight(1 - Mathf.SmoothStep(0.0f, 0.25f, elev));
@@ -198,10 +233,10 @@ public partial class Main : Node3D
         bool captured = Playing;
         if (e is InputEventMouseMotion m && captured)
         {
-            _yaw -= m.Relative.X * MouseSpeed;
-            _pitch = Mathf.Clamp(_pitch - m.Relative.Y * MouseSpeed, -1.45f, 1.45f);
+            _yaw -= m.Relative.X * MouseSpeed * _settings.Mouse;
+            _pitch = Mathf.Clamp(_pitch - m.Relative.Y * MouseSpeed * _settings.Mouse, -1.45f, 1.45f);
         }
-        else if (e is InputEventMouseButton { Pressed: true } mb)
+        else if (e is InputEventMouseButton { Pressed: true } mb && !_paused)
         {
             if (!captured) { Input.MouseMode = Input.MouseModeEnum.Captured; _waitRelease = true; }
             else if (mb.ButtonIndex == MouseButton.Right) _world.RecallHook();
@@ -214,8 +249,39 @@ public partial class Main : Node3D
         else if (e is InputEventKey { Pressed: true, Echo: false } key) OnKey(key.PhysicalKeycode);
     }
 
+    void Pause(bool on)
+    {
+        if (on == _paused) return;
+        _paused = on;
+        _menu.Open(on);
+        _waitRelease = true;
+        if (on) SaveNow(); else _settings.Save();
+        if (!_args.ContainsKey("selftest")) Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+    }
+
+    void SaveNow()
+    {
+        _saveIn = 60;
+        if (_store != null && !_store.Write(_world)) _hud.Say(T("save.failed"), 8);
+    }
+
+    void Leave()
+    {
+        SaveNow();
+        _settings.Save();
+        GetTree().Quit();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest) Leave();
+        else if (what == NotificationApplicationFocusOut && _menu != null && Input.MouseMode == Input.MouseModeEnum.Captured) Pause(true);
+    }
+
     void OnKey(Key k)
     {
+        if (k == Key.Escape) { Pause(!_paused); return; }
+        if (_paused) return;
         int digit = k switch { Key.Key1 or Key.Kp1 => 1, Key.Key2 or Key.Kp2 => 2, Key.Key3 or Key.Kp3 => 3, _ => 0 };
         if (digit > 0)
         {
@@ -226,7 +292,6 @@ public partial class Main : Node3D
         }
         switch (k)
         {
-            case Key.Escape: Input.MouseMode = Input.MouseModeEnum.Visible; break;
             case Key.B: _build = !_build; _hud.CraftOpen = false; break;
             case Key.C: _hud.CraftOpen = !_hud.CraftOpen; _build = false; break;
             case Key.H: _hud.ToggleHelp(); break;
@@ -245,6 +310,8 @@ public partial class Main : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        if (_paused) { _sounds.Reel(false, 0); return; }
+        if ((_saveIn -= delta) <= 0) SaveNow();
         Walk((float)delta);
         bool held = Input.IsMouseButtonPressed(MouseButton.Left) && Playing;
         if (_build || !Playing) { _charging = false; _charge = 0; }
@@ -265,6 +332,7 @@ public partial class Main : Node3D
         if (_world.Hook.State == HookState.Idle && reel) _waitRelease = true;
         while (_world.Events.TryDequeue(out var e)) OnEvent(e);
 
+        _reeling = reel;
         _sounds.Reel(reel, _world.Hook.Strain / _world.Hook.StrainMax);
         _raft.Sync(_world.Raft);
         _debris.Sync(_world);
@@ -353,7 +421,7 @@ public partial class Main : Node3D
         // The body keeps itself mostly upright: only part of the raft tilt reaches the camera.
         var tilt = _raft.Quaternion;
         var yawOnly = new Quaternion(Vector3.Up, _raft.Basis.GetEuler().Y);
-        var upright = tilt.Inverse() * yawOnly.Slerp(tilt, 0.35f);
+        var upright = tilt.Inverse() * yawOnly.Slerp(tilt, _settings.Roll);
         _body.Transform = new Transform3D(new Basis(upright) * new Basis(Vector3.Up, _yaw), _pos);
         _kick = Mathf.MoveToward(_kick, 0, dt * 4);
         float strain = _world.Hook.Strain / _world.Hook.StrainMax;
@@ -362,7 +430,8 @@ public partial class Main : Node3D
         _cam.Position = new Vector3(0, EyeHeight + bob, 0);
         _cam.Rotation = new Vector3(_pitch - _kick * 0.035f + GD.Randf() * tremble, GD.Randf() * tremble, 0);
 
-        DrawHook(strain);
+        AudioServer.SetBusVolumeDb(0, Mathf.LinearToDb(Mathf.Max(_settings.Volume, 0.0001f)));
+        DrawHook(strain, dt);
         Aim();
         UpdateSky();
 
@@ -370,8 +439,19 @@ public partial class Main : Node3D
         const float snap = 2 * 58f / 256;
         _sea.GlobalPosition = new Vector3(Mathf.Snapped(cam.X, snap), 0, Mathf.Snapped(cam.Z, snap));
         var c = _world.Current.VelocityAt(cam.X, cam.Z);
-        _seaMat.SetShaderParameter("sim_time", _world.Time);
-        _seaMat.SetShaderParameter("current", new Vector2(c.X, c.Y));
+        if (!_paused)
+        {
+            _drift += new Vector2(c.X, c.Y) * dt;
+            _cloudShift += new Vector2(0.00021f, 0.00008f) * dt;
+        }
+        double wt = _world.Time;
+        _seaMat.SetShaderParameter("sim_time", _world.WaveTime);
+        _seaMat.SetShaderParameter("drift", _drift);
+        _seaMat.SetShaderParameter("scroll_a", new Vector2((float)(wt * 0.021 % 10), 0));
+        _seaMat.SetShaderParameter("scroll_b", new Vector2((float)(wt * 0.012 % 1), (float)(wt * 0.008 % 1)));
+        var tiles = _world.Raft.Tiles.Keys.Take(64).Select(h => new Vector2(h.ToLocal().X, h.ToLocal().Y)).ToArray();
+        _seaMat.SetShaderParameter("raft_tiles", tiles.Concat(new Vector2[64 - tiles.Length]).ToArray());
+        _seaMat.SetShaderParameter("raft_tile_count", tiles.Length);
         _seaMat.SetShaderParameter("raft_transform", new Projection(_raft.GlobalTransform));
         _seaMat.SetShaderParameter("raft_inverse", new Projection(_raft.GlobalTransform.AffineInverse()));
         _seaMat.SetShaderParameter("raft_radius", _world.Raft.Radius);
@@ -381,20 +461,35 @@ public partial class Main : Node3D
         if (_args.ContainsKey("selftest") && !_testing) { _testing = true; SelfTest(); }
     }
 
-    void DrawHook(float strain)
+    void DrawHook(float strain, float dt)
     {
         var hook = _world.Hook;
         bool outside = hook.State != HookState.Idle;
         _held.Visible = !outside && !_build;
-        _held.Position = new Vector3(0.30f, -0.25f - _kick * 0.05f, -0.55f + _charge * 0.18f);
+        // Charging lifts the hook over the shoulder; the throw snaps it forward.
+        _held.Position = new Vector3(0.27f + _charge * 0.05f, -0.24f - _kick * 0.05f + _charge * 0.10f, -0.52f + _charge * 0.16f);
+        _held.RotationDegrees = new Vector3(-20 + _charge * 42, 0, 12 - _charge * 8);
+        _ropeRight.Visible = _ropeLeft.Visible = outside && !_build;
         _hookWorld.Visible = outside;
         _rope.Visible = outside;
         if (!outside) return;
-        var hand = _cam.GlobalTransform * new Vector3(0.34f, -0.44f, -0.35f);
+        // Hand over hand while reeling, braced and trembling under strain.
+        if (_reeling) _pull += dt * (5.5f - strain * 2.5f);
+        float swing = Mathf.Sin(_pull);
+        var right = new Vector3(0.15f, -0.25f - Mathf.Max(0, Mathf.Cos(_pull)) * 0.03f, -0.50f + swing * 0.09f);
+        var left = new Vector3(-0.02f, -0.30f - Mathf.Max(0, -Mathf.Cos(_pull)) * 0.03f, -0.40f - swing * 0.09f);
+        var hand = _cam.GlobalTransform * (right.Z < left.Z ? right : left);
+        var rear = _cam.GlobalTransform * (right.Z < left.Z ? left : right);
         var p = hook.Position.G() + (hook.State == HookState.Hooked ? Vector3.Up * 0.12f : Vector3.Zero);
         var away = (p - hand).Normalized();
         _hookWorld.GlobalTransform = new Transform3D(new Basis(new Quaternion(Vector3.Up, away)), p);
-        _rope.Draw(hand, p - away * 0.2f, hook.State == HookState.Flying ? 0.5f : 0.25f + strain * 0.75f, (float)_elapsed);
+        var aim = (_cam.GlobalBasis.Inverse() * away).Normalized();
+        aim = new Vector3(Mathf.Clamp(aim.X, -0.5f, 0.5f), Mathf.Clamp(aim.Y, -0.35f, 0.35f), Mathf.Min(aim.Z, -0.6f)).Normalized();
+        var lateral = (Vector3.Right - aim * aim.X).Normalized();
+        var grip = new Basis(lateral, aim, lateral.Cross(aim));
+        _ropeRight.Transform = new Transform3D(grip, right);
+        _ropeLeft.Transform = new Transform3D(grip, left);
+        _rope.Draw(rear, hand, p - away * 0.2f, hook.State == HookState.Flying ? 0.5f : 0.25f + strain * 0.75f, (float)_elapsed);
     }
 
     /// <summary>Tile and free slot under the crosshair, by intersecting the view ray with the deck plane.</summary>
@@ -503,6 +598,15 @@ public partial class Main : Node3D
         await Tap(Key.B);
         await Tap(Key.C); await Tap(Key.Key3); await Tap(Key.C);
         Check("[C] then [3] crafts the reinforced hook", _world.Hook.Reinforced && !_hud.CraftOpen);
+        await Tap(Key.Escape);
+        double frozen = _world.Time;
+        await Wait(0.4);
+        Check("[Esc] pauses and saves", _paused && _menu.Visible && _world.Time == frozen);
+        var copy = _store?.Read();
+        Check("the saved file holds the same game", copy != null && copy.Save().ToJson() == _world.Save().ToJson());
+        await Tap(Key.Escape);
+        await Wait(0.2);
+        Check("[Esc] resumes", !_paused && _world.Time > frozen);
         GD.Print(failures == 0 ? "SELFTEST PASS" : $"SELFTEST {failures} FAILED");
         GetTree().Quit(failures);
     }

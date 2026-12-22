@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace Rado.Client;
+
+/// <summary>Small procedural modelling kit: smooth tubes along a curve, used for claws, fingers and sleeves.</summary>
+public static class Shapes
+{
+    /// <summary>Tube through the points (Catmull-Rom), with one radius per point and rounded ends.</summary>
+    public static ArrayMesh Tube(Vector3[] pts, float[] radii, int sides = 10, int steps = 6, Func<float, float, float>? shape = null)
+    {
+        var path = new List<(Vector3 p, float r)>();
+        for (int i = 0; i < pts.Length - 1; i++)
+            for (int s = 0; s < steps; s++)
+            {
+                float t = (float)s / steps;
+                var p = pts[i].CubicInterpolate(pts[i + 1], pts[Math.Max(i - 1, 0)], pts[Math.Min(i + 2, pts.Length - 1)], t);
+                path.Add((p, Mathf.Lerp(radii[i], radii[i + 1], t)));
+            }
+        path.Add((pts[^1], radii[^1]));
+        // Rounded ends.
+        void Cap(bool start)
+        {
+            var (p, r) = start ? path[0] : path[^1];
+            var dir = (start ? p - path[1].p : p - path[^2].p).Normalized();
+            for (int i = 1; i <= 3; i++)
+            {
+                float a = i / 3f * Mathf.Pi / 2;
+                var ring = (p + dir * Mathf.Sin(a) * r, Mathf.Max(r * Mathf.Cos(a), 1e-4f));
+                if (start) path.Insert(0, ring); else path.Add(ring);
+            }
+        }
+        Cap(true);
+        Cap(false);
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        var side = Vector3.Zero;
+        for (int i = 0; i < path.Count; i++)
+        {
+            var dir = (path[Math.Min(i + 1, path.Count - 1)].p - path[Math.Max(i - 1, 0)].p).Normalized();
+            // Carry the previous frame along the curve so the tube never twists.
+            side = side == Vector3.Zero ? dir.Cross(Mathf.Abs(dir.Y) < 0.9f ? Vector3.Up : Vector3.Right) : side - dir * side.Dot(dir);
+            side = side.Normalized();
+            var up = side.Cross(dir);
+            for (int j = 0; j <= sides; j++)
+            {
+                float a = Mathf.Tau * j / sides, k = (float)i / (path.Count - 1);
+                var n = side * Mathf.Cos(a) + up * Mathf.Sin(a);
+                st.SetUV(new Vector2((float)j / sides, k));
+                st.AddVertex(path[i].p + n * path[i].r * (shape?.Invoke(k, a) ?? 1));
+            }
+        }
+        for (int i = 0; i < path.Count - 1; i++)
+            for (int j = 0; j < sides; j++)
+            {
+                int a = i * (sides + 1) + j, b = a + 1, c = a + sides + 1, d = c + 1;
+                foreach (int v in new[] { a, b, c, b, d, c }) st.AddIndex(v);
+            }
+        st.GenerateNormals();
+        return st.Commit();
+    }
+}
+
+/// <summary>
+/// Gloved hand and oilskin sleeve gripping whatever lies along the local Y axis. Provisional model.
+/// held: radius of the object in the hand. side: +1 right hand, -1 left hand. forearm: direction from the wrist to the elbow, in local space.
+/// </summary>
+public partial class ArmModel(float side, Vector3 forearm, float held = 0.0136f) : Node3D
+{
+    static StandardMaterial3D Fabric(Color c, float rough, float scale, float depth) => new()
+    {
+        AlbedoColor = c, Roughness = rough, NormalEnabled = true, NormalScale = depth, Uv1Triplanar = true, Uv1Scale = Vector3.One * scale,
+        NormalTexture = new NoiseTexture2D { Width = 256, Height = 256, Seamless = true, AsNormalMap = true, BumpStrength = 5, Noise = new FastNoiseLite { Frequency = 0.03f } },
+    };
+    static readonly StandardMaterial3D Leather = Fabric(new Color(0.20f, 0.125f, 0.075f), 0.62f, 16, 0.8f);
+    static readonly StandardMaterial3D Oilskin = Fabric(new Color(0.80f, 0.46f, 0.07f), 0.42f, 5, 0.7f);
+    static readonly StandardMaterial3D Wool = Fabric(new Color(0.72f, 0.67f, 0.56f), 1f, 30, 1.2f);
+
+    public override void _Ready()
+    {
+        Vector3 At(float deg, float y, float r) { float a = Mathf.DegToRad(deg); return new Vector3(Mathf.Cos(a) * r * side, y, -Mathf.Sin(a) * r); }
+        for (int i = 0; i < 4; i++)
+        {
+            float g = held + 0.0105f, y = (i - 1.5f) * 0.0205f, fr = i == 0 ? 0.0088f : 0.0102f;
+            Mats.Part(this, Shapes.Tube(
+                [At(-22, y * 0.9f, g + 0.027f), At(28, y, g + 0.019f), At(85, y, g + 0.007f), At(150, y, g + 0.002f), At(215, y, g)],
+                [fr * 1.15f, fr * 1.12f, fr, fr * 0.96f, fr * 0.85f]), Leather);
+        }
+        Mats.Part(this, Shapes.Tube([At(-35, 0.012f, held + 0.040f), At(-75, 0.036f, held + 0.026f), At(-120, 0.044f, held + 0.016f), At(-165, 0.042f, held + 0.013f)],
+            [0.017f, 0.0145f, 0.012f, 0.0105f]), Leather);
+
+        var dir = forearm.Normalized() * new Vector3(side, 1, 1);
+        var knuckles = At(-8, 0.004f, held + 0.034f);
+        var wrist = At(-28, 0, held + 0.041f) + dir * 0.085f;
+        Mats.Part(this, Shapes.Tube([knuckles, At(-20, 0, held + 0.042f) + dir * 0.03f, wrist, wrist + dir * 0.05f], [0.036f, 0.039f, 0.029f, 0.034f], 14), Leather);
+        Mats.Part(this, Shapes.Tube([wrist + dir * 0.03f, wrist + dir * 0.085f], [0.039f, 0.043f], 18, 6, (_, a) => 1 + 0.035f * Mathf.Sin(a * 18)), Wool);
+        var elbow = wrist + dir * 0.52f;
+        Mats.Part(this, Shapes.Tube([wrist + dir * 0.07f, wrist + dir * 0.20f, wrist + dir * 0.36f, elbow], [0.054f, 0.057f, 0.066f, 0.078f], 22, 10,
+            (k, a) => 1 + 0.045f * Mathf.Sin(k * 34 + 1.6f * Mathf.Sin(a + k * 5)) * Mathf.SmoothStep(0.04f, 0.2f, k)), Oilskin);
+        Mats.Part(this, Shapes.Tube([wrist + dir * 0.062f, wrist + dir * 0.082f], [0.058f, 0.058f], 22), Oilskin);
+    }
+}
