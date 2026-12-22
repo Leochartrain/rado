@@ -11,7 +11,8 @@ public partial class Sounds : Node
     readonly Dictionary<string, AudioStreamWav> _bank = [];
     readonly List<AudioStreamPlayer> _voices = [];
     int _next;
-    AudioStreamPlayer _reel = null!;
+    AudioStreamPlayer _reel = null!, _sea = null!, _rain = null!;
+    readonly AudioEffectLowPassFilter _muffle = new() { CutoffHz = 520 };
 
     public override void _Ready()
     {
@@ -37,10 +38,24 @@ public partial class Sounds : Node
         _bank["drink"] = Make(0.6, (t, _) => Math.Sin(t * Math.Tau * (260 + 120 * Math.Sin(t * 31))) * Math.Max(0, Math.Sin(t * 31)) * 0.3);
         _bank["reel"] = Make(0.5, (t, _) => { double p = t % 0.125; return Noise() * Math.Exp(-p * 220) * 0.6; }, loop: true);
 
+        _bank["bite"] = Make(0.4, (t, _) => { double p = t % 0.13; s += (Noise() - s) * 0.4; return (s * 1.6 + Math.Sin(p * Math.Tau * 95) * 0.7) * Math.Exp(-p * 24) * Math.Exp(-t * 4); });
+        _bank["thrust"] = Make(0.22, (t, _) => { s += (Noise() - s) * 0.5; return s * Math.Sin(Math.PI * t / 0.22) * 0.5; });
+        _bank["hit"] = Make(0.28, (t, _) => (Math.Sin(t * Math.Tau * (90 - 100 * t)) + Noise() * 0.25) * Math.Exp(-t * 16) * 0.9);
+        _bank["hurt"] = Make(0.5, (t, _) => { s += (Noise() - s) * 0.12; return (Math.Sin(t * Math.Tau * 62) * 0.8 + s) * Math.Exp(-t * 7); });
+        _bank["dread"] = Make(2.4, (t, _) => (Math.Sin(t * Math.Tau * 49) + Math.Sin(t * Math.Tau * 51.9)) * 0.32 * Math.Sin(Math.PI * t / 2.4));
+        _bank["gull"] = Make(0.9, (t, _) => { double p = t % 0.3; return Math.Tanh(2.2 * Math.Sin(p * Math.Tau * (1150 - 1300 * p))) * Math.Sin(Math.PI * Math.Min(1, p / 0.24)) * 0.16; });
+        double r1 = 0;
+        _bank["rain"] = Make(4, (_, _) => { double n = Noise(); r1 += (n - r1) * 0.55; return (n - r1) * 0.28 + r1 * 0.12; }, loop: true);
+
         for (int i = 0; i < 6; i++) { var v = new AudioStreamPlayer(); AddChild(v); _voices.Add(v); }
-        var sea = new AudioStreamPlayer { Stream = _bank["sea"], VolumeDb = -9 };
-        AddChild(sea);
-        sea.Play();
+        AddChild(_sea = new AudioStreamPlayer { Stream = _bank["sea"], VolumeDb = -9 });
+        _sea.Play();
+        AddChild(_rain = new AudioStreamPlayer { Stream = _bank["rain"], VolumeDb = -80 });
+        _rain.Play();
+        // The master bus outlives the scene when a new game starts.
+        while (AudioServer.GetBusEffectCount(0) > 0) AudioServer.RemoveBusEffect(0, 0);
+        AudioServer.AddBusEffect(0, _muffle);
+        AudioServer.SetBusEffectEnabled(0, 0, false);
         _reel = new AudioStreamPlayer { Stream = _bank["reel"], VolumeDb = -14 };
         AddChild(_reel);
     }
@@ -52,6 +67,14 @@ public partial class Sounds : Node
         v.VolumeDb = db;
         v.PitchScale = 0.94f + GD.Randf() * 0.12f;
         v.Play();
+    }
+
+    public void Ambience(float volume, float seaVolume, float swell, float rain, bool underwater)
+    {
+        AudioServer.SetBusVolumeDb(0, Mathf.LinearToDb(Mathf.Max(volume, 0.0001f)));
+        _sea.VolumeDb = Mathf.LinearToDb(Mathf.Max(seaVolume * (0.22f + swell * 0.5f), 0.0001f));
+        _rain.VolumeDb = Mathf.LinearToDb(Mathf.Max(seaVolume * rain * 0.6f, 0.0001f));
+        AudioServer.SetBusEffectEnabled(0, 0, underwater);
     }
 
     /// <summary>Ratchet of the reel; pitch rises with rope strain.</summary>

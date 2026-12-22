@@ -33,7 +33,7 @@ La Grande Marée a noyé la côte en une nuit. Les sept **Feux** tenaient les co
 ```
 lire le courant → se placer dans une veine → récolter → fabriquer / agrandir
       ↑                                                              ↓
-rallumer un Feu ← explorer une île, trouver un carnet ← survivre (soif, faim, froid)
+rallumer un Feu ← explorer une île, trouver un carnet ← survivre (soif, faim, souffle ; froid reporté)
 ```
 
 - **Boucle courte (30 s)** : repérer une épave, lancer le grappin, la ramener.
@@ -111,7 +111,7 @@ Chaque animal **donne une information**. Le tableau du brief fait foi ; les règ
 | Sardines | bancs en boids (≤ 200 individus, imposteurs au loin) ; fuite brusque quand un prédateur approche | zone de pêche ; danger |
 | Baleine | 1 passage tous les 2 à 4 jours de jeu ; son sillage crée une veine temporaire pendant 3 min | raccourci |
 | Crabes de roche | sortent quand le niveau de la mer baisse (après un Feu) | confirmation que l'eau se retire |
-| Requin peau bleue | curieux, il tourne à 15 à 40 m. Une odeur (sang, restes de poisson) l'attire. Il ne s'en prend qu'au nageur qui reste dans l'eau près de déchets ou de sang | zone riche en poisson ; prudence avant de plonger |
+| Requin peau bleue | il tourne autour du radeau, aileron dehors. Toutes les 4 à 6 min il resserre ses cercles puis ronge une plaque extérieure ; il chasse aussi le nageur resté plus de 7 s dans l'eau. La lance (ou, à défaut, le grappin) le fait fuir | ses cercles se resserrent : attaque dans moins de 30 s (modifié le 2026-12-22 à la demande de Léo) |
 | **La Veilleuse** | congre géant aux motifs lumineux, la nuit. Lumière et vibrations l'attirent, et elle défait les liaisons par en dessous | gérer les lanternes et le bruit |
 
 **La Veilleuse**, trois réponses jouables : un leurre (une lanterne lâchée à la dérive l'attire ailleurs), l'évitement (tout éteindre, ne plus bouger, ancre flottante pour réduire le bruit) ou le harpon (elle recule et revient plus méfiante). On ne peut pas la tuer à la première rencontre. Plus tard, une fin de quête permet de l'apaiser pour de bon, sans la tuer.

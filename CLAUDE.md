@@ -10,6 +10,9 @@ Jeu de survie original sur un radeau (Godot 4.8 .NET, C# 14). Brief : `docs/BRIE
 ## Pièges
 - .NET et Godot sont **portables** dans `D:\claude\outils` : passer par `tools\env.ps1`. Godot .NET plante sans `DOTNET_ROOT`.
 - La formule des vagues existe deux fois : `src/Rado.Sim/Sea/Waves.cs` et `game/shaders/ocean.gdshader`. Modifier les deux.
+- Même chose pour le fond marin : `src/Rado.Sim/Sea/Seabed.cs` et `game/shaders/seabed.gdshader`.
+- Changer ce qui est enregistré : augmenter `SaveData.CurrentVersion` et ajouter une migration.
+- Ressources externes : CC0 seulement, notées dans `docs/THIRD_PARTY.md`. Ne pas contourner un site qui refuse les robots.
 - `Rado.Sim` ne référence jamais Godot. Aucune règle de jeu dans `game/`.
 - 8 Go de RAM : ne jamais ouvrir Blender, l'éditeur et le jeu ensemble.
 - Aucun contenu ni capture d'un jeu existant (brief, section 2).

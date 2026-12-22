@@ -8,25 +8,45 @@ namespace Rado.Client;
 public sealed class Settings
 {
     const string Path = "user://settings.cfg";
-    public float Volume = 0.8f, Mouse = 1f, Roll = 0.35f;
+    public float Volume, SeaVolume, Mouse, Roll, Fov, Scale, Brightness;
+    public int Quality; // 0 low, 1 medium, 2 high
+    public bool Fullscreen, Vsync, ShowFps, InvertY;
+
+    public Settings() => Reset();
+
+    public void Reset()
+    {
+        (Volume, SeaVolume, Mouse, Roll, Fov, Scale, Brightness) = (0.8f, 0.8f, 1f, 0.35f, 75f, 1f, 1f);
+        (Quality, Fullscreen, Vsync, ShowFps, InvertY) = (1, true, true, false, false);
+    }
 
     public static Settings Load()
     {
         var s = new Settings();
         var f = new ConfigFile();
         if (f.Load(Path) != Error.Ok) return s;
-        s.Volume = Mathf.Clamp((float)f.GetValue("game", "volume", s.Volume), 0, 1);
-        s.Mouse = Mathf.Clamp((float)f.GetValue("game", "mouse", s.Mouse), 0.2f, 3);
-        s.Roll = Mathf.Clamp((float)f.GetValue("game", "roll", s.Roll), 0, 1);
+        float F(string k, float d, float min, float max) => Mathf.Clamp((float)f.GetValue("game", k, d), min, max);
+        bool B(string k, bool d) => (bool)f.GetValue("game", k, d);
+        s.Volume = F("volume", s.Volume, 0, 1);
+        s.SeaVolume = F("sea_volume", s.SeaVolume, 0, 1);
+        s.Mouse = F("mouse", s.Mouse, 0.2f, 3);
+        s.Roll = F("roll", s.Roll, 0, 1);
+        s.Fov = F("fov", s.Fov, 60, 100);
+        s.Scale = F("scale", s.Scale, 0.5f, 1);
+        s.Brightness = F("brightness", s.Brightness, 0.6f, 1.5f);
+        s.Quality = Mathf.Clamp((int)f.GetValue("game", "quality", s.Quality), 0, 2);
+        (s.Fullscreen, s.Vsync, s.ShowFps, s.InvertY) = (B("fullscreen", s.Fullscreen), B("vsync", s.Vsync), B("show_fps", s.ShowFps), B("invert_y", s.InvertY));
         return s;
     }
 
     public void Save()
     {
         var f = new ConfigFile();
-        f.SetValue("game", "volume", Volume);
-        f.SetValue("game", "mouse", Mouse);
-        f.SetValue("game", "roll", Roll);
+        foreach (var (k, v) in new (string, Variant)[]
+        {
+            ("volume", Volume), ("sea_volume", SeaVolume), ("mouse", Mouse), ("roll", Roll), ("fov", Fov), ("scale", Scale), ("brightness", Brightness),
+            ("quality", Quality), ("fullscreen", Fullscreen), ("vsync", Vsync), ("show_fps", ShowFps), ("invert_y", InvertY),
+        }) f.SetValue("game", k, v);
         f.Save(Path);
     }
 }

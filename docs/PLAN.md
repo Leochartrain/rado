@@ -107,6 +107,18 @@ Contenu :
 - **Ciel** : nuages, soleil, lune, étoiles. **Mer** : écume en dentelle, collerette autour du radeau, crêtes translucides (64 plaques au maximum pour le masque du pont).
 - **Mesure** : 95 img/s en 1080p, 11,9 ms au 99e centile, 232 Mo de mémoire vidéo, **avec une autre partie ouverte en même temps** : à refaire seul.
 
+### Retours de Léo du 2026-12-22 (soir)
+Demandé et fait : eau transparente, mer moins agitée, menu de paramètres, inventaire, vrais modèles, nage, requin. **Le froid est reporté** (à sa demande).
+- **Eau claire** : réfraction et absorption par la profondeur (`ocean.gdshader`). Banc de sable vers -14,5 m, formule en double dans `Sea/Seabed.cs` et `seabed.gdshader`. Écart avec la bible d'histoire : on est sur des hauts-fonds, à trancher quand viendront les îles.
+- **Corps du joueur** dans la simulation (`PlayerBody.cs`) : marche, saut, nage, plongée, souffle de 28 s, remontée à bord. Marcher ne fait jamais tomber à l'eau, il faut sauter.
+- **Tonneaux immergés** : suspendus sous un flotteur de liège, inaccessibles au grappin.
+- **Requin** (`Shark.cs`) : rôde aileron dehors, attaque une plaque extérieure toutes les 4 à 6 min, jamais la plaque de la lanterne ni une plaque qui couperait le radeau ; chasse le nageur après 7 s. Trois coups de lance (ou six de grappin) le font fuir. Inspiré du principe général du genre, règles et valeurs propres à Rado.
+- **Météo** (calme, brise, houle, pluie, brume, tempête), **raies** qui bondissent dans les 3 min avant une tempête, **mouettes** qui signalent les caisses, volent ou s'apprivoisent.
+- **Sauvegarde version 2** ; les parties de la version 1 s'ouvrent encore (testé avec un vrai fichier).
+- **Mesure** en 1080p, qualité moyenne : 110 img/s sur le radeau, 124 sous l'eau, 108 en tempête, 390 Mo de mémoire vidéo. Une mesure isolée à 65 juste après une compilation, non reproduite. Une ancienne partie tournait à côté.
+
+Reste provisoire : sons synthétisés, pas de bras visibles pendant la nage, mouettes et raies générées par le code, pas de nourriture autre que les biscuits, rien à ramasser sur le fond.
+
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)
 1. **Q1, priorité** : après le PMV, d'abord la beauté (phase 2) ou d'abord plus de jeu (phase 3) ?
 2. **Q2, durée** : 12 à 18 h pour l'histoire, est-ce la bonne taille ?

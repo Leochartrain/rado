@@ -38,6 +38,8 @@ public static class Mats
     public static readonly StandardMaterial3D Iron = Std(new Color(0.22f, 0.20f, 0.19f), 0.55f, 0.8f);
     public static readonly StandardMaterial3D Canvas = Std(new Color(0.86f, 0.55f, 0.12f), 0.6f);
     public static readonly StandardMaterial3D Glass = Std(new Color(0.45f, 0.75f, 0.66f), 0.08f, 0f, 0.55f);
+    /// <summary>Opaque: transparent things cannot be seen through the sea surface.</summary>
+    public static readonly StandardMaterial3D FloatGlass = Std(new Color(0.16f, 0.42f, 0.36f), 0.08f);
     public static readonly StandardMaterial3D Cork = Std(new Color(0.66f, 0.47f, 0.30f), 0.95f);
 
     public static MeshInstance3D Part(Node parent, Mesh mesh, Material mat, Vector3 pos = default, Vector3 rotDeg = default)
@@ -61,24 +63,22 @@ public partial class RaftView : Node3D
     OmniLight3D _lantern = null!;
     StandardMaterial3D _flame = null!;
     static readonly CylinderMesh Deck = Mats.Cyl(Hex.Size * 0.985f, 0.10f, 6);
-    static readonly ShaderMaterial[] DeckMats =
-        [Mats.Planks(0.17f), Mats.Planks(0.2f, false, 0.25f), Mats.Planks(0.15f, true, 0.1f, new Color(0.5f, 0.44f, 0.37f))];
+    static StandardMaterial3D[] DeckMats => Models.Deck;
 
     public override void _Ready()
     {
         // Post on the back corner of the first tile, with lantern and hand-painted board.
         var post = new Node3D { Position = new Vector3(-0.42f, 0, 0.30f) };
         AddChild(post);
-        Mats.Part(post, Mats.Cyl(0.045f, 2.3f, 8, 0.035f), Mats.Planks(0.09f, false), new Vector3(0, 1.15f, 0));
+        Mats.Part(post, Mats.Cyl(0.045f, 2.3f, 12, 0.035f), DeckMats[1], new Vector3(0, 1.15f, 0));
         Mats.Part(post, Mats.Cyl(0.02f, 0.4f, 6), Mats.Iron, new Vector3(0.18f, 2.2f, 0), new Vector3(0, 0, 90));
-        Mats.Part(post, Mats.Cyl(0.075f, 0.03f, 12), Mats.Brass, new Vector3(0.34f, 1.90f, 0));
-        Mats.Part(post, Mats.Cyl(0.075f, 0.05f, 12, 0.03f), Mats.Brass, new Vector3(0.34f, 2.11f, 0));
+        Models.Add(post, "wooden_lantern_01", 0.36f, new Vector3(0.34f, 2.0f, 0));
         _flame = new StandardMaterial3D { AlbedoColor = new Color(1, 0.8f, 0.5f), EmissionEnabled = true, Emission = new Color(1, 0.62f, 0.25f) };
-        Mats.Part(post, Mats.Cyl(0.05f, 0.16f, 10), _flame, new Vector3(0.34f, 2.0f, 0));
+        Mats.Part(post, new SphereMesh { Radius = 0.018f, Height = 0.06f, RadialSegments = 10, Rings = 6 }, _flame, new Vector3(0.34f, 1.96f, 0));
         _lantern = new OmniLight3D { Position = new Vector3(0.34f, 2.0f, 0), LightColor = new Color(1, 0.66f, 0.33f), OmniRange = 9, ShadowEnabled = false };
         post.AddChild(_lantern);
 
-        var board = Mats.Part(post, Mats.Box(0.62f, 0.2f, 0.03f), Mats.Planks(0.2f), new Vector3(0.02f, 1.35f, -0.06f), new Vector3(0, 0, -4));
+        var board = Mats.Part(post, Mats.Box(0.62f, 0.2f, 0.03f), DeckMats[1], new Vector3(0.02f, 1.35f, -0.06f), new Vector3(0, 0, -4));
         foreach (float side in new[] { -1f, 1f })
             board.AddChild(new Label3D
             {
@@ -93,7 +93,7 @@ public partial class RaftView : Node3D
         _flame.EmissionEnergyMultiplier = 0.3f + night * 4f;
     }
 
-    public void Sync(Raft raft)
+    public void Sync(Raft raft, Hex? bitten, float time)
     {
         Transform = new Transform3D(new Basis(raft.Rotation.G()), raft.Position.G());
         foreach (var (hex, tile) in raft.Tiles)
@@ -104,6 +104,18 @@ public partial class RaftView : Node3D
                 _stations[hex] = tile.Station;
                 BuildStation(node, tile.Station);
             }
+            // A chewed tile sags and shakes under the bites.
+            float hurt = 1 - tile.Health / 100;
+            float shake = bitten == hex ? 0.035f : 0;
+            var l = hex.ToLocal();
+            node.Position = new Vector3(l.X, -0.05f * hurt, l.Y);
+            node.Rotation = new Vector3(hurt * 0.05f + Mathf.Sin(time * 31) * shake, 0, -hurt * 0.06f + Mathf.Sin(time * 27) * shake);
+        }
+        foreach (var hex in _tiles.Keys.Where(h => !raft.Tiles.ContainsKey(h)).ToList())
+        {
+            _tiles[hex].QueueFree();
+            _tiles.Remove(hex);
+            _stations.Remove(hex);
         }
     }
 
@@ -113,7 +125,7 @@ public partial class RaftView : Node3D
         var node = new Node3D { Position = new Vector3(l.X, 0, l.Y) };
         AddChild(node);
         int v = Mathf.PosMod(hex.Q * 7 + hex.R * 13, 3);
-        Mats.Part(node, Deck, DeckMats[v], new Vector3(0, -0.05f, 0));
+        Mats.Part(node, Deck, DeckMats[v], new Vector3(0, -0.05f, 0), new Vector3(0, Mathf.PosMod(hex.Q - hex.R, 3) * 60, 0));
         // Two beams, lashings at three corners, and a mix of cork, keg and blown-glass floats.
         Mats.Part(node, Mats.Box(1.1f, 0.09f, 0.1f), DeckMats[(v + 1) % 3], new Vector3(0, -0.14f, -0.28f));
         Mats.Part(node, Mats.Box(1.1f, 0.09f, 0.1f), DeckMats[(v + 1) % 3], new Vector3(0, -0.14f, 0.28f));
@@ -125,25 +137,25 @@ public partial class RaftView : Node3D
         }
         switch (v)
         {
-            case 0: Mats.Part(node, Mats.Cyl(0.2f, 0.95f, 14), Mats.Planks(0.1f), new Vector3(0, -0.36f, 0), new Vector3(0, 0, 90)); break;
+            case 0: Models.Add(node, "wine_barrel_01", 0.62f, new Vector3(0, -0.40f, 0), new Vector3(0, 0, 90)); break;
             case 1: Mats.Part(node, Mats.Box(0.9f, 0.26f, 0.7f), Mats.Cork, new Vector3(0, -0.32f, 0)); break;
             default:
                 foreach (float x in new[] { -0.26f, 0.26f })
-                    Mats.Part(node, new SphereMesh { Radius = 0.22f, Height = 0.44f, RadialSegments = 16, Rings = 8 }, Mats.Glass, new Vector3(x, -0.36f, 0));
+                    Mats.Part(node, new SphereMesh { Radius = 0.22f, Height = 0.44f, RadialSegments = 16, Rings = 8 }, Mats.FloatGlass, new Vector3(x, -0.36f, 0));
                 break;
         }
         return node;
     }
 
-    static void BuildStation(Node3D tile, Station s)
+    public static void BuildStation(Node3D tile, Station s)
     {
         if (s == Station.SolarStill)
         {
-            Mats.Part(tile, Mats.Box(0.6f, 0.22f, 0.5f), Mats.Planks(0.11f), new Vector3(0, 0.11f, 0));
-            Mats.Part(tile, Mats.Cyl(0.2f, 0.08f, 18), Mats.Brass, new Vector3(0, 0.26f, 0));
-            Mats.Part(tile, Mats.Cyl(0.22f, 0.3f, 18, 0.02f), Mats.Glass, new Vector3(0, 0.45f, 0));
-            Mats.Part(tile, Mats.Cyl(0.015f, 0.35f, 8), Mats.Brass, new Vector3(0.27f, 0.32f, 0), new Vector3(0, 0, 50));
-            Mats.Part(tile, Mats.Cyl(0.06f, 0.16f, 12), Mats.Glass, new Vector3(0.40f, 0.1f, 0));
+            Models.Add(tile, "wooden_crate_02", 0.72f, new Vector3(0, 0.14f, 0));
+            Models.Add(tile, "brass_pot_01", 0.34f, new Vector3(-0.05f, 0.42f, 0));
+            Mats.Part(tile, Mats.Cyl(0.22f, 0.3f, 18, 0.02f), Mats.Glass, new Vector3(-0.05f, 0.72f, 0));
+            Mats.Part(tile, Mats.Cyl(0.015f, 0.35f, 8), Mats.Brass, new Vector3(0.20f, 0.52f, 0), new Vector3(0, 0, 50));
+            Models.Add(tile, "wooden_bucket_02", 0.26f, new Vector3(0.42f, 0.10f, 0.05f));
         }
         else if (s == Station.Net)
         {
@@ -175,6 +187,17 @@ public partial class DebrisView : Node3D
                 AddChild(n);
                 _nodes[d.Id] = n;
             }
+            if (d.Depth > 0)
+            {
+                // Hanging barrel: the cork float above rides the surface, the line links them.
+                float rise = w.Waves.HeightAt(d.Position.X, d.Position.Z, w.WaveTime) - d.Position.Y;
+                n.Transform = new Transform3D(new Basis(Vector3.Up, d.Yaw), d.Position.G());
+                n.GetNode<Node3D>("Float").Position = new Vector3(0, rise + 0.03f, 0);
+                var line = n.GetNode<Node3D>("Line");
+                line.Position = new Vector3(0, rise / 2 + 0.1f, 0);
+                line.Scale = new Vector3(1, rise - 0.2f, 1);
+                continue;
+            }
             var up = w.Waves.NormalAt(d.Position.X, d.Position.Z, w.WaveTime, 0.6f).G();
             var tilt = new Basis(new Quaternion(Vector3.Up, up));
             n.Transform = new Transform3D(tilt * new Basis(Vector3.Up, d.Yaw), d.Position.G());
@@ -186,7 +209,7 @@ public partial class DebrisView : Node3D
         }
     }
 
-    static Node3D Build(DebrisKind k)
+    public static Node3D Build(DebrisKind k)
     {
         var n = new Node3D();
         switch (k)
@@ -209,17 +232,22 @@ public partial class DebrisView : Node3D
                 break;
             case DebrisKind.Brass:
                 Mats.Part(n, Mats.Box(0.6f, 0.08f, 0.45f), Mats.Planks(0.15f, true, 0.6f));
-                Mats.Part(n, Mats.Cyl(0.16f, 0.12f, 18), Mats.Brass, new Vector3(0, 0.1f, 0));
+                Models.Add(n, "brass_pot_01", 0.32f, new Vector3(0, 0.18f, 0), new Vector3(12, 0, 6));
                 Mats.Part(n, Mats.Cyl(0.03f, 0.3f, 8), Mats.Brass, new Vector3(0.1f, 0.14f, 0.05f), new Vector3(70, 30, 0));
                 break;
             case DebrisKind.Cork:
                 Mats.Part(n, Mats.Cyl(0.19f, 0.22f, 14), Mats.Cork, rotDeg: new Vector3(14, 0, 8));
                 break;
+            case DebrisKind.Barrel:
+                Models.Add(n, "wine_barrel_01", 0.85f);
+                Mats.Part(n, Mats.Cyl(0.012f, 1, 6), Mats.Rope).Name = "Line";
+                var buoy = new Node3D { Name = "Float" };
+                n.AddChild(buoy);
+                Mats.Part(buoy, Mats.Cyl(0.13f, 0.14f, 14), Mats.Cork);
+                Mats.Part(buoy, Mats.Cyl(0.135f, 0.05f, 14), Mats.Canvas);
+                break;
             default:
-                Mats.Part(n, Mats.Box(0.8f, 0.55f, 0.6f), Mats.Planks(0.14f, true, 0.5f));
-                foreach (float x in new[] { -0.3f, 0.3f })
-                    Mats.Part(n, Mats.Box(0.07f, 0.58f, 0.63f), Mats.Iron, new Vector3(x, 0, 0));
-                Mats.Part(n, Mats.Box(0.12f, 0.12f, 0.03f), Mats.Brass, new Vector3(0, 0.12f, 0.31f));
+                Models.Add(n, "wooden_crate_02", 1.05f);
                 break;
         }
         return n;
@@ -292,5 +320,28 @@ public partial class RopeView : MeshInstance3D
             }
         }
         _mesh.SurfaceEnd();
+    }
+}
+
+/// <summary>Driftwood shaft, brass tip lashed with cord. The tip points along +Y.</summary>
+public partial class SpearModel : Node3D
+{
+    public override void _Ready()
+    {
+        Mats.Part(this, Shapes.Tube([new(0, -0.9f, 0), new(0.006f, -0.3f, 0), new(-0.004f, 0.3f, 0), new(0, 0.62f, 0)], [0.014f, 0.0165f, 0.016f, 0.013f], 10), Models.Deck[2]);
+        Mats.Part(this, Mats.Cyl(0.021f, 0.10f, 10), Mats.Rope, new Vector3(0, 0.58f, 0));
+        var tip = Mats.Part(this, Mats.Cyl(0.032f, 0.26f, 4, 0.001f), Mats.Brass, new Vector3(0, 0.75f, 0));
+        tip.Scale = new Vector3(1, 1, 0.35f);
+    }
+}
+
+/// <summary>Building mallet.</summary>
+public partial class HammerModel : Node3D
+{
+    public override void _Ready()
+    {
+        Mats.Part(this, Mats.Cyl(0.015f, 0.42f, 10), Models.Deck[2], new Vector3(0, 0.08f, 0));
+        Mats.Part(this, Mats.Cyl(0.048f, 0.17f, 14), Models.Deck[1], new Vector3(0, 0.29f, 0), new Vector3(90, 0, 0));
+        foreach (float z in new[] { -0.07f, 0.07f }) Mats.Part(this, Mats.Cyl(0.050f, 0.02f, 14), Mats.Brass, new Vector3(0, 0.29f, z), new Vector3(90, 0, 0));
     }
 }

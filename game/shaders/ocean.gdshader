@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, depth_draw_always, shadows_disabled;
 
 // Same Gerstner sum as src/Rado.Sim/Sea/Waves.cs. Keep in sync (ADR 0003).
 uniform vec4 waves[8]; // dir.x, dir.z, steepness, wavelength
@@ -7,8 +7,13 @@ uniform float omega[8]; // from the sim: rounded so the sea loops
 uniform int wave_count = 0;
 uniform float sim_time = 0.0;
 uniform float amplitude = 1.0;
-uniform vec3 deep_color : source_color = vec3(0.010, 0.085, 0.110);
-uniform vec3 crest_color : source_color = vec3(0.07, 0.36, 0.36);
+// Clear water: what is behind the surface shows through, red fading first (Beer-Lambert).
+uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear;
+uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
+uniform vec3 absorption = vec3(0.185, 0.048, 0.034);
+uniform vec3 deep_color : source_color = vec3(0.012, 0.20, 0.30);
+uniform vec3 crest_color : source_color = vec3(0.10, 0.52, 0.52);
+uniform vec3 water_light = vec3(1.0); // light available inside the water, from the CPU
 uniform vec3 foam_color : source_color = vec3(0.90, 0.88, 0.80);
 uniform sampler2D detail_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D foam_noise : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -33,6 +38,16 @@ float raft_distance(vec2 l) {
 	return best;
 }
 
+// 1.0 on the edge of the nearest hexagon (flat-to-flat 1.2 m).
+float raft_hex(vec2 l) {
+	float best = 1e6;
+	for (int i = 0; i < raft_tile_count; i++) {
+		vec2 d = abs(l - raft_tiles[i]);
+		best = min(best, max(d.x, d.x * 0.5 + d.y * 0.8660254) / 0.6);
+	}
+	return best;
+}
+
 void vertex() {
 	vec3 p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float dist = length(p.xz - CAMERA_POSITION_WORLD.xz);
@@ -50,7 +65,7 @@ void vertex() {
 		d += vec3(w.x * a * cf, a * sf, w.y * a * cf);
 		float wa = k * a;
 		n -= vec3(w.x * wa * cf, wa * sf, w.y * wa * cf);
-		s += w.z * sf;
+		s += w.z * sf * amplitude;
 	}
 	p += d * fade;
 	// Keep water below the deck: push the surface down under each tile.
@@ -84,21 +99,50 @@ void fragment() {
 	float ridge = 1.0 - abs(texture(foam_noise, q * 0.16 + big * 0.35).r * 2.0 - 1.0);
 	float fine = 1.0 - abs(texture(foam_noise, q * 0.52 - big * 0.2).r * 2.0 - 1.0);
 	float lace = ridge * 0.6 + fine * 0.4;
-	float amount = smoothstep(0.16, 0.52, crest) * smoothstep(0.42, 0.62, big) + smoothstep(0.60, 0.74, big) * 0.35;
+	float amount = smoothstep(0.09, 0.36, crest) * smoothstep(0.42, 0.62, big) + smoothstep(0.60, 0.74, big) * 0.35;
 	vec3 rl = (raft_inverse * vec4(wpos, 1.0)).xyz;
 	if (length(rl.xz) < raft_radius + 1.2) {
+		// Seen from below, the deck must hide the water pushed under it, not the opposite.
+		if (!FRONT_FACING && raft_hex(rl.xz) < 1.02) discard;
 		float rd = raft_distance(rl.xz);
 		amount = max(amount, (1.0 - smoothstep(0.62, 1.05, rd)) * 0.85);
 	}
 	float foam = smoothstep(1.02 - amount * 0.46, 1.20 - amount * 0.36, lace) * step(0.02, amount);
 	foam *= 1.0 - smoothstep(90.0, 420.0, dist);
 
-	vec3 water = mix(deep_color, crest_color, smoothstep(-0.10, 0.60, crest) * 0.75);
-	ALBEDO = mix(water, foam_color, foam * 0.92);
-	ROUGHNESS = mix(mix(0.07, 0.26, smoothstep(30.0, 700.0, dist)), 0.85, foam);
+	// Grazing noise is pointless far away: the detail fades into roughness.
+	ROUGHNESS = mix(mix(0.045, 0.24, smoothstep(20.0, 500.0, dist)), 0.85, foam);
 	SPECULAR = 0.5;
-	// Light coming through thin crests when looking toward the sun.
-	float through = pow(max(dot(-view, normalize(sun_dir * vec3(1.0, 0.25, 1.0))), 0.0), 3.0);
-	float thin = smoothstep(0.05, 0.55, crest) * (1.0 - smoothstep(60.0, 300.0, dist));
-	EMISSION = crest_color * sun_light * (through * thin * 0.55 + thin * 0.05) * (1.0 - foam);
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec2 ripple = (nd.xy * 0.55 + wn.xz) * 0.05;
+
+	if (FRONT_FACING) {
+		vec4 v0 = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
+		float thick = max(length(v0.xyz / v0.w) - dist, 0.0);
+		vec2 uv = SCREEN_UV + ripple * clamp(thick * 0.5, 0.0, 1.0) / (1.0 + dist * 0.06);
+		vec4 v1 = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, texture(depth_tex, uv).r, 1.0);
+		float thick1 = length(v1.xyz / v1.w) - dist;
+		// Never smear what stands in front of the water.
+		if (thick1 > 0.0) thick = thick1; else uv = SCREEN_UV;
+		vec3 pass = exp(-absorption * thick);
+		vec3 body = mix(deep_color, crest_color, clamp(crest * 1.8 + 0.12, 0.0, 0.6)) * water_light;
+		vec3 below = textureLod(screen_tex, uv, 0.0).rgb * pass + body * (1.0 - pass);
+		float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(view, normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.35))), 0.0, 1.0), 5.0);
+		// Light coming through thin crests when looking toward the sun.
+		float through = pow(max(dot(-view, normalize(sun_dir * vec3(1.0, 0.25, 1.0))), 0.0), 3.0);
+		float thin = smoothstep(0.02, 0.35, crest) * (1.0 - smoothstep(60.0, 300.0, dist));
+		ALBEDO = foam_color * foam * 0.92;
+		EMISSION = (below * (1.0 - fresnel) + crest_color * sun_light * through * thin * 0.35) * (1.0 - foam * 0.92);
+	} else {
+		// From below: Snell's window opens on the sky overhead, the rest mirrors the blue.
+		float up = -view.y + (nd.x + nd.y) * 0.10 + (wn.x + wn.z) * 0.12;
+		float window = smoothstep(0.60, 0.78, up);
+		vec3 sky = textureLod(screen_tex, SCREEN_UV + ripple * 1.6, 0.0).rgb;
+		float glint = pow(max(dot(normalize(-view + vec3(nd.x, 0.0, nd.y) * 0.22), sun_dir), 0.0), 60.0);
+		ALBEDO = vec3(0.0);
+		SPECULAR = 0.0;
+		ROUGHNESS = 1.0;
+		EMISSION = mix(deep_color * 1.5 * water_light, sky * 0.35 + crest_color * water_light * 1.3, window)
+			+ sun_light * glint * 0.8 + vec3(foam * 0.12) * water_light;
+	}
 }
