@@ -158,4 +158,22 @@ public class CraftTests
         Assert.Equal(SharkState.Flee, w.Shark.State);
         Assert.True(w.Shark.RaftIn > 400);
     }
+
+    [Fact]
+    public void A_gull_nearby_does_not_take_the_use_key_from_the_station_underfoot()
+    {
+        var w = Rich(9);
+        var sail = Put(w, Recipe.Sail);
+        w.Step(Idle); // the birds arrive
+        var gull = w.Fauna.Animals.First(a => a.Kind == AnimalKind.Gull);
+        (gull.State, gull.Perch) = (AnimalState.OnRaft, w.Player.Feet + new Vector3(1.2f, 0, 0));
+        Assert.True(w.Use());
+        Assert.True(sail.Open);
+        Assert.Equal(0, gull.Fed);
+        // Closer to the bird than to the mast: it is fed.
+        gull.Perch = w.Player.Feet + new Vector3(0.9f, 0, 0);
+        w.Player.PutOnDeck(w.Player.OnRaft + new Vector2(0.6f, 0));
+        Assert.True(w.Use());
+        Assert.Equal(1, gull.Fed);
+    }
 }

@@ -647,11 +647,12 @@ public sealed class World
         {
             var gull = Fauna.Animals.Where(a => a is { Kind: AnimalKind.Gull, State: AnimalState.OnRaft, Tame: false })
                 .FirstOrDefault(a => Vector3.Distance(a.Perch, Player.Feet) < 1.9f);
-            if (gull != null && GullFood != null) return new(Gull: gull);
-            Cell? station = Raft.AllTiles().Where(t => t.tile.Station is Station.SolarStill or Station.Sail or Station.Anchor or Station.Smelter or Station.Desk or Station.Grill or Station.Planter)
+            var near = Raft.AllTiles().Where(t => t.tile.Station is Station.SolarStill or Station.Sail or Station.Anchor or Station.Smelter or Station.Desk or Station.Grill or Station.Planter)
                 .Select(t => (t.cell, dist: Vector3.Distance(new Spot(Piece.Floor, t.cell.Hex, t.cell.Level).Centre, Player.Feet)))
-                .Where(t => t.dist < 1.5f).OrderBy(t => t.dist).Select(t => (Cell?)t.cell).FirstOrDefault();
-            if (station != null) return new(Station: station);
+                .Where(t => t.dist < 1.5f).OrderBy(t => t.dist).Take(1).ToList();
+            // The closer of the two: a bird across the tile must not take the key from the sail underfoot.
+            if (gull != null && GullFood != null && (near.Count == 0 || Vector3.Distance(gull.Perch, Player.Feet) < near[0].dist)) return new(Gull: gull);
+            if (near.Count > 0) return new(Station: near[0].cell);
         }
         // From the deck, reach from the waist; in the water, from the head.
         var from = Player.Eyes - (Player.Swimming ? Vector3.Zero : Vector3.UnitY * 1.2f);
