@@ -70,6 +70,16 @@ public sealed class Raft
         foreach (var n in new Hex(0, 0).Neighbors().Take(3)) Tiles[n] = new Tile();
     }
 
+    internal SaveData.RaftData Save() => new(Position, Rotation, Yaw, Velocity, ExternalPull, _smoothedNormal,
+        [.. Tiles.Select(t => new SaveData.TileData(t.Key.Q, t.Key.R, t.Value.Station, t.Value.StillWater))]);
+
+    internal void Load(SaveData.RaftData d)
+    {
+        (Position, Rotation, Yaw, Velocity, ExternalPull, _smoothedNormal) = (d.Position, d.Rotation, d.Yaw, d.Velocity, d.Pull, d.Normal);
+        Tiles.Clear();
+        foreach (var t in d.Tiles) Tiles[new Hex(t.Q, t.R)] = new Tile { Station = t.Station, StillWater = t.StillWater };
+    }
+
     /// <summary>Approximate radius (m) of the raft around its origin.</summary>
     public float Radius => Tiles.Keys.Max(h => h.ToLocal().Length()) + Hex.Size;
 

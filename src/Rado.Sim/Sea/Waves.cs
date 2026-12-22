@@ -6,7 +6,15 @@ namespace Rado.Sim.Sea;
 public readonly record struct GerstnerWave(float DirX, float DirZ, float Steepness, float Wavelength)
 {
     public float K => 2f * MathF.PI / Wavelength;
-    public float Speed => MathF.Sqrt(Waves.Gravity / K);
+    /// <summary>Deep-water pulsation, rounded so that a whole number of cycles fits in Waves.LoopSeconds.</summary>
+    public float Omega
+    {
+        get
+        {
+            const float unit = 2f * MathF.PI / Waves.LoopSeconds;
+            return MathF.Round(MathF.Sqrt(Waves.Gravity * K) / unit) * unit;
+        }
+    }
 }
 
 /// <summary>Sum of Gerstner waves. Carries buoyancy; the shader renders the exact same displacement.</summary>
@@ -14,6 +22,8 @@ public sealed class Waves
 {
     public const float Gravity = 9.81f;
     public const int MaxWaves = 8;
+    /// <summary>The whole sea repeats after this time: keeps shader and sim clocks small and precise.</summary>
+    public const float LoopSeconds = 600f;
 
     readonly GerstnerWave[] _waves;
     public IReadOnlyList<GerstnerWave> List => _waves;
@@ -45,7 +55,7 @@ public sealed class Waves
         foreach (var w in _waves)
         {
             float k = w.K;
-            float f = k * (w.DirX * x + w.DirZ * z - w.Speed * t);
+            float f = k * (w.DirX * x + w.DirZ * z) - w.Omega * t;
             float a = w.Steepness / k * Amplitude;
             float c = MathF.Cos(f);
             d.X += w.DirX * a * c;

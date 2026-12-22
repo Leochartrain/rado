@@ -51,6 +51,14 @@ public class SimTests
     }
 
     [Fact]
+    public void Sea_loops_without_a_jump()
+    {
+        var w = Waves.Default();
+        for (int i = 0; i < 50; i++)
+            Assert.InRange(MathF.Abs(w.HeightAt(i * 5, i * 3, 0) - w.HeightAt(i * 5, i * 3, Waves.LoopSeconds)), 0, 0.002f);
+    }
+
+    [Fact]
     public void Hex_round_trip()
     {
         for (int q = -5; q <= 5; q++)

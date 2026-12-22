@@ -63,7 +63,7 @@ public sealed class World
     const float CatchRadius = 1.6f;
     const float NetRadius = 1.8f;
 
-    readonly Random _rng;
+    readonly Rng _rng;
     readonly float _startHour;
     int _nextId = 1;
     float _netCooldown;
@@ -76,9 +76,12 @@ public sealed class World
     public Survival Survival { get; } = new();
     public List<Debris> Debris { get; } = [];
     public Queue<GameEvent> Events { get; } = new();
-    public float Time { get; private set; }
+    /// <summary>Seconds since the start. Double: a float would lose whole steps after a day of play.</summary>
+    public double Time { get; private set; }
+    /// <summary>Clock of the sea. It wraps where every wave has completed whole cycles, so nothing jumps.</summary>
+    public float WaveTime => (float)(Time % Waves.LoopSeconds);
     /// <summary>Hour of day, 0..24. The game starts at 8:00 by default.</summary>
-    public float Hour => (_startHour + Time / DayLengthSeconds * 24f) % 24f;
+    public float Hour => (float)((_startHour + Time / DayLengthSeconds * 24.0) % 24.0);
     public bool IsDaylight => Hour is > 6f and < 20f;
     public int Fainted { get; private set; }
 
@@ -86,7 +89,7 @@ public sealed class World
     {
         _startHour = startHour;
         Waves.Amplitude = 0.75f;
-        _rng = new Random(seed);
+        _rng = new Rng((ulong)seed);
         Inventory.Add(Item.Water, 1);
         Inventory.Add(Item.Biscuit, 2);
         Inventory.Add(Item.Rope, 2);
@@ -97,7 +100,7 @@ public sealed class World
 
     public void Step(in Intents intents)
     {
-        float t = Time;
+        float t = WaveTime;
         Survival.Thirst = MathF.Max(0, Survival.Thirst - Survival.ThirstPerSecond * Dt);
         Survival.Hunger = MathF.Max(0, Survival.Hunger - Survival.HungerPerSecond * Dt);
         if (Survival.Thirst <= 0 || Survival.Hunger <= 0) Faint();
@@ -108,6 +111,39 @@ public sealed class World
         StepStations();
         while (Debris.Count < TargetDebris) SpawnDebris(initial: false, intents.ViewDirection);
         Time += Dt;
+    }
+
+    // --- Save ---------------------------------------------------------------------------------
+
+    public SaveData Save() => new()
+    {
+        Version = SaveData.CurrentVersion, Rng = _rng.State, Time = Time, StartHour = _startHour, NextId = _nextId,
+        NetCooldown = _netCooldown, Fainted = Fainted, Thirst = Survival.Thirst, Hunger = Survival.Hunger,
+        Items = new(Inventory.Counts),
+        Raft = Raft.Save(),
+        Hook = new(Hook.State, Hook.Position, Hook.Velocity, Hook.DebrisId, Hook.Strain, Hook.RopeLength, Hook.StrainMax, Hook.Reinforced),
+        Debris = [.. Debris.Select(d => new SaveData.DebrisData(d.Id, d.Kind, d.Position, d.Velocity, d.Yaw, d.YawRate, d.Hooked))],
+    };
+
+    public World(SaveData s)
+    {
+        _rng = new Rng(s.Rng);
+        _startHour = s.StartHour;
+        _nextId = s.NextId;
+        _netCooldown = s.NetCooldown;
+        Time = s.Time;
+        Fainted = s.Fainted;
+        Waves.Amplitude = 0.75f;
+        (Survival.Thirst, Survival.Hunger) = (s.Thirst, s.Hunger);
+        foreach (var (item, n) in s.Items) Inventory.Add(item, n);
+        Raft.Load(s.Raft);
+        var h = s.Hook;
+        (Hook.State, Hook.Position, Hook.Velocity, Hook.DebrisId) = (h.State, h.Position, h.Velocity, h.DebrisId);
+        (Hook.Strain, Hook.RopeLength, Hook.StrainMax, Hook.Reinforced) = (h.Strain, h.RopeLength, h.StrainMax, h.Reinforced);
+        Debris.AddRange(s.Debris.Select(d => new Debris
+        {
+            Id = d.Id, Kind = d.Kind, Position = d.Position, Velocity = d.Velocity, Yaw = d.Yaw, YawRate = d.YawRate, Hooked = d.Hooked,
+        }));
     }
 
     // --- Debris -----------------------------------------------------------------------------
@@ -153,7 +189,7 @@ public sealed class World
         {
             if (initial)
             {
-                float a = (float)_rng.NextDouble() * MathF.Tau;
+                float a = _rng.Unit() * MathF.Tau;
                 p = raft + new Vector2(MathF.Cos(a), MathF.Sin(a)) * Range(8, 150);
             }
             else
@@ -314,10 +350,10 @@ public sealed class World
         {
             Events.Enqueue(new(GameEventKind.CrateOpened));
             Item[] loot = [Item.Biscuit, Item.Water, Item.Rope, Item.Brass, Item.Glass, Item.Canvas, Item.Wood];
-            int n = _rng.Next(3, 6);
+            int n = _rng.Int(3, 6);
             for (int i = 0; i < n; i++)
             {
-                var item = i == 0 ? Item.Biscuit : loot[_rng.Next(loot.Length)];
+                var item = i == 0 ? Item.Biscuit : loot[_rng.Int(0, loot.Length)];
                 Inventory.Add(item);
                 Events.Enqueue(new(kind, item, 1));
             }
@@ -436,5 +472,5 @@ public sealed class World
         Events.Enqueue(new(GameEventKind.Fainted));
     }
 
-    float Range(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
+    float Range(float a, float b) => _rng.Range(a, b);
 }
