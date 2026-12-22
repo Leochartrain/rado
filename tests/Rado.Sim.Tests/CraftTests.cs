@@ -1,0 +1,161 @@
+using System.Numerics;
+using Rado.Sim;
+using Xunit;
+
+namespace Rado.Sim.Tests;
+
+public class CraftTests
+{
+    static readonly Intents Idle = new(false, Vector2.UnitX);
+
+    static World Rich(int seed, int n = 60)
+    {
+        var w = new World(seed);
+        w.Weather.Left = 9999;
+        (w.Shark.State, w.Shark.Timer, w.Shark.RaftIn) = (SharkState.Flee, 9999, 9999);
+        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, n);
+        return w;
+    }
+
+    static Tile Put(World w, Recipe r)
+    {
+        var cell = new Cell(new Hex(-1, 0), 0);
+        if (w.Raft.TileAt(cell) == null) Assert.True(w.Build(new Spot(Piece.Foundation, cell.Hex)));
+        Assert.True(w.Craft(r, cell));
+        w.Player.PutOnDeck(cell.Hex.ToLocal());
+        return w.Raft.TileAt(cell)!;
+    }
+
+    [Fact]
+    public void The_desk_opens_recipes_once_everything_they_need_is_understood()
+    {
+        var w = Rich(1);
+        Assert.False(w.Craft(Recipe.DiveLamp));
+        Assert.False(w.Study(Item.Gear)); // no desk
+        Put(w, Recipe.Desk);
+        int gears = w.Inventory[Item.Gear];
+        Assert.True(w.Study(Item.Gear));
+        Assert.Equal(gears - 1, w.Inventory[Item.Gear]);
+        Assert.False(w.Study(Item.Gear));
+        Assert.False(w.Study(Item.Plank)); // nothing to learn from a plank
+        Assert.False(w.Knows(Recipe.DiveLamp));
+        w.Events.Clear();
+        Assert.True(w.Study(Item.Glass));
+        Assert.Contains(w.Events, e => e is { Kind: GameEventKind.Learned, Recipe: Recipe.DiveLamp });
+        Assert.True(w.Craft(Recipe.DiveLamp));
+        Assert.True(w.HasTool(Recipe.DiveLamp));
+        Assert.False(w.Craft(Recipe.DiveLamp)); // once
+    }
+
+    [Fact]
+    public void Nothing_locked_is_needed_to_unlock_it()
+    {
+        // From known recipes, sea and wrecks, every study material can be had without the recipe it opens.
+        var known = Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).Count == 0).ToHashSet();
+        var have = new HashSet<Item> { Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Water, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre, Item.Gear };
+        for (int k = 0; k < 12; k++)
+        {
+            foreach (var r in Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).All(have.Contains))) known.Add(r);
+            foreach (var r in known.Where(r => Recipes.Cost(r).All(c => have.Contains(c.item))).ToList())
+            {
+                if (Recipes.Makes(r) is var (item, _)) have.Add(item);
+                if (r == Recipe.Rod) have.Add(Item.Fish);
+                foreach (var (raw, made) in Recipes.Turns(Recipes.Places(r))) if (have.Contains(raw)) have.Add(made);
+            }
+        }
+        Assert.Equal(Enum.GetValues<Recipe>().Length, known.Count);
+        Assert.Equal(Enum.GetValues<Item>().Length, have.Count);
+    }
+
+    [Theory] [InlineData(3)] [InlineData(4)]
+    public void Fishing_rewards_a_quick_hand(int seed)
+    {
+        var w = Rich(seed);
+        Assert.False(w.Fishing.Cast(Vector3.UnitX, 0.5f)); // no rod
+        w.Craft(Recipe.Rod);
+        Assert.True(w.Fishing.Cast(new Vector3(1, -0.3f, 0), 0.5f));
+        var l = w.Raft.WorldToLocal(w.Fishing.Float);
+        Assert.False(w.Raft.Tiles.ContainsKey(Hex.FromLocal(l.X, l.Z)));
+        int fish = w.Inventory[Item.Fish] + w.Inventory[Item.Seaweed];
+        // Too early: nothing.
+        w.Fishing.Pull();
+        Assert.Equal(fish, w.Inventory[Item.Fish] + w.Inventory[Item.Seaweed]);
+        w.Fishing.Cast(Vector3.UnitX, 0.5f);
+        int waited = 0;
+        while (w.Fishing.State == LineState.Waiting && waited++ < 60 * 20) w.Step(Idle);
+        Assert.Equal(LineState.Biting, w.Fishing.State);
+        w.Fishing.Pull();
+        Assert.Equal(fish + 1, w.Inventory[Item.Fish] + w.Inventory[Item.Seaweed]);
+        // Too late: it is gone, and the line keeps waiting.
+        w.Fishing.Cast(Vector3.UnitX, 0.5f);
+        w.Fishing.Timer = 0;
+        w.Step(Idle);
+        Assert.Equal(LineState.Biting, w.Fishing.State);
+        for (int i = 0; i < 60 * (Fishing.Window + 0.2f); i++) w.Step(Idle);
+        Assert.Equal(LineState.Waiting, w.Fishing.State);
+    }
+
+    [Theory] [InlineData(Recipe.Grill, Item.GrilledFish, 26, 1)] [InlineData(Recipe.Planter, Item.Potato, 262, 3)]
+    public void Grill_and_planter_turn_time_into_food(Recipe station, Item gives, int seconds, int count)
+    {
+        var w = Rich(5);
+        w.Fauna.Animals.Clear();
+        var tile = Put(w, station);
+        if (station == Recipe.Grill) w.Inventory.TryTake([(Item.Potato, w.Inventory[Item.Potato])]);
+        int before = w.Inventory[gives], feed = w.Inventory[World.Feeds(tile.Station)];
+        Assert.True(w.Use());
+        Assert.Equal(feed - 1, w.Inventory[World.Feeds(tile.Station)]);
+        Assert.False(w.Use()); // not ready
+        for (int i = 0; i < 60 * seconds; i++) { foreach (var a in w.Fauna.Animals) if (a.Kind == AnimalKind.Gull) a.State = AnimalState.Away; w.Step(Idle); }
+        Assert.True(tile.MeltLeft <= 0);
+        int ready = w.Inventory[gives];
+        Assert.True(w.Use());
+        Assert.Equal(ready + count, w.Inventory[gives]);
+        Assert.Null(tile.Melting);
+    }
+
+    [Fact]
+    public void Cooked_food_is_worth_the_trouble_and_raw_fish_is_not()
+    {
+        foreach (var (raw, made) in Recipes.Cooking) Assert.True(Recipes.Meal(made)!.Value.hunger > Recipes.Meal(raw)!.Value.hunger + 10);
+        var w = Rich(6, 1);
+        Assert.Equal(Item.BakedPotato, w.Food);
+        w.Survival.Hunger = 10;
+        Assert.True(w.Eat(Item.Fish));
+        Assert.InRange(w.Survival.Health, 93, 95);
+        Assert.False(w.Eat(Item.Stone));
+    }
+
+    [Fact]
+    public void Diving_gear_gives_more_air_and_speed()
+    {
+        float Swum(bool gear, out float breath)
+        {
+            var w = Rich(7);
+            w.LearnAll();
+            if (gear) { Assert.True(w.Craft(Recipe.Flippers)); Assert.True(w.Craft(Recipe.AirFlask)); }
+            w.StageDive(20, 80, 4);
+            var from = w.Player.Head;
+            for (int i = 0; i < 60 * 5; i++) w.Step(new Intents(false, Vector2.UnitX, Vector2.UnitY));
+            breath = w.Survival.Breath;
+            return Vector3.Distance(from, w.Player.Head);
+        }
+        float bare = Swum(false, out float b0), geared = Swum(true, out float b1);
+        Assert.InRange(geared / bare, 1.25f, 1.5f);
+        Assert.InRange((100 - b0) / (100 - b1), 2.8f, 3.2f);
+    }
+
+    [Fact]
+    public void Bait_sends_the_shark_away_from_a_bitten_raft()
+    {
+        var w = new World(8);
+        w.Inventory.Add(Item.Bait);
+        w.Shark.RaftIn = 1;
+        for (int k = 0; k < 60 * 90 && w.Shark.State != SharkState.Bite; k++) w.Step(Idle);
+        Assert.Equal(SharkState.Bite, w.Shark.State);
+        Assert.True(w.ThrowBait());
+        Assert.False(w.ThrowBait());
+        Assert.Equal(SharkState.Flee, w.Shark.State);
+        Assert.True(w.Shark.RaftIn > 400);
+    }
+}

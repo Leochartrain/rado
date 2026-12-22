@@ -127,7 +127,7 @@ public class StationTests
     public void Solar_still_makes_drinkable_water()
     {
         var w = new World(1);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 10);
+        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 10); w.LearnAll();
         Assert.True(w.Craft(Recipe.Still, new Cell(default, 0)));
         for (int i = 0; i < 60 * 90; i++) w.Step(Idle);
         int before = w.Inventory[Item.Water];

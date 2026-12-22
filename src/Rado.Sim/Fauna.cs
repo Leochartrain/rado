@@ -274,7 +274,7 @@ public sealed class Fauna(World world)
     public bool Feed(Animal gull)
     {
         if (gull is not { Kind: AnimalKind.Gull, State: AnimalState.OnRaft } || gull.Tame) return false;
-        if (!world.Inventory.TryTake([(Item.Potato, 1)]) && !world.Inventory.TryTake([(Item.Beet, 1)])) { world.Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
+        if (world.GullFood is not { } meal || !world.Inventory.TryTake([(meal, 1)])) { world.Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
         gull.Fed++;
         gull.Timer = 25;
         world.Events.Enqueue(new(gull.Tame ? GameEventKind.GullTamed : GameEventKind.GullFed, null, gull.Fed));

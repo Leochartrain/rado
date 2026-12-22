@@ -14,6 +14,8 @@ public enum Item
     MetalIngot, CopperIngot, Glass,
     // Wrecks only
     Gear,
+    // Fished and cooked
+    Fish, GrilledFish, BakedPotato, Bait,
     Water,
 }
 
@@ -54,9 +56,14 @@ public sealed class Inventory
 public enum Recipe
 {
     Rope, SeaweedRope, Nail, Brick,
-    Spear, Paddle, ReinforcedHook,
+    Spear, Paddle, ReinforcedHook, Rod, Bait,
     Still, Net, Streamer, Sail, Anchor, Smelter, Lantern,
+    Desk, Grill, Planter,
+    Flippers, AirFlask, DiveLamp,
 }
+
+/// <summary>Tabs of the crafting window.</summary>
+public enum Craftbook { Materials, Tools, Living, Sailing, Diving }
 
 public static class Recipes
 {
@@ -76,6 +83,14 @@ public static class Recipes
         Recipe.Anchor => [(Item.Plank, 3), (Item.Rope, 6), (Item.Stone, 5)],
         Recipe.Smelter => [(Item.Brick, 5), (Item.Plank, 4), (Item.Nail, 3)],
         Recipe.Lantern => [(Item.CopperIngot, 1), (Item.Glass, 1), (Item.Rope, 1)],
+        Recipe.Rod => [(Item.Plank, 3), (Item.Rope, 4), (Item.Nail, 1)],
+        Recipe.Bait => [(Item.Fish, 2), (Item.Rope, 1)],
+        Recipe.Desk => [(Item.Plank, 8), (Item.Nail, 2), (Item.Leaf, 2)],
+        Recipe.Grill => [(Item.Plank, 3), (Item.Stone, 4), (Item.Scrap, 2)],
+        Recipe.Planter => [(Item.Plank, 6), (Item.Sand, 3), (Item.Clay, 2)],
+        Recipe.Flippers => [(Item.Plastic, 6), (Item.Seaweed, 4), (Item.Rope, 2)],
+        Recipe.AirFlask => [(Item.Gear, 2), (Item.CopperIngot, 2), (Item.Plastic, 4), (Item.Rope, 2)],
+        Recipe.DiveLamp => [(Item.Gear, 1), (Item.Glass, 2), (Item.CopperIngot, 1)],
         _ => throw new ArgumentOutOfRangeException(nameof(r)),
     };
 
@@ -85,6 +100,7 @@ public static class Recipes
         Recipe.Rope or Recipe.SeaweedRope => (Item.Rope, 1),
         Recipe.Nail => (Item.Nail, 3),
         Recipe.Brick => (Item.Brick, 1),
+        Recipe.Bait => (Item.Bait, 1),
         _ => null,
     };
 
@@ -92,8 +108,34 @@ public static class Recipes
     public static Station Places(Recipe r) => r switch
     {
         Recipe.Still => Station.SolarStill, Recipe.Net => Station.Net, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
-        Recipe.Anchor => Station.Anchor, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern, _ => Station.None,
+        Recipe.Anchor => Station.Anchor, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern,
+        Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, _ => Station.None,
     };
+
+    public static Craftbook Page(Recipe r) => r switch
+    {
+        Recipe.Rope or Recipe.SeaweedRope or Recipe.Nail or Recipe.Brick => Craftbook.Materials,
+        Recipe.Spear or Recipe.Paddle or Recipe.ReinforcedHook or Recipe.Rod or Recipe.Bait => Craftbook.Tools,
+        Recipe.Streamer or Recipe.Sail or Recipe.Anchor or Recipe.Lantern => Craftbook.Sailing,
+        Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Craftbook.Diving,
+        _ => Craftbook.Living,
+    };
+
+    /// <summary>What must have been studied at the desk before this can be made. Empty: known from the start.</summary>
+    public static IReadOnlyList<Item> Study(Recipe r) => r switch
+    {
+        Recipe.ReinforcedHook => [Item.MetalIngot],
+        Recipe.Bait => [Item.Fish],
+        Recipe.Smelter => [Item.Brick, Item.Nail],
+        Recipe.Lantern => [Item.CopperIngot, Item.Glass],
+        Recipe.Flippers => [Item.Seaweed, Item.Plastic],
+        Recipe.AirFlask => [Item.Gear, Item.CopperIngot],
+        Recipe.DiveLamp => [Item.Gear, Item.Glass],
+        _ => [],
+    };
+
+    /// <summary>Everything the desk can teach something about.</summary>
+    public static readonly IReadOnlyList<Item> Studies = [.. Enum.GetValues<Recipe>().SelectMany(Study).Distinct()];
 
     public static Recipe Of(Station s) => Enum.GetValues<Recipe>().First(r => Places(r) == s);
 
@@ -110,6 +152,20 @@ public static class Recipes
         Piece.Roof => [(Item.Plank, 1), (Item.Leaf, 3)],
         Piece.Armor => [(Item.MetalIngot, 1), (Item.Nail, 2)],
         _ => throw new ArgumentOutOfRangeException(nameof(p)),
+    };
+
+    /// <summary>What a station turns into something else, given time.</summary>
+    public static IReadOnlyDictionary<Item, Item> Turns(Station s) => s switch { Station.Smelter => Smelting, Station.Grill => Cooking, Station.Planter => Growing, _ => new Dictionary<Item, Item>() };
+
+    public static readonly IReadOnlyDictionary<Item, Item> Cooking = new Dictionary<Item, Item> { [Item.Fish] = Item.GrilledFish, [Item.Potato] = Item.BakedPotato };
+
+    /// <summary>A planted vegetable gives several.</summary>
+    public static readonly IReadOnlyDictionary<Item, Item> Growing = new Dictionary<Item, Item> { [Item.Potato] = Item.Potato, [Item.Beet] = Item.Beet };
+
+    /// <summary>What one unit restores: hunger, health. Null: not food.</summary>
+    public static (float hunger, float health)? Meal(Item i) => i switch
+    {
+        Item.BakedPotato => (42, 0), Item.GrilledFish => (38, 6), Item.Potato => (25, 0), Item.Beet => (18, 0), Item.Fish => (12, -6), _ => null,
     };
 
     /// <summary>Smelter: raw to refined.</summary>

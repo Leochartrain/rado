@@ -37,7 +37,7 @@ public readonly record struct Hex(int Q, int R)
     }
 }
 
-public enum Station { None, SolarStill, Net, Streamer, Sail, Anchor, Smelter, Lantern }
+public enum Station { None, SolarStill, Net, Streamer, Sail, Anchor, Smelter, Lantern, Desk, Grill, Planter }
 
 public sealed class Tile
 {
@@ -52,7 +52,7 @@ public sealed class Tile
     public bool Open { get; set; }
     /// <summary>Where the sail pushes, radians in the raft's XZ plane.</summary>
     public float Turn { get; set; }
-    /// <summary>What the smelter is melting, and for how many more seconds.</summary>
+    /// <summary>What is melting, cooking or growing there, and for how many more seconds.</summary>
     public Item? Melting { get; set; }
     public float MeltLeft { get; set; }
 

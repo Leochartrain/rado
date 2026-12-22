@@ -49,6 +49,7 @@ public enum GameEventKind
     Fainted, NetCaught, StillReady, CannotAfford, NoSpot,
     BarrelOpened, Splash, RayLeapt, GullStole, GullFed, GullTamed, GullGift,
     SailSet, SailFurled, AnchorDown, AnchorUp, Paddled, MeltStarted, MeltDone, Removed, WindTurns,
+    LineCast, LineIn, FishBites, FishGone, FishCaught, Cooked, CookStarted, Planted, Grown, DeskOpened, Studied, Learned, BaitThrown,
     CacheOpened, SharkLost, Stung, WhalePasses, WreckNear,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkFlees, TileLost, PlayerBitten,
 }
@@ -56,7 +57,7 @@ public enum GameEventKind
 /// <summary>What the use key would act on: at most one of them.</summary>
 public readonly record struct Reach(Animal? Gull = null, Cell? Station = null, ReefNode? Node = null, Debris? Debris = null, long? Cache = null);
 
-public readonly record struct GameEvent(GameEventKind Kind, Item? Item = null, int Count = 0);
+public readonly record struct GameEvent(GameEventKind Kind, Item? Item = null, int Count = 0, Recipe? Recipe = null);
 
 public sealed class Survival
 {
@@ -104,8 +105,16 @@ public sealed class World
     public Fauna Fauna { get; }
     public PlayerBody Player { get; }
     public Shark Shark { get; }
-    public bool HasSpear { get; private set; }
-    public bool HasPaddle { get; private set; }
+    public Fishing Fishing { get; }
+    readonly HashSet<Recipe> _tools = [];
+    readonly HashSet<Item> _studied = [];
+    /// <summary>Tools and equipment, made once and kept.</summary>
+    public bool HasTool(Recipe r) => r == Recipe.ReinforcedHook ? Hook.Reinforced : _tools.Contains(r);
+    public bool HasSpear => HasTool(Recipe.Spear);
+    public bool HasPaddle => HasTool(Recipe.Paddle);
+    /// <summary>Studied at the desk.</summary>
+    public IReadOnlySet<Item> Studied => _studied;
+    public bool Knows(Recipe r) => Recipes.Study(r).All(_studied.Contains);
     /// <summary>Seconds before the next thrust.</summary>
     public float StrikeCooldown { get; private set; }
     internal Rng Random => _rng;
@@ -122,7 +131,7 @@ public sealed class World
 
     public World(int seed, float startHour = 8f)
     {
-        (Fauna, Player, Shark) = (new Fauna(this), new PlayerBody(this), new Shark(this));
+        (Fauna, Player, Shark, Fishing) = (new Fauna(this), new PlayerBody(this), new Shark(this), new Fishing(this));
         _startHour = startHour;
         Waves.Amplitude = Weather.Look.Amplitude;
         _rng = new Rng((ulong)seed);
@@ -158,6 +167,7 @@ public sealed class World
         Player.Step(Dt, intents);
         Shark.Step(Dt);
         Fauna.Step(Dt, _rng, Player.OnRaft);
+        Fishing.Step(Dt);
         StepBody();
         int barrels = Debris.Count(d => d.Kind == DebrisKind.SunkBarrel);
         for (int i = Debris.Count - barrels; i < TargetDebris; i++) SpawnDebris(initial: false, intents.ViewDirection);
@@ -171,7 +181,7 @@ public sealed class World
     {
         Version = SaveData.CurrentVersion, Rng = _rng.State, Time = Time, StartHour = _startHour, NextId = _nextId,
         NetCooldown = _netCooldown, StingIn = _stingIn, Fainted = Fainted, Thirst = Survival.Thirst, Hunger = Survival.Hunger,
-        Health = Survival.Health, Breath = Survival.Breath, HasSpear = HasSpear, HasPaddle = HasPaddle, StrikeCooldown = StrikeCooldown,
+        Health = Survival.Health, Breath = Survival.Breath, Tools = [.. _tools.Order()], Studied = [.. _studied.Order()], StrikeCooldown = StrikeCooldown,
         Player = Player.Save(), Shark = Shark.Save(),
         Weather = new(Weather.Now, Weather.Next, Weather.Left, Weather.Look),
         Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal))],
@@ -191,7 +201,7 @@ public sealed class World
         _stingIn = s.StingIn;
         Time = s.Time;
         Fainted = s.Fainted;
-        (Fauna, Player, Shark) = (new Fauna(this), new PlayerBody(this), new Shark(this));
+        (Fauna, Player, Shark, Fishing) = (new Fauna(this), new PlayerBody(this), new Shark(this), new Fishing(this));
         (Weather.Now, Weather.Next, Weather.Left, Weather.Look) = (s.Weather.Now, s.Weather.Next, s.Weather.Left, s.Weather.Look);
         Waves.Amplitude = Weather.Look.Amplitude;
         Fauna.Animals.AddRange(s.Animals.Select(a => new Animal
@@ -201,7 +211,9 @@ public sealed class World
         }));
         Player.Load(s.Player);
         Shark.Load(s.Shark);
-        (HasSpear, HasPaddle, StrikeCooldown) = (s.HasSpear, s.HasPaddle, s.StrikeCooldown);
+        StrikeCooldown = s.StrikeCooldown;
+        _tools.UnionWith(s.Tools);
+        _studied.UnionWith(s.Studied);
         (Wind.Angle, Wind.Target, Wind.Strength) = (s.WindAngle, s.WindTarget, s.Weather.Look.Wind);
         _reefSalt = s.ReefSalt;
         (Reef, Wrecks) = (new Reef(s.ReefSalt), new Wrecks(s.ReefSalt));
@@ -483,6 +495,7 @@ public sealed class World
 
     public bool Craft(Recipe r, Cell? where = null)
     {
+        if (!Knows(r)) return false;
         if (Recipes.Places(r) is var station and not Station.None)
         {
             Cell? spot = where ?? Raft.AllTiles().Select(t => (Cell?)t.cell).FirstOrDefault(c => Raft.CanEquip(c!.Value, station));
@@ -500,8 +513,7 @@ public sealed class World
         {
             if (Owned(r) || !Pay(Recipes.Cost(r))) return false;
             if (Recipes.Makes(r) is var (item, n)) Inventory.Add(item, n);
-            else if (r == Recipe.Spear) HasSpear = true;
-            else if (r == Recipe.Paddle) HasPaddle = true;
+            else if (r != Recipe.ReinforcedHook) _tools.Add(r);
             else (Hook.Reinforced, Hook.RopeLength, Hook.StrainMax) = (true, 30f, 1.7f);
         }
         Events.Enqueue(new(GameEventKind.Crafted));
@@ -509,10 +521,24 @@ public sealed class World
     }
 
     /// <summary>Tools are made once.</summary>
-    public bool Owned(Recipe r) => r switch
+    public bool Owned(Recipe r) => HasTool(r);
+
+    /// <summary>At the desk: one unit is taken apart to understand it.</summary>
+    public bool Study(Item i)
     {
-        Recipe.Spear => HasSpear, Recipe.Paddle => HasPaddle, Recipe.ReinforcedHook => Hook.Reinforced, _ => false,
-    };
+        if (!DeskNear || _studied.Contains(i) || !Recipes.Studies.Contains(i) || !Inventory.TryTake([(i, 1)])) return false;
+        var before = Enum.GetValues<Recipe>().Where(Knows).ToHashSet();
+        _studied.Add(i);
+        Events.Enqueue(new(GameEventKind.Studied, i));
+        foreach (var r in Enum.GetValues<Recipe>().Where(r => Knows(r) && !before.Contains(r))) Events.Enqueue(new(GameEventKind.Learned, Recipe: r));
+        return true;
+    }
+
+    public bool DeskNear => !Player.Swimming && Raft.AllTiles().Any(t => t.tile.Station == Station.Desk
+        && Vector3.Distance(new Spot(Piece.Floor, t.cell.Hex, t.cell.Level).Centre, Player.Feet) < 2.2f);
+
+    /// <summary>Everything the desk can teach, for tests and staged scenes.</summary>
+    public void LearnAll() => _studied.UnionWith(Recipes.Studies);
 
     bool Pay(IReadOnlyList<(Item item, int n)> cost)
     {
@@ -551,7 +577,8 @@ public sealed class World
         }
     }
 
-    const float MeltSeconds = 40f;
+    static float Seconds(Station s) => s switch { Station.Grill => 25f, Station.Planter => 260f, _ => 40f };
+    const int Harvest = 3;
 
     void StepStations()
     {
@@ -559,7 +586,12 @@ public sealed class World
         float still = (IsDaylight ? (1 - Weather.Look.Cloud * 0.5f) / 60f : 0) + Weather.Look.Rain / 45f;
         foreach (var (_, tile) in Raft.AllTiles())
         {
-            if (tile is { Station: Station.Smelter, MeltLeft: > 0 } && (tile.MeltLeft -= Dt) <= 0) Events.Enqueue(new(GameEventKind.MeltDone));
+            if (tile.MeltLeft > 0)
+            {
+                // Rain waters the vegetables.
+                tile.MeltLeft -= Dt * (tile.Station == Station.Planter ? 1 + Weather.Look.Rain : 1);
+                if (tile.MeltLeft <= 0) Events.Enqueue(new(tile.Station switch { Station.Grill => GameEventKind.Cooked, Station.Planter => GameEventKind.Grown, _ => GameEventKind.MeltDone }));
+            }
             if (tile.Station != Station.SolarStill || tile.StillWater >= 3f) continue;
             bool wasReady = tile.StillWater >= 1f;
             tile.StillWater = MathF.Min(3f, tile.StillWater + Dt * still);
@@ -567,22 +599,24 @@ public sealed class World
         }
     }
 
-    /// <summary>What the smelter would take next: ores first, then sand for glass.</summary>
-    public Item? NextToMelt() => Recipes.Smelting.Keys.Where(i => Inventory[i] > 0).Select(i => (Item?)i).FirstOrDefault();
+    /// <summary>What the station would take next, in the order of its list.</summary>
+    public Item? NextFor(Station s) => Recipes.Turns(s).Keys.Where(i => Inventory[i] > 0).Select(i => (Item?)i).FirstOrDefault();
 
-    bool UseSmelter(Tile tile)
+    /// <summary>What it takes besides: wood for a fire, water for a plant.</summary>
+    public static Item Feeds(Station s) => s == Station.Planter ? Item.Water : Item.Plank;
+
+    bool UseSlow(Tile tile)
     {
         if (tile.MeltLeft > 0) return false;
         if (tile.Melting is { } done)
         {
-            Inventory.Add(Recipes.Smelting[done]);
-            Events.Enqueue(new(GameEventKind.Collected, Recipes.Smelting[done], 1));
+            Give(Recipes.Turns(tile.Station)[done], tile.Station == Station.Planter ? Harvest : 1);
             tile.Melting = null;
             return true;
         }
-        if (NextToMelt() is not { } raw || !Inventory.TryTake([(raw, 1), (Item.Plank, 1)])) { Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
-        (tile.Melting, tile.MeltLeft) = (raw, MeltSeconds);
-        Events.Enqueue(new(GameEventKind.MeltStarted));
+        if (NextFor(tile.Station) is not { } raw || !Inventory.TryTake([(raw, 1), (Feeds(tile.Station), 1)])) { Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
+        (tile.Melting, tile.MeltLeft) = (raw, Seconds(tile.Station));
+        Events.Enqueue(new(tile.Station switch { Station.Grill => GameEventKind.CookStarted, Station.Planter => GameEventKind.Planted, _ => GameEventKind.MeltStarted }));
         return true;
     }
 
@@ -613,8 +647,8 @@ public sealed class World
         {
             var gull = Fauna.Animals.Where(a => a is { Kind: AnimalKind.Gull, State: AnimalState.OnRaft, Tame: false })
                 .FirstOrDefault(a => Vector3.Distance(a.Perch, Player.Feet) < 1.9f);
-            if (gull != null && Food != null) return new(Gull: gull);
-            Cell? station = Raft.AllTiles().Where(t => t.tile.Station is Station.SolarStill or Station.Sail or Station.Anchor or Station.Smelter)
+            if (gull != null && GullFood != null) return new(Gull: gull);
+            Cell? station = Raft.AllTiles().Where(t => t.tile.Station is Station.SolarStill or Station.Sail or Station.Anchor or Station.Smelter or Station.Desk or Station.Grill or Station.Planter)
                 .Select(t => (t.cell, dist: Vector3.Distance(new Spot(Piece.Floor, t.cell.Hex, t.cell.Level).Centre, Player.Feet)))
                 .Where(t => t.dist < 1.5f).OrderBy(t => t.dist).Select(t => (Cell?)t.cell).FirstOrDefault();
             if (station != null) return new(Station: station);
@@ -649,7 +683,7 @@ public sealed class World
         for (int k = 0; k < n; k++) Give(loot[_rng.Int(0, loot.Length)], _rng.Int(1, 3));
     }
 
-    void Give(Item item, int n)
+    internal void Give(Item item, int n)
     {
         Inventory.Add(item, n);
         Events.Enqueue(new(GameEventKind.Collected, item, n));
@@ -679,7 +713,8 @@ public sealed class World
         switch (tile.Station)
         {
             case Station.SolarStill: return CollectStill(cell);
-            case Station.Smelter: return UseSmelter(tile);
+            case Station.Smelter or Station.Grill or Station.Planter: return UseSlow(tile);
+            case Station.Desk: Events.Enqueue(new(GameEventKind.DeskOpened)); return true;
             default:
                 tile.Open = !tile.Open;
                 Events.Enqueue(new((tile.Station, tile.Open) switch
@@ -724,13 +759,16 @@ public sealed class World
         }
         float before = Survival.Breath;
         Survival.Breath = Player.Underwater
-            ? MathF.Max(0, before - 100f / Survival.BreathSeconds * Dt)
+            ? MathF.Max(0, before - 100f / BreathSeconds * Dt)
             : MathF.Min(100, before + 40 * Dt);
         if (before > 25 && Survival.Breath <= 25) Events.Enqueue(new(GameEventKind.Drowning));
         if (Survival.Breath <= 0) Survival.Health -= 9 * Dt;
         else if (Survival.Health > 0 && Survival.Thirst > 20 && Survival.Hunger > 20) Survival.Health = MathF.Min(100, Survival.Health + 0.35f * Dt);
         if (Survival.Thirst <= 0 || Survival.Hunger <= 0 || Survival.Health <= 0) Faint();
     }
+
+    /// <summary>The brass flask holds two more breaths.</summary>
+    public float BreathSeconds => Survival.BreathSeconds * (HasTool(Recipe.AirFlask) ? 3 : 1);
 
     public bool CollectStill(Cell cell)
     {
@@ -751,14 +789,27 @@ public sealed class World
         return true;
     }
 
-    /// <summary>What the player would eat next.</summary>
-    public Item? Food => Inventory[Item.Potato] > 0 ? Item.Potato : Inventory[Item.Beet] > 0 ? Item.Beet : null;
+    /// <summary>What the player would eat next: cooked first, raw fish last.</summary>
+    public Item? Food => new[] { Item.BakedPotato, Item.GrilledFish, Item.Potato, Item.Beet, Item.Fish }.Where(i => Inventory[i] > 0).Select(i => (Item?)i).FirstOrDefault();
 
-    public bool Eat()
+    /// <summary>What a gull accepts: raw things, fish first.</summary>
+    public Item? GullFood => new[] { Item.Fish, Item.Potato, Item.Beet }.Where(i => Inventory[i] > 0).Select(i => (Item?)i).FirstOrDefault();
+
+    public bool Eat(Item? choice = null)
     {
-        if (Food is not { } food || !Inventory.TryTake([(food, 1)])) return false;
-        Survival.Hunger = MathF.Min(100, Survival.Hunger + (food == Item.Potato ? 25 : 18));
-        Events.Enqueue(new(GameEventKind.Ate));
+        if ((choice ?? Food) is not { } food || Recipes.Meal(food) is not var (hunger, health) || !Inventory.TryTake([(food, 1)])) return false;
+        Survival.Hunger = MathF.Min(100, Survival.Hunger + hunger);
+        Survival.Health = Math.Clamp(Survival.Health + health, 1, 100);
+        Events.Enqueue(new(GameEventKind.Ate, food));
+        return true;
+    }
+
+    /// <summary>A smelly bundle thrown far: the shark follows it and forgets the raft for a while.</summary>
+    public bool ThrowBait()
+    {
+        if (!Inventory.TryTake([(Item.Bait, 1)])) return false;
+        Shark.Lure();
+        Events.Enqueue(new(GameEventKind.BaitThrown));
         return true;
     }
 
@@ -778,6 +829,7 @@ public sealed class World
         }
         Time += DayLengthSeconds / 24f * 3f; // three hours pass
         RecallHook();
+        Fishing.Drop();
         Events.Enqueue(new(GameEventKind.Fainted));
     }
 

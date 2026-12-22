@@ -10,7 +10,7 @@ static class Rich
     public static World Player(int seed)
     {
         var w = new World(seed);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 500);
+        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 500); w.LearnAll();
         w.Shark.RaftIn = 99999;
         w.Weather.Left = 99999;
         return w;
@@ -34,10 +34,10 @@ public class ResourceTests
     public void Everything_can_be_made_from_what_the_sea_gives()
     {
         // Floating things, barrels and the sea floor, then whatever they allow, until nothing new appears.
-        var have = new HashSet<Item> { Item.Gear, Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Water, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre };
+        var have = new HashSet<Item> { Item.Gear, Item.Fish, Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Water, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre };
         for (int k = 0; k < 5; k++)
         {
-            foreach (var (raw, made) in Recipes.Smelting) if (have.Contains(raw)) have.Add(made);
+            foreach (var (raw, made) in Recipes.Smelting.Concat(Recipes.Cooking)) if (have.Contains(raw)) have.Add(made);
             foreach (var r in Enum.GetValues<Recipe>()) if (Recipes.Makes(r) is var (item, _) && Recipes.Cost(r).All(c => have.Contains(c.item))) have.Add(item);
         }
         foreach (var i in Enum.GetValues<Item>()) Assert.Contains(i, have);
@@ -274,7 +274,7 @@ public class RandomBuildingTests
         for (int game = 0; game < 12; game++)
         {
             var w = Rich.Player(game);
-            foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 100000);
+            foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 100000); w.LearnAll();
             for (int k = 0; k < 900; k++)
             {
                 var s = new Spot((Piece)rng.Int(0, 10), new(rng.Int(-3, 4), rng.Int(-3, 4)), rng.Int(0, 4), rng.Int(0, 6));

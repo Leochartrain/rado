@@ -24,8 +24,9 @@ public class SaveTests
     {
         var w = new World(seed);
         foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 90);
+        w.LearnAll();
         w.Craft(Recipe.Still); w.Craft(Recipe.Net); w.Craft(Recipe.ReinforcedHook);
-        w.Craft(Recipe.Spear); w.Craft(Recipe.Paddle); w.Craft(Recipe.Sail);
+        w.Craft(Recipe.Spear); w.Craft(Recipe.Paddle); w.Craft(Recipe.Sail); w.Craft(Recipe.Flippers);
         foreach (var s in new Spot[]
         {
             new(Piece.Foundation, new(-1, 0)), new(Piece.Foundation, new(-2, 0)), new(Piece.Foundation, new(-3, 0)), new(Piece.Wall, new(-1, 0), 0, 2),
@@ -33,6 +34,16 @@ public class SaveTests
         }) Assert.True(w.Build(s), s.ToString());
         Assert.True(w.Craft(Recipe.Smelter, new Cell(new(-2, 0), 1)));
         return w;
+    }
+
+    [Fact]
+    public void Version_4_save_still_opens()
+    {
+        var w = Open("save-v4.json");
+        Assert.True(w.HasSpear && w.HasPaddle);
+        Assert.True(w.Knows(Recipe.Smelter) && w.Knows(Recipe.ReinforcedHook) && !w.Knows(Recipe.AirFlask));
+        Assert.Contains(w.Raft.Tiles.Values, t => t.Station == Station.Smelter);
+        Play(w, 0, 3000);
     }
 
     [Fact]

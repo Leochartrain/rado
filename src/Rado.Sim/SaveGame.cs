@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -27,7 +27,6 @@ public sealed record SaveData
     // Version 2: weather, animals, player body, shark, sunken barrels.
     public required float Health { get; init; }
     public required float Breath { get; init; }
-    public required bool HasSpear { get; init; }
     public required float StrikeCooldown { get; init; }
     public required PlayerData Player { get; init; }
     public required SharkData Shark { get; init; }
@@ -35,9 +34,11 @@ public sealed record SaveData
     public required List<AnimalData> Animals { get; init; }
 
     // Version 3: Raft-like resources, wind, sea floor, storeys.
-    public required bool HasPaddle { get; init; }
     // Version 4: jellyfish, turtle, whale.
     public required float StingIn { get; init; }
+    // Version 5: study desk, fishing, cooking, diving gear. Replaces HasSpear and HasPaddle.
+    public required List<Recipe> Tools { get; init; }
+    public required List<Item> Studied { get; init; }
     public required float WindAngle { get; init; }
     public required float WindTarget { get; init; }
     public required int ReefSalt { get; init; }
@@ -103,6 +104,17 @@ public sealed record SaveData
         {
             save["StingIn"] = 0f;
             foreach (var a in save["Animals"]!.AsArray()) a!["Goal"] = null;
+        },
+        [4] = save =>
+        {
+            var tools = new JsonArray();
+            if ((bool)save["HasSpear"]!) tools.Add("Spear");
+            if ((bool)save["HasPaddle"]!) tools.Add("Paddle");
+            save["Tools"] = tools;
+            // What could be made before stays known.
+            save["Studied"] = new JsonArray("Brick", "Nail", "MetalIngot", "CopperIngot", "Glass");
+            save.Remove("HasSpear");
+            save.Remove("HasPaddle");
         },
     };
 

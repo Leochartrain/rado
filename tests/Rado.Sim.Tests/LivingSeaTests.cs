@@ -229,7 +229,7 @@ public class SharkTests
         var w = new World(8);
         for (int i = 0; i < 5; i++)
         {
-            foreach (var it in Enum.GetValues<Item>()) w.Inventory.Add(it, 40);
+            foreach (var it in Enum.GetValues<Item>()) w.Inventory.Add(it, 40); w.LearnAll();
             w.Build(new Spot(Piece.Foundation, new Hex(1 + i, 0)));
         }
         int before = w.Raft.Tiles.Count;
@@ -249,7 +249,7 @@ public class SharkTests
     public void Spear_or_hook_drives_it_off(bool spear, int thrusts)
     {
         var w = Attack(9);
-        foreach (var it in Enum.GetValues<Item>()) w.Inventory.Add(it, 10);
+        foreach (var it in Enum.GetValues<Item>()) w.Inventory.Add(it, 10); w.LearnAll();
         Assert.False(w.Strike(Vector3.UnitX, spear: true)); // not made yet
         Assert.True(w.Craft(Recipe.Spear));
         int tiles = w.Raft.Tiles.Count, hits = 0;

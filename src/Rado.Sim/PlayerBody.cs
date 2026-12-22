@@ -126,7 +126,7 @@ public sealed class PlayerBody(World world)
         if (i.Up) wish.Y += 1;
         if (i.Down) wish.Y -= 1;
         if (wish.LengthSquared() > 1) wish = Vector3.Normalize(wish);
-        wish *= surface ? SwimSpeed : DiveSpeed;
+        wish *= (surface ? SwimSpeed : DiveSpeed) * (world.HasTool(Recipe.Flippers) ? 1.4f : 1);
         if (surface || sub < 0.3f && wish.Y >= 0) wish.Y = Math.Clamp((sub + 0.13f) * 4f, -3, 3); // floats, eyes above water
         else if (wish.LengthSquared() < 0.01f) wish.Y = 0.18f; // lungs lift a diver at rest
         Velocity = Vector3.Lerp(Velocity, wish, MathF.Min(1, dt * (surface ? 5f : 2.6f)));

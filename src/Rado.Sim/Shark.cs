@@ -30,6 +30,13 @@ public sealed class Shark(World world)
     /// <summary>Close enough to be worth a thrust, and up to no good.</summary>
     public bool InReach => State is SharkState.Bite or SharkState.Lunge && Vector3.Distance(Position, world.Player.Eyes) < Reach + 0.9f;
 
+    /// <summary>Bait: it leaves at once and stays busy for a few minutes.</summary>
+    internal void Lure()
+    {
+        Leave();
+        RaftIn += 180;
+    }
+
     internal void Step(float dt)
     {
         var raft = world.Raft.Position;
