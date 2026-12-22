@@ -10,6 +10,9 @@ Rien ne vient d'un jeu existant (brief, section 2).
 | Wooden Lantern 01 | polyhaven.com/a/wooden_lantern_01 | CC0 | Lanterne du mât |
 | Brass Pot 01 | polyhaven.com/a/brass_pot_01 | CC0 | Alambic, laiton |
 | Wooden Bucket 02 | polyhaven.com/a/wooden_bucket_02 | CC0 | Seau de l'alambic |
+| Plastic Crate 02 | polyhaven.com/a/plastic_crate_02 | CC0 | Plastique flottant |
+| Plastic Bottle Gallon | polyhaven.com/a/plastic_bottle_gallon | CC0 | Plastique flottant |
+| Small Oil Can 01 | polyhaven.com/a/small_oil_can_01 | CC0 | Ferraille |
 | Wood Planks Grey (textures) | polyhaven.com/a/wood_planks_grey | CC0 | Pont, mât, manches |
 | Coast Sand 01 (textures) | polyhaven.com/a/coast_sand_01 | CC0 | Fond marin, rochers |
 

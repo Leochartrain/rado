@@ -166,7 +166,7 @@ public partial class SeabedView : Node3D
             AlbedoColor = new Color(0.36f, 0.33f, 0.29f), Roughness = 1, Uv1Triplanar = true, Uv1Scale = Vector3.One * 0.8f, AlbedoTexture = Models.Tex("sand/diff.jpg"),
             NormalEnabled = true, NormalTexture = Models.Tex("sand/nor.jpg"), NormalScale = 1.5f,
         };
-        _rocks = Many(Rock(), stone);
+        _rocks = Many(Shapes.Lump(4, 0.75f, new Vector3(1, 0.62f, 0.85f)), stone);
         _weeds = Many(Weed(), _weed);
     }
 
@@ -181,28 +181,8 @@ public partial class SeabedView : Node3D
         return mm;
     }
 
-    static ArrayMesh Rock()
-    {
-        var noise = new FastNoiseLite { Frequency = 0.9f, Seed = 4, FractalOctaves = 3 };
-        var st = new SurfaceTool();
-        st.CreateFrom(new SphereMesh { Radius = 1, Height = 2, RadialSegments = 20, Rings = 12 }, 0);
-        var data = new MeshDataTool();
-        data.CreateFromSurface(st.Commit(), 0);
-        for (int i = 0; i < data.GetVertexCount(); i++)
-        {
-            var v = data.GetVertex(i);
-            data.SetVertex(i, v * (1 + noise.GetNoise3Dv(v * 1.2f) * 0.75f) * new Vector3(1, 0.62f, 0.85f));
-        }
-        var mesh = new ArrayMesh();
-        data.CommitToSurface(mesh);
-        st.Clear();
-        st.CreateFrom(mesh, 0);
-        st.GenerateNormals();
-        return st.Commit();
-    }
-
     /// <summary>A tuft of ribbons, one unit tall.</summary>
-    static ArrayMesh Weed()
+    public static ArrayMesh Weed()
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);

@@ -1,0 +1,70 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace Rado.Client;
+
+/// <summary>Everything the player can bind to a key or a mouse button. Escape and the wheel stay fixed.</summary>
+public enum Act { Forward, Back, Left, Right, Up, Dive, Main, Second, Use, Turn, Remove, Bag, Help, Hook, Spear, Hammer, Paddle, Drink, Eat }
+
+/// <summary>Key bindings, by physical position. Positive code: key; negative: mouse button.</summary>
+public static class Keys
+{
+    static readonly Dictionary<Act, int> Defaults = new()
+    {
+        [Act.Forward] = (int)Key.W, [Act.Back] = (int)Key.S, [Act.Left] = (int)Key.A, [Act.Right] = (int)Key.D,
+        [Act.Up] = (int)Key.Space, [Act.Dive] = (int)Key.Ctrl, [Act.Main] = -(int)MouseButton.Left, [Act.Second] = -(int)MouseButton.Right,
+        [Act.Use] = (int)Key.E, [Act.Turn] = (int)Key.R, [Act.Remove] = (int)Key.X, [Act.Bag] = (int)Key.Tab, [Act.Help] = (int)Key.H,
+        [Act.Hook] = (int)Key.Key1, [Act.Spear] = (int)Key.Key2, [Act.Hammer] = (int)Key.Key3, [Act.Paddle] = (int)Key.Key4,
+        [Act.Drink] = (int)Key.Key5, [Act.Eat] = (int)Key.Key6,
+    };
+    static readonly Dictionary<Act, int> Map = new(Defaults);
+
+    public static int Code(Act a) => Map[a];
+    public static void Reset() { foreach (var (a, c) in Defaults) Map[a] = c; }
+
+    public static bool Held(Act a) => Map[a] > 0 ? Input.IsPhysicalKeyPressed((Key)Map[a]) : Input.IsMouseButtonPressed((MouseButton)(-Map[a]));
+
+    /// <summary>The code of a press, 0 for anything that cannot be bound.</summary>
+    public static int CodeOf(InputEvent e) => e switch
+    {
+        InputEventKey { Pressed: true, Echo: false } k when k.PhysicalKeycode is not (Key.None or Key.Escape) => (int)k.PhysicalKeycode,
+        InputEventMouseButton { Pressed: true } m when m.ButtonIndex is MouseButton.Left or MouseButton.Right or MouseButton.Middle or MouseButton.Xbutton1 or MouseButton.Xbutton2 => -(int)m.ButtonIndex,
+        _ => 0,
+    };
+
+    public static Act? Pressed(InputEvent e) => CodeOf(e) is var c and not 0 && Map.Any(m => m.Value == c) ? Map.First(m => m.Value == c).Key : null;
+
+    /// <summary>An action already on that key takes the old one: nothing ever ends up unbound or doubled.</summary>
+    public static void Bind(Act a, int code)
+    {
+        if (code == 0 || !Named(code)) return;
+        foreach (var other in Map.Where(m => m.Value == code).Select(m => m.Key).ToList()) Map[other] = Map[a];
+        Map[a] = code;
+    }
+
+    public static void Load(ConfigFile f)
+    {
+        Reset();
+        var read = Defaults.ToDictionary(d => d.Key, d => (int)f.GetValue("keys", d.Key.ToString(), d.Value));
+        if (read.Values.Distinct().Count() == read.Count && read.Values.All(Named)) foreach (var (a, c) in read) Map[a] = c;
+    }
+    public static void Save(ConfigFile f) { foreach (var (a, c) in Map) f.SetValue("keys", a.ToString(), c); }
+
+    static bool Named(int code) => code < 0 ? -code is 1 or 2 or 3 or 8 or 9 : code != 0 && code != (int)Key.Escape && OS.GetKeycodeString((Key)code) != "";
+
+    public static string Name(Act a) => Name(Map[a]);
+
+    static string Name(int code)
+    {
+        if (code < 0) return Txt.T("mouse." + -code);
+        var key = (Key)code;
+        if (key is >= Key.Key0 and <= Key.Key9) return ((char)code).ToString();
+        string word = "key." + key;
+        if (Txt.Has(word)) return Txt.T(word);
+        // The letter printed on this keyboard: W is Z on a French one.
+        if (DisplayServer.GetName() != "headless" && key < Key.Special && DisplayServer.KeyboardGetLabelFromPhysical(key) is var label and not Key.None) key = label;
+        return OS.GetKeycodeString(key);
+    }
+}

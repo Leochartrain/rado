@@ -119,6 +119,15 @@ Demandé et fait : eau transparente, mer moins agitée, menu de paramètres, inv
 
 Reste provisoire : sons synthétisés, pas de bras visibles pendant la nage, mouettes et raies générées par le code, pas de nourriture autre que les biscuits, rien à ramasser sur le fond.
 
+### Demandes de Léo du 2026-12-23
+**Fait** : mêmes types de ressources que Raft, construction, vent et voile, touches réglables.
+- **Ressources** : planches, plastique, feuilles (à la surface) ; ferraille, pommes de terre, betteraves (tonneaux) ; pierre, sable, argile, algues, minerais (au fond) ; corde, clous, briques (à la main) ; lingots, verre (fonderie).
+- **Construction** (`Structure.cs`) : fondation, plancher, poteaux, mur, rambarde, fenêtre, porte, escalier, toit, blindage. Trois étages. Un étage tient sur les poteaux, murs ou escaliers du dessous et dépasse de 2 cases au plus ; ce qui n'est plus soutenu tombe et rend la moitié.
+- **Navigation** (`Wind.cs`, ADR 0008) : fanion, voile à orienter, ancre, pagaie.
+- **Touches** : onglet « Touches et souris », chaque action se change, une touche déjà prise est échangée.
+- **Sauvegarde version 3**, versions 1 et 2 encore lues (objets convertis).
+- **Mesure** 1080p, qualité moyenne : 123 img/s petit radeau, 107 grand radeau à étage, 101 en construisant, 137 sous l'eau.
+
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)
 1. **Q1, priorité** : après le PMV, d'abord la beauté (phase 2) ou d'abord plus de jeu (phase 3) ?
 2. **Q2, durée** : 12 à 18 h pour l'histoire, est-ce la bonne taille ?

@@ -12,12 +12,16 @@ public sealed class Settings
     public int Quality; // 0 low, 1 medium, 2 high
     public bool Fullscreen, Vsync, ShowFps, InvertY;
 
+    /// <summary>Test runs use the original settings and never write the player's.</summary>
+    public bool Frozen { get; init; }
+
     public Settings() => Reset();
 
     public void Reset()
     {
         (Volume, SeaVolume, Mouse, Roll, Fov, Scale, Brightness) = (0.8f, 0.8f, 1f, 0.35f, 75f, 1f, 1f);
         (Quality, Fullscreen, Vsync, ShowFps, InvertY) = (1, true, true, false, false);
+        Keys.Reset();
     }
 
     public static Settings Load()
@@ -36,12 +40,15 @@ public sealed class Settings
         s.Brightness = F("brightness", s.Brightness, 0.6f, 1.5f);
         s.Quality = Mathf.Clamp((int)f.GetValue("game", "quality", s.Quality), 0, 2);
         (s.Fullscreen, s.Vsync, s.ShowFps, s.InvertY) = (B("fullscreen", s.Fullscreen), B("vsync", s.Vsync), B("show_fps", s.ShowFps), B("invert_y", s.InvertY));
+        Keys.Load(f);
         return s;
     }
 
     public void Save()
     {
+        if (Frozen) return;
         var f = new ConfigFile();
+        Keys.Save(f);
         foreach (var (k, v) in new (string, Variant)[]
         {
             ("volume", Volume), ("sea_volume", SeaVolume), ("mouse", Mouse), ("roll", Roll), ("fov", Fov), ("scale", Scale), ("brightness", Brightness),

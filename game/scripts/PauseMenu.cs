@@ -42,47 +42,116 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
         BuildSettings();
     }
 
+    static readonly string[] Tabs = ["set.image", "set.sound", "set.controls"];
+
     void BuildSettings()
     {
         _page?.Free();
+        _waiting = null;
         _page = Column(_center, 1040, 18);
         Title(_page, T("menu.settings"), 44);
-        var cols = new HBoxContainer();
-        cols.AddThemeConstantOverride("separation", 60);
-        _page.AddChild(cols);
+        var tabs = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        tabs.AddThemeConstantOverride("separation", 12);
+        _page.AddChild(tabs);
+        for (int i = 0; i < Tabs.Length; i++)
+        {
+            int tab = i;
+            var b = Button(tabs, Tabs[i], () => OpenTab(tab));
+            b.CustomMinimumSize = new Vector2(280, 50);
+            if (i == _tab) b.AddThemeColorOverride("font_color", new Color(0.93f, 0.62f, 0.16f));
+        }
+        var body = Column(_page, 1040, 10);
+        body.CustomMinimumSize = new Vector2(1040, 560);
         var s = settings;
         void Set(Action a) { a(); Changed?.Invoke(); }
+        if (_tab == 0)
+        {
+            Choice(body, "set.quality", ["set.low", "set.medium", "set.high"], s.Quality, v => Set(() => s.Quality = v));
+            Check(body, "set.fullscreen", s.Fullscreen, v => Set(() => s.Fullscreen = v));
+            Check(body, "set.vsync", s.Vsync, v => Set(() => s.Vsync = v));
+            Check(body, "set.fps", s.ShowFps, v => Set(() => s.ShowFps = v));
+            Slider(body, "set.scale", s.Scale, 0.5f, 1, 100, "%", v => Set(() => s.Scale = v));
+            Slider(body, "set.fov", s.Fov, 60, 100, 1, "°", v => Set(() => s.Fov = v));
+            Slider(body, "set.brightness", s.Brightness, 0.6f, 1.5f, 100, "%", v => Set(() => s.Brightness = v));
+            Slider(body, "menu.roll", s.Roll, 0, 1, 100, "%", v => Set(() => s.Roll = v));
+        }
+        else if (_tab == 1)
+        {
+            Slider(body, "menu.volume", s.Volume, 0, 1, 100, "%", v => Set(() => s.Volume = v));
+            Slider(body, "set.sea", s.SeaVolume, 0, 1, 100, "%", v => Set(() => s.SeaVolume = v));
+        }
+        else
+        {
+            Slider(body, "menu.mouse", s.Mouse, 0.2f, 3, 100, "%", v => Set(() => s.Mouse = v));
+            Check(body, "set.invert", s.InvertY, v => Set(() => s.InvertY = v));
+            var grid = new GridContainer { Columns = 2 };
+            grid.AddThemeConstantOverride("h_separation", 50);
+            grid.AddThemeConstantOverride("v_separation", 4);
+            body.AddChild(grid);
+            foreach (var act in Enum.GetValues<Act>())
+            {
+                var row = Row(grid, "act." + act, out _);
+                row.CustomMinimumSize = new Vector2(495, 40);
+                var b = new Button { Text = Keys.Name(act), CustomMinimumSize = new Vector2(190, 38), FocusMode = Control.FocusModeEnum.None };
+                b.AddThemeFontSizeOverride("font_size", 18);
+                b.Pressed += () => Ask(act);
+                row.AddChild(b);
+                _keys[act] = b;
+            }
+            var note = new Label { Text = T("set.keys.note"), Modulate = new Color(1, 1, 1, 0.7f) };
+            note.AddThemeFontSizeOverride("font_size", 17);
+            body.AddChild(note);
+        }
 
-        var image = Column(cols, 490, 10);
-        Title(image, T("set.image"), 26);
-        Choice(image, "set.quality", ["set.low", "set.medium", "set.high"], s.Quality, v => Set(() => s.Quality = v));
-        Check(image, "set.fullscreen", s.Fullscreen, v => Set(() => s.Fullscreen = v));
-        Check(image, "set.vsync", s.Vsync, v => Set(() => s.Vsync = v));
-        Check(image, "set.fps", s.ShowFps, v => Set(() => s.ShowFps = v));
-        Slider(image, "set.scale", s.Scale, 0.5f, 1, 100, "%", v => Set(() => s.Scale = v));
-        Slider(image, "set.fov", s.Fov, 60, 100, 1, "°", v => Set(() => s.Fov = v));
-        Slider(image, "set.brightness", s.Brightness, 0.6f, 1.5f, 100, "%", v => Set(() => s.Brightness = v));
-
-        var right = Column(cols, 490, 10);
-        Title(right, T("set.sound"), 26);
-        Slider(right, "menu.volume", s.Volume, 0, 1, 100, "%", v => Set(() => s.Volume = v));
-        Slider(right, "set.sea", s.SeaVolume, 0, 1, 100, "%", v => Set(() => s.SeaVolume = v));
-        Title(right, T("set.controls"), 26);
-        Slider(right, "menu.mouse", s.Mouse, 0.2f, 3, 100, "%", v => Set(() => s.Mouse = v));
-        Slider(right, "menu.roll", s.Roll, 0, 1, 100, "%", v => Set(() => s.Roll = v));
-        Check(right, "set.invert", s.InvertY, v => Set(() => s.InvertY = v));
-
-        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        row.AddThemeConstantOverride("separation", 20);
-        _page.AddChild(row);
-        Button(row, "menu.back", () => ShowSettings(false)).CustomMinimumSize = new Vector2(300, 54);
-        Button(row, "set.defaults", () => { settings.Reset(); Changed?.Invoke(); BuildSettings(); ShowSettings(true); }).CustomMinimumSize = new Vector2(300, 54);
+        var last = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        last.AddThemeConstantOverride("separation", 20);
+        _page.AddChild(last);
+        Button(last, "menu.back", () => ShowSettings(false)).CustomMinimumSize = new Vector2(300, 54);
+        Button(last, "set.defaults", () => { settings.Reset(); Changed?.Invoke(); OpenTab(_tab); }).CustomMinimumSize = new Vector2(300, 54);
         _page.Visible = false;
+    }
+
+    public void OpenTab(int tab)
+    {
+        _tab = tab;
+        // Rebuilding frees the button that was just pressed: wait for the end of its signal.
+        Callable.From(() => { BuildSettings(); ShowSettings(true); }).CallDeferred();
+    }
+
+    // --- Binding a key --------------------------------------------------------------------------
+
+    int _tab;
+    Act? _waiting;
+    readonly System.Collections.Generic.Dictionary<Act, Button> _keys = [];
+    public Button ButtonOf(Act a) => _keys[a];
+    /// <summary>The next key or click goes to a binding, not to the game.</summary>
+    public bool Listening => _waiting != null;
+
+    void Ask(Act a)
+    {
+        if (_waiting is { } before) _keys[before].Text = Keys.Name(before);
+        _waiting = a;
+        _keys[a].Text = T("set.press");
+    }
+
+    /// <summary>Called by the game, which sees every event first.</summary>
+    public void Hear(InputEvent e)
+    {
+        if (_waiting is not { } act) return;
+        bool cancel = e is InputEventKey { Pressed: true, PhysicalKeycode: Key.Escape };
+        int code = Keys.CodeOf(e);
+        if (!cancel && code == 0) return;
+        if (!cancel) Keys.Bind(act, code);
+        _waiting = null;
+        foreach (var (a, b) in _keys) b.Text = Keys.Name(a);
+        GetViewport().SetInputAsHandled();
+        Changed?.Invoke();
     }
 
     public void ShowSettings(bool on)
     {
         _page.Visible = on;
+        _waiting = null;
         _main.Visible = !on;
         if (!on) settings.Save();
     }

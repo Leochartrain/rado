@@ -1,0 +1,328 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rado.Sim;
+
+namespace Rado.Client;
+
+/// <summary>Models of resources, building pieces and stations. Our own shapes, plus CC0 models (docs/THIRD_PARTY.md).</summary>
+public static class Props
+{
+    static StandardMaterial3D[] Wood => Models.Deck;
+    static StandardMaterial3D Grain(Color c, float metal = 0, float rough = 0.95f, float scale = 2.5f) => new()
+    {
+        AlbedoColor = c, AlbedoTexture = Models.Tex("sand/diff.jpg"), Uv1Triplanar = true, Uv1Scale = Vector3.One * scale, Roughness = rough, Metallic = metal,
+        NormalEnabled = true, NormalTexture = Models.Tex("sand/nor.jpg"), NormalScale = 1.2f,
+    };
+    static readonly StandardMaterial3D Stone = Grain(new Color(0.62f, 0.64f, 0.66f)), Sand = Grain(new Color(1.35f, 1.2f, 0.9f)), Clay = Grain(new Color(1.0f, 0.46f, 0.30f)),
+        Ore = Grain(new Color(0.52f, 0.36f, 0.28f), 0.2f, 0.7f), Vein = Mats.Std(new Color(0.72f, 0.72f, 0.75f), 0.3f, 0.9f),
+        CopperRock = Grain(new Color(0.42f, 0.52f, 0.46f), 0.1f, 0.8f), Copper = Mats.Std(new Color(0.86f, 0.44f, 0.24f), 0.32f, 0.9f),
+        Rust = Grain(new Color(0.62f, 0.34f, 0.20f), 0.5f, 0.75f), Steel = Mats.Std(new Color(0.58f, 0.60f, 0.62f), 0.38f, 0.9f),
+        Skin = Grain(new Color(0.95f, 0.72f, 0.42f)), Beetroot = Grain(new Color(0.62f, 0.10f, 0.24f)), Straw = Grain(new Color(1.0f, 0.82f, 0.46f)),
+        Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
+        Weed = TwoSided(new Color(0.62f, 0.60f, 0.12f)), Ember = new() { AlbedoColor = new Color(1, 0.5f, 0.15f), EmissionEnabled = true, Emission = new Color(1, 0.35f, 0.08f), EmissionEnergyMultiplier = 3 };
+    static StandardMaterial3D TwoSided(Color c) => new() { AlbedoColor = c, Roughness = 0.75f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+
+    static readonly Mesh Leaf = Shapes.PalmLeaf(), Pebble = Shapes.Lump(4, 0.75f, new Vector3(1, 0.7f, 0.85f)), Heap = Shapes.Lump(9, 0.35f, new Vector3(1, 0.42f, 0.9f)),
+        Tuber = Shapes.Lump(12, 0.35f, new Vector3(1.35f, 0.85f, 0.9f), 14), Bulb = Shapes.Lump(13, 0.18f, Vector3.One, 14), Tuft = SeabedView.Weed();
+    static readonly TorusMesh Ring = new() { InnerRadius = 0.15f, OuterRadius = 0.21f, Rings = 20, RingSegments = 6 };
+
+    static readonly ShaderMaterial Sail = Cloth(0), Ribbon = Cloth(1);
+    static ShaderMaterial Cloth(float ribbon)
+    {
+        var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/cloth.gdshader") };
+        m.SetShaderParameter("ribbon", ribbon);
+        return m;
+    }
+    public static void Wind(float strength) { Sail.SetShaderParameter("wind", strength); Ribbon.SetShaderParameter("wind", strength); }
+
+    static MeshInstance3D Scaled(Node3D parent, Mesh mesh, Material mat, Vector3 size, Vector3 pos = default, Vector3 rot = default)
+    {
+        var p = Mats.Part(parent, mesh, mat, pos, rot);
+        p.Scale = size;
+        return p;
+    }
+    static MeshInstance3D Scaled(Node3D parent, Mesh mesh, Material mat, float size, Vector3 pos = default, Vector3 rot = default) => Scaled(parent, mesh, mat, Vector3.One * size, pos, rot);
+
+    // --- Things adrift ----------------------------------------------------------------------------
+
+    public static Node3D Debris(DebrisKind k, int id = 0)
+    {
+        var n = new Node3D();
+        switch (k)
+        {
+            case DebrisKind.Plank:
+                Mats.Part(n, Mats.Box(1.45f, 0.055f, 0.2f), Wood[id % 3], rotDeg: new Vector3(4, 0, 0));
+                Mats.Part(n, Mats.Box(1.1f, 0.05f, 0.17f), Wood[(id + 1) % 3], new Vector3(0.1f, 0.05f, 0.08f), new Vector3(0, 24, 3));
+                break;
+            case DebrisKind.Plastic:
+                if (id % 2 == 0) Models.Add(n, "plastic_crate_02", 0.62f, new Vector3(0, 0.02f, 0), new Vector3(14, 0, 8));
+                else
+                {
+                    Models.Add(n, "plastic_bottle_gallon", 0.42f, new Vector3(0, 0.03f, 0), new Vector3(0, 0, 78));
+                    Models.Add(n, "plastic_bottle_gallon", 0.34f, new Vector3(0.12f, 0.02f, 0.30f), new Vector3(0, 70, 84));
+                }
+                break;
+            case DebrisKind.Leaf:
+                Scaled(n, Leaf, Palm, 1.25f, new Vector3(0, -0.06f, 0));
+                Scaled(n, Leaf, DryPalm, 1.0f, new Vector3(0.1f, -0.03f, 0.05f), new Vector3(0, 40, 0));
+                break;
+            case DebrisKind.Barrel:
+                Models.Add(n, "wine_barrel_01", 0.95f, default, new Vector3(0, 0, 84));
+                break;
+            case DebrisKind.SunkBarrel:
+                Models.Add(n, "wine_barrel_01", 0.85f);
+                Mats.Part(n, Mats.Cyl(0.012f, 1, 6), Mats.Rope).Name = "Line";
+                var buoy = new Node3D { Name = "Float" };
+                n.AddChild(buoy);
+                Mats.Part(buoy, Mats.Cyl(0.13f, 0.14f, 14), Mats.Cork);
+                Mats.Part(buoy, Mats.Cyl(0.135f, 0.05f, 14), Mats.Canvas);
+                break;
+        }
+        return n;
+    }
+
+    // --- Resources --------------------------------------------------------------------------------
+
+    /// <summary>As seen in the bag, and lying on the sea floor.</summary>
+    public static Node3D Item(Item i)
+    {
+        var n = new Node3D();
+        switch (i)
+        {
+            case Sim.Item.Plank: return Debris(DebrisKind.Plank);
+            case Sim.Item.Plastic: return Debris(DebrisKind.Plastic);
+            case Sim.Item.Leaf: return Debris(DebrisKind.Leaf);
+            case Sim.Item.Scrap:
+                Models.Add(n, "small_oil_can_01", 0.34f, new Vector3(-0.05f, 0.10f, 0.05f), new Vector3(0, 30, 62));
+                Mats.Part(n, Mats.Box(0.34f, 0.015f, 0.24f), Rust, new Vector3(0.05f, 0.03f, -0.10f), new Vector3(8, 25, 5));
+                Scaled(n, Ring, Rust, 0.6f, new Vector3(0.18f, 0.06f, 0.12f), new Vector3(20, 0, 10));
+                break;
+            case Sim.Item.Potato: foreach (int k in new[] { 0, 1, 2 }) Scaled(n, Tuber, Skin, 0.10f, new Vector3(k * 0.17f - 0.17f, k % 2 * 0.09f, k % 2 * 0.06f), new Vector3(0, k * 70, 0)); break;
+            case Sim.Item.Beet:
+                Scaled(n, Bulb, Beetroot, 0.13f);
+                foreach (int k in new[] { 0, 1, 2, 3 }) Scaled(n, Leaf, k == 0 ? Beetroot : Green, 0.34f, new Vector3(Mathf.Cos(k * 1.6f) * 0.06f, 0.26f, Mathf.Sin(k * 1.6f) * 0.06f), new Vector3(0, k * 92, 70));
+                break;
+            case Sim.Item.Stone: foreach (int k in new[] { 0, 1, 2 }) Scaled(n, Pebble, Stone, 0.20f - k * 0.03f, new Vector3(k * 0.22f - 0.2f, 0.10f, k % 2 * 0.2f), new Vector3(0, k * 80, 0)); break;
+            case Sim.Item.Sand: Scaled(n, Heap, Sand, 0.36f, new Vector3(0, 0.08f, 0)); break;
+            case Sim.Item.Clay:
+                Scaled(n, Heap, Clay, 0.34f, new Vector3(0, 0.08f, 0));
+                Scaled(n, Pebble, Clay, 0.14f, new Vector3(0.22f, 0.18f, 0.12f));
+                break;
+            case Sim.Item.Seaweed: Scaled(n, Tuft, Weed, new Vector3(2.6f, 0.55f, 2.6f)); Scaled(n, Tuft, Weed, new Vector3(2.0f, 0.42f, 2.0f), default, new Vector3(0, 50, 0)); break;
+            case Sim.Item.MetalOre or Sim.Item.CopperOre:
+                bool copper = i == Sim.Item.CopperOre;
+                Scaled(n, Pebble, copper ? CopperRock : Ore, 0.30f, new Vector3(0, 0.14f, 0));
+                for (int k = 0; k < 7; k++)
+                {
+                    float a = k * 2.4f, h = 0.10f + k % 3 * 0.09f;
+                    Scaled(n, Pebble, copper ? Copper : Vein, 0.075f, new Vector3(Mathf.Cos(a) * 0.24f, h, Mathf.Sin(a) * 0.21f), new Vector3(k * 50, k * 80, 0));
+                }
+                break;
+            case Sim.Item.Rope: for (int k = 0; k < 4; k++) Scaled(n, Ring, Mats.Rope, 1 - k * 0.05f, new Vector3(k * 0.015f, k * 0.05f, 0), new Vector3(k * 3, 0, 0)); break;
+            case Sim.Item.Nail:
+                for (int k = 0; k < 5; k++)
+                {
+                    var nail = new Node3D { Position = new Vector3(k * 0.05f - 0.1f, 0, 0), RotationDegrees = new Vector3(78 + k * 4, k * 23 - 40, 0) };
+                    n.AddChild(nail);
+                    Mats.Part(nail, Mats.Cyl(0.003f, 0.26f, 8, 0.012f), Steel);
+                    Mats.Part(nail, Mats.Cyl(0.026f, 0.012f, 10), Steel, new Vector3(0, 0.135f, 0));
+                }
+                break;
+            case Sim.Item.Brick: foreach (int k in new[] { 0, 1, 2 }) Mats.Part(n, Mats.Box(0.34f, 0.11f, 0.17f), Clay, new Vector3(k == 2 ? 0 : k * 0.36f - 0.18f, k == 2 ? 0.115f : 0, 0), new Vector3(0, k * 5, 0)); break;
+            case Sim.Item.MetalIngot or Sim.Item.CopperIngot:
+                foreach (int k in new[] { 0, 1, 2 })
+                    Scaled(n, Mats.Cyl(0.16f, 0.09f, 4, 0.12f), i == Sim.Item.MetalIngot ? Steel : Copper, new Vector3(1, 1, 1.9f),
+                        new Vector3(k == 2 ? 0 : k * 0.26f - 0.13f, k == 2 ? 0.095f : 0, 0)).RotationOrder = EulerOrder.Yxz;
+                break;
+            case Sim.Item.Glass:
+                Mats.Part(n, Mats.Box(0.40f, 0.52f, 0.02f), Mats.Std(new Color(0.55f, 0.85f, 0.82f), 0.05f, 0.1f, 0.65f), rotDeg: new Vector3(-12, 20, 0));
+                Mats.Part(n, Mats.Box(0.40f, 0.52f, 0.02f), Mats.Std(new Color(0.55f, 0.85f, 0.82f), 0.05f, 0.1f, 0.65f), new Vector3(0.12f, -0.02f, -0.12f), new Vector3(-12, 8, 0));
+                break;
+            case Sim.Item.Water:
+                Mats.Part(n, Mats.Cyl(0.11f, 0.26f, 18), Mats.Std(new Color(0.20f, 0.50f, 0.62f), 0.1f));
+                Mats.Part(n, Mats.Cyl(0.11f, 0.07f, 18, 0.04f), Mats.Std(new Color(0.55f, 0.75f, 0.76f), 0.1f), new Vector3(0, 0.165f, 0));
+                Mats.Part(n, Mats.Cyl(0.035f, 0.07f, 12), Mats.Cork, new Vector3(0, 0.23f, 0));
+                Mats.Part(n, new TorusMesh { InnerRadius = 0.105f, OuterRadius = 0.125f, Rings = 20, RingSegments = 6 }, Mats.Rope, new Vector3(0, 0.05f, 0));
+                break;
+        }
+        return n;
+    }
+
+    // --- Building pieces: local +X looks outward, +Z runs along the side -----------------------------
+
+    const float Side = Hex.Size, High = Raft.Storey - 0.1f;
+
+    public static Node3D Piece(Piece p, int tint = 0, float turn = 0)
+    {
+        var n = new Node3D();
+        void Posts(float h) { foreach (float z in new[] { -1f, 1f }) Mats.Part(n, Mats.Cyl(0.042f, h, 10), Wood[1], new Vector3(0, h / 2, z * (Side / 2 - 0.02f))); }
+        void Boards(float from, float to)
+        {
+            for (int k = 0; k < 3; k++) Mats.Part(n, Mats.Box(0.035f, to - from - k % 2 * 0.02f, 0.222f), Wood[k], new Vector3(k % 2 * 0.012f, (from + to) / 2, (k - 1) * 0.228f));
+        }
+        void Rail(float y, float thick = 0.06f) => Mats.Part(n, Mats.Box(0.05f, thick, Side), Wood[2], new Vector3(-0.035f, y, 0));
+        switch (p)
+        {
+            case Sim.Piece.Foundation: return Piece(Sim.Piece.Floor);
+            case Sim.Piece.Floor:
+                Mats.Part(n, Mats.Cyl(Hex.Size * 0.985f, 0.10f, 6), Wood[tint], new Vector3(0, -0.05f, 0), new Vector3(0, turn, 0));
+                foreach (float z in new[] { -0.28f, 0.28f }) Mats.Part(n, Mats.Box(1.1f, 0.09f, 0.1f), Wood[(tint + 1) % 3], new Vector3(0, -0.14f, z));
+                break;
+            case Sim.Piece.Posts:
+                Posts(High);
+                Mats.Part(n, Mats.Box(0.09f, 0.10f, Side), Wood[0], new Vector3(0, High - 0.05f, 0));
+                foreach (float z in new[] { -1f, 1f }) Mats.Part(n, Mats.Box(0.04f, 0.36f, 0.05f), Wood[2], new Vector3(0, High - 0.21f, z * 0.20f), new Vector3(z * 45, 0, 0));
+                break;
+            case Sim.Piece.Wall: Posts(High); Boards(0.01f, High); Rail(0.4f); Rail(1.75f); break;
+            case Sim.Piece.HalfWall:
+                Posts(1.02f);
+                Rail(0.98f, 0.05f);
+                foreach (float y in new[] { 0.32f, 0.64f }) Mats.Part(n, Mats.Cyl(0.013f, Side, 6), Mats.Rope, new Vector3(0, y, 0), new Vector3(90, 0, 0));
+                break;
+            case Sim.Piece.Window:
+                Posts(High); Boards(0.01f, 0.88f); Boards(1.72f, High); Rail(0.90f); Rail(1.70f);
+                Mats.Part(n, Mats.Box(0.012f, 0.78f, Side - 0.06f), Mats.Std(new Color(0.62f, 0.85f, 0.86f), 0.05f, 0, 0.28f), new Vector3(0, 1.30f, 0));
+                Mats.Part(n, Mats.Box(0.03f, 0.78f, 0.03f), Wood[2], new Vector3(0, 1.30f, 0));
+                break;
+            case Sim.Piece.Door:
+                Posts(High);
+                Mats.Part(n, Mats.Box(0.07f, 0.16f, Side), Wood[0], new Vector3(0, High - 0.08f, 0));
+                var leaf = new Node3D { Position = new Vector3(0.03f, 0, -Side / 2 + 0.03f), RotationDegrees = new Vector3(0, 78, 0) };
+                n.AddChild(leaf);
+                for (int k = 0; k < 3; k++) Mats.Part(leaf, Mats.Box(0.03f, 1.95f, 0.195f), Wood[k], new Vector3(0, 1.0f, 0.10f + k * 0.20f));
+                foreach (float y in new[] { 0.45f, 1.55f }) Mats.Part(leaf, Mats.Box(0.035f, 0.09f, 0.6f), Wood[2], new Vector3(-0.03f, y, 0.30f));
+                break;
+            case Sim.Piece.Stairs:
+                float slope = Mathf.RadToDeg(Mathf.Atan2(Raft.Storey, 1.2f)), length = new Vector2(1.2f, Raft.Storey).Length();
+                foreach (float z in new[] { -0.29f, 0.29f }) Mats.Part(n, Mats.Box(length, 0.13f, 0.045f), Wood[1], new Vector3(0.03f, Raft.Storey / 2 - 0.04f, z), new Vector3(0, 0, slope));
+                for (int k = 0; k < 9; k++) Mats.Part(n, Mats.Box(0.19f, 0.035f, 0.54f), Wood[k % 3], new Vector3(-0.6f + (k + 0.5f) * 1.2f / 9, (k + 0.6f) * Raft.Storey / 9, 0));
+                break;
+            case Sim.Piece.Roof:
+                Mats.Part(n, Mats.Cyl(Hex.Size * 1.04f, 0.16f, 6, Hex.Size * 0.75f), Straw, new Vector3(0, 0.0f, 0));
+                for (int k = 0; k < 6; k++) Scaled(n, Leaf, DryPalm, new Vector3(0.82f, 1.4f, 1.25f), new Vector3(Mathf.Cos(k * Mathf.Pi / 3) * 0.33f, 0.09f, -Mathf.Sin(k * Mathf.Pi / 3) * 0.33f), new Vector3(0, k * 60, 0));
+                foreach (float z in new[] { -0.3f, 0.3f }) Mats.Part(n, Mats.Cyl(0.03f, 1.1f, 8), Wood[1], new Vector3(0, -0.10f, z), new Vector3(0, 0, 90));
+                break;
+            case Sim.Piece.Armor:
+                Mats.Part(n, Mats.Cyl(Hex.Size * 1.03f, 0.13f, 6), Rust, new Vector3(0, -0.10f, 0));
+                for (int k = 0; k < 6; k++) Mats.Part(n, Mats.Cyl(0.022f, 0.03f, 8), Steel, new Vector3(Mathf.Cos(k * 1.047f) * 0.625f, -0.10f, Mathf.Sin(k * 1.047f) * 0.625f), new Vector3(0, -k * 60, 90));
+                break;
+        }
+        return n;
+    }
+
+    // --- Stations ---------------------------------------------------------------------------------
+
+    static Node3D Child(Node3D parent, string name) { var c = new Node3D { Name = name }; parent.AddChild(c); return c; }
+
+    public static Node3D Station(Station s)
+    {
+        var n = new Node3D();
+        switch (s)
+        {
+            case Sim.Station.SolarStill:
+                Models.Add(n, "wooden_crate_02", 0.72f, new Vector3(0, 0.14f, 0));
+                Models.Add(n, "brass_pot_01", 0.34f, new Vector3(-0.05f, 0.42f, 0));
+                Mats.Part(n, Mats.Cyl(0.22f, 0.3f, 18, 0.02f), Mats.Glass, new Vector3(-0.05f, 0.72f, 0));
+                Mats.Part(n, Mats.Cyl(0.015f, 0.35f, 8), Mats.Brass, new Vector3(0.20f, 0.52f, 0), new Vector3(0, 0, 50));
+                Models.Add(n, "wooden_bucket_02", 0.26f, new Vector3(0.42f, 0.10f, 0.05f));
+                break;
+            case Sim.Station.Net:
+                foreach (float x in new[] { -0.5f, 0.5f }) Mats.Part(n, Mats.Cyl(0.03f, 1.0f, 8), Wood[1], new Vector3(x, 0.45f, 0.2f), new Vector3(12, 0, 0));
+                for (int i = 0; i < 6; i++)
+                {
+                    Mats.Part(n, Mats.Cyl(0.008f, 1.0f, 5), Mats.Rope, new Vector3(0, 0.12f + i * 0.15f, 0.13f + i * 0.03f), new Vector3(0, 0, 90));
+                    Mats.Part(n, Mats.Cyl(0.008f, 0.85f, 5), Mats.Rope, new Vector3(-0.42f + i * 0.168f, 0.48f, 0.2f), new Vector3(12, 0, 0));
+                }
+                break;
+            case Sim.Station.Streamer:
+                Mats.Part(n, Mats.Cyl(0.035f, 2.1f, 10, 0.022f), Wood[1], new Vector3(0, 1.05f, 0));
+                Mats.Part(n, Mats.Cyl(0.05f, 0.05f, 10), Mats.Rope, new Vector3(0, 0.05f, 0));
+                var flag = Child(n, "Flag");
+                Mats.Part(flag, new PlaneMesh { Size = new Vector2(0.95f, 0.17f), SubdivideWidth = 18, Orientation = PlaneMesh.OrientationEnum.Z }, Ribbon, new Vector3(0.49f, 2.0f, 0));
+                break;
+            case Sim.Station.Sail:
+                Mats.Part(n, Mats.Cyl(0.055f, 3.2f, 12, 0.04f), Wood[1], new Vector3(0, 1.6f, 0));
+                Mats.Part(n, Mats.Cyl(0.11f, 0.10f, 12), Wood[2], new Vector3(0, 0.05f, 0));
+                Mats.Part(n, Mats.Cyl(0.032f, 1.95f, 10), Wood[2], new Vector3(0.07f, 2.95f, 0), new Vector3(90, 0, 0));
+                foreach (float z in new[] { -1f, 1f }) Mats.Part(n, Mats.Cyl(0.008f, 1.02f, 5), Mats.Rope, new Vector3(0.03f, 3.06f, z * 0.47f), new Vector3(z * -76, 0, 0));
+                var set = Child(n, "Open");
+                Mats.Part(set, new PlaneMesh { Size = new Vector2(1.75f, 1.75f), SubdivideWidth = 12, SubdivideDepth = 12, Orientation = PlaneMesh.OrientationEnum.X }, Sail, new Vector3(0.08f, 2.05f, 0));
+                Mats.Part(set, Mats.Cyl(0.026f, 1.85f, 10), Wood[2], new Vector3(0.08f, 1.16f, 0), new Vector3(90, 0, 0));
+                var furled = Child(n, "Closed");
+                Mats.Part(furled, Mats.Cyl(0.085f, 1.72f, 12), Straw, new Vector3(0.09f, 2.84f, 0), new Vector3(90, 0, 0));
+                for (int k = 0; k < 5; k++) Mats.Part(furled, Mats.Cyl(0.092f, 0.03f, 12), Mats.Rope, new Vector3(0.09f, 2.84f, (k - 2) * 0.38f), new Vector3(90, 0, 0));
+                set.Visible = false;
+                break;
+            case Sim.Station.Anchor:
+                foreach (float z in new[] { -0.26f, 0.26f }) Mats.Part(n, Mats.Cyl(0.05f, 0.55f, 10), Wood[1], new Vector3(0, 0.27f, z));
+                Mats.Part(n, Mats.Cyl(0.035f, 0.75f, 10), Wood[2], new Vector3(0, 0.45f, 0), new Vector3(90, 0, 0));
+                for (int k = 0; k < 6; k++) Scaled(n, Ring, Mats.Rope, 0.5f, new Vector3(0, 0.45f, k * 0.05f - 0.125f), new Vector3(90, 0, 0));
+                var down = Child(n, "Open");
+                Mats.Part(down, Mats.Cyl(0.012f, 15f, 6), Mats.Rope, new Vector3(0.52f, -7.3f, 0));
+                Mats.Part(down, Mats.Cyl(0.012f, 0.55f, 6), Mats.Rope, new Vector3(0.27f, 0.32f, 0), new Vector3(0, 0, 62));
+                var up = Child(n, "Closed");
+                Scaled(up, Pebble, Stone, 0.20f, new Vector3(0.36f, 0.16f, 0));
+                foreach (float a in new[] { 0f, 90f }) Mats.Part(up, new TorusMesh { InnerRadius = 0.175f, OuterRadius = 0.205f, Rings = 16, RingSegments = 6 }, Mats.Rope, new Vector3(0.36f, 0.16f, 0), new Vector3(90, a, 0));
+                down.Visible = false;
+                break;
+            case Sim.Station.Smelter:
+                for (int row = 0; row < 5; row++)
+                    for (int k = 0; k < 7; k++)
+                    {
+                        if (row is 1 or 2 && k == 0) continue; // the mouth
+                        float a = (k + row % 2 * 0.5f) * Mathf.Tau / 7, r = 0.36f - row * 0.035f;
+                        Mats.Part(n, Mats.Box(0.13f, 0.135f, 0.30f - row * 0.02f), Clay, new Vector3(Mathf.Cos(a) * r, 0.07f + row * 0.142f, Mathf.Sin(a) * r), new Vector3(0, -Mathf.RadToDeg(a), 0));
+                    }
+                Mats.Part(n, Mats.Cyl(0.10f, 0.32f, 12, 0.08f), Rust, new Vector3(0, 0.84f, 0));
+                var fire = Child(n, "Open");
+                Scaled(fire, Pebble, Ember, 0.20f, new Vector3(0, 0.20f, 0));
+                fire.AddChild(new OmniLight3D { Position = new Vector3(0.45f, 0.3f, 0), LightColor = new Color(1, 0.45f, 0.15f), OmniRange = 3, LightEnergy = 1.6f });
+                break;
+            case Sim.Station.Lantern:
+                Mats.Part(n, Mats.Cyl(0.04f, 1.5f, 10), Wood[1], new Vector3(-0.1f, 0.75f, 0));
+                Mats.Part(n, Mats.Cyl(0.018f, 0.32f, 6), Mats.Iron, new Vector3(0.03f, 1.46f, 0), new Vector3(0, 0, 90));
+                Models.Add(n, "wooden_lantern_01", 0.34f, new Vector3(0.15f, 1.28f, 0));
+                n.AddChild(new OmniLight3D { Name = "Light", Position = new Vector3(0.15f, 1.28f, 0), LightColor = new Color(1, 0.66f, 0.33f), OmniRange = 7, LightEnergy = 0 });
+                break;
+        }
+        return n;
+    }
+
+    /// <summary>Turns a model into a see-through preview.</summary>
+    public static Node3D Ghost(Node3D model, Material mat)
+    {
+        foreach (var m in model.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>()) { m.MaterialOverride = mat; m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
+        foreach (var l in model.FindChildren("*", "OmniLight3D", true, false).Cast<OmniLight3D>()) l.Visible = false;
+        return model;
+    }
+}
+
+/// <summary>What can be gathered on the sea floor around the camera.</summary>
+public partial class ReefView : Node3D
+{
+    const int Around = 4;
+    readonly Dictionary<long, Node3D> _nodes = [];
+    (int, int, int) _seen = (int.MinValue, 0, 0);
+
+    public void Sync(Reef reef, Vector3 cam)
+    {
+        var (cx, cz) = Reef.CellOf(cam.X, cam.Z);
+        if (_seen == (cx, cz, reef.Version)) return;
+        _seen = (cx, cz, reef.Version);
+        var alive = new HashSet<long>();
+        for (int x = cx - Around; x <= cx + Around; x++)
+            for (int z = cz - Around; z <= cz + Around; z++)
+                foreach (var r in reef.InCell(x, z))
+                {
+                    alive.Add(r.Id);
+                    if (_nodes.ContainsKey(r.Id)) continue;
+                    var n = _nodes[r.Id] = Props.Item(r.Item);
+                    foreach (var m in n.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>()) m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                    n.Transform = new Transform3D(new Basis(Vector3.Up, r.Turn).Scaled(Vector3.One * 1.35f), r.Position.G());
+                    AddChild(n);
+                }
+        foreach (long id in _nodes.Keys.Where(k => !alive.Contains(k)).ToList()) { _nodes[id].QueueFree(); _nodes.Remove(id); }
+    }
+}

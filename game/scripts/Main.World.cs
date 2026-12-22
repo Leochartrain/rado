@@ -196,7 +196,7 @@ public partial class Main
         // --- Sea surface
         const float snap = 2 * 58f / 256;
         _sea.GlobalPosition = new Vector3(Mathf.Snapped(cam.X, snap), 0, Mathf.Snapped(cam.Z, snap));
-        var c2 = _world.Current.VelocityAt(cam.X, cam.Z);
+        var c2 = _world.Wind.Current;
         if (!_paused)
         {
             _drift += new Vector2(c2.X, c2.Y) * dt;
@@ -212,12 +212,14 @@ public partial class Main
         _seaMat.SetShaderParameter("drift", _drift);
         _seaMat.SetShaderParameter("scroll_a", new Vector2((float)(wt * 0.021 % 10), 0));
         _seaMat.SetShaderParameter("scroll_b", new Vector2((float)(wt * 0.012 % 1), (float)(wt * 0.008 % 1)));
-        var tiles = _world.Raft.Tiles.Keys.Take(64).Select(x => new Vector2(x.ToLocal().X, x.ToLocal().Y)).ToArray();
+        var feet = _world.Player.OnRaft;
+        var tiles = _world.Raft.Tiles.Keys.OrderBy(x => new Vector2(x.ToLocal().X, x.ToLocal().Y).DistanceSquaredTo(new Vector2(feet.X, feet.Y))).Take(64).Select(x => new Vector2(x.ToLocal().X, x.ToLocal().Y)).ToArray();
         _seaMat.SetShaderParameter("raft_tiles", tiles.Concat(new Vector2[64 - tiles.Length]).ToArray());
         _seaMat.SetShaderParameter("raft_tile_count", tiles.Length);
         _seaMat.SetShaderParameter("raft_transform", new Projection(_raft.GlobalTransform));
         _seaMat.SetShaderParameter("raft_inverse", new Projection(_raft.GlobalTransform.AffineInverse()));
         _seaMat.SetShaderParameter("raft_radius", _world.Raft.Radius);
         _seabed.Sync(cam, (float)(wt % 3600));
+        _reef.Sync(_world.Reef, cam);
     }
 }

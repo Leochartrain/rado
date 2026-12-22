@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Rado.Sim;
+using static Rado.Client.Txt;
+using N = System.Numerics;
 
 namespace Rado.Client;
 
@@ -31,6 +33,31 @@ public partial class Main
         if (_args.ContainsKey("swim")) _world.StageSwimmer(ArgF("swim", 0), ArgF("away", 3));
         if (_args.ContainsKey("shark")) _world.StageShark();
         if (_args.ContainsKey("animals")) _world.StageAnimals();
+    }
+
+    /// <summary>A two-storey raft with everything on it, for captures and benchmarks.</summary>
+    void StageBase()
+    {
+        foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 900);
+        void B(Piece p, int q, int r, int level = 0, int side = 0) => _world.Build(new Spot(p, new Hex(q, r), level, side));
+        for (int ring = 0; ring < 6; ring++)
+            for (int q = -3; q <= 5; q++) for (int r = -3; r <= 2; r++) if (q + r is >= -4 and <= 4) B(Piece.Foundation, q, r);
+        // A cabin on the far side, its upper floor with a railing, a roofed corner and stairs outside.
+        for (int q = 2; q <= 4; q++) { B(Piece.Wall, q, -2, 0, 1); B(Piece.Wall, q, -2, 0, 2); B(q == 3 ? Piece.Door : Piece.Window, q, 0, 0, 5); B(Piece.Wall, q, 0, 0, 4); }
+        for (int r = -2; r <= 0; r++) { B(Piece.Wall, 4, r, 0, 0); B(r == -1 ? Piece.Window : Piece.Posts, 2, r, 0, 3); }
+        for (int q = 2; q <= 4; q++) for (int r = -2; r <= 0; r++) B(Piece.Floor, q, r, 1);
+        for (int r = -2; r <= 0; r++) B(Piece.HalfWall, 4, r, 1, 0);
+        for (int q = 2; q <= 4; q++) { B(Piece.HalfWall, q, -2, 1, 1); B(Piece.HalfWall, q, -2, 1, 2); }
+        B(Piece.Stairs, 1, 0, 0, 0);
+        B(Piece.Posts, 4, -2, 1, 1); B(Piece.Posts, 3, -2, 1, 2); B(Piece.Posts, 3, -1, 1, 4);
+        B(Piece.Posts, 3, -2, 1, 5);
+        foreach (var (q, r) in new[] { (3, -2), (4, -2), (3, -1), (4, -1) }) B(Piece.Roof, q, r, 2);
+        foreach (int q in new[] { -3, -2 }) B(Piece.Armor, q, 0);
+        void S(Recipe what, int q, int r, int level = 0) => _world.Craft(what, new Cell(new Hex(q, r), level));
+        S(Recipe.Sail, -1, 0); S(Recipe.Streamer, 0, -2); S(Recipe.Anchor, -3, 1); S(Recipe.Smelter, 1, 1); S(Recipe.Lantern, 4, 0, 1);
+        if (_world.Raft.TileAt(new Cell(new Hex(-1, 0), 0)) is { Station: Station.Sail } sail) sail.Open = true;
+        if (_args.ContainsKey("anchored") && _world.Raft.TileAt(new Cell(new Hex(-3, 1), 0)) is { } anchor) anchor.Open = true;
+        if (_args.ContainsKey("q")) { var at = new Hex((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }
     }
 
     void Automation(double delta)
@@ -97,11 +124,11 @@ public partial class Main
 
         float thirst = _world.Survival.Thirst;
         int tiles = _world.Raft.Tiles.Count;
-        await Tap(Key.Key4);
-        Check("[4] drinks", _world.Survival.Thirst > thirst);
+        await Tap(Key.Key5);
+        Check("[5] drinks", _world.Survival.Thirst > thirst);
         await Tap(Key.Key3);
         _pitch = -0.75f;
-        for (int i = 0; i < 40 && _aimSlot == null; i++) { _yaw += 0.16f; await Wait(0.03); }
+        for (int i = 0; i < 40 && _aimSpot == null; i++) { _yaw += 0.16f; await Wait(0.03); }
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
         Check("[3] then click places a tile", _world.Raft.Tiles.Count == tiles + 1);
 
@@ -113,10 +140,52 @@ public partial class Main
         await Press(_hud.ButtonOf(Recipe.ReinforcedHook));
         Check("clicking makes the reinforced hook", _world.Hook.Reinforced);
         float hunger = _world.Survival.Hunger;
-        await Press(_hud.ButtonOf(Item.Biscuit));
-        Check("clicking a biscuit eats it", _world.Survival.Hunger > hunger);
+        await Press(_hud.ButtonOf(Item.Potato));
+        Check("clicking a potato eats it", _world.Survival.Hunger > hunger);
         await Tap(Key.Escape);
         Check("[Esc] closes the bag without pausing", !_hud.InventoryOpen && !_paused);
+
+        // The raft: sail, rotation, dismantling, piece menu, paddle.
+        int planks = _world.Inventory[Item.Plank];
+        _pitch = -1.2f;
+        await Tap(Key.Tab); await Wait(0.2);
+        await Press(_hud.ButtonOf(Recipe.Sail));
+        Check("choosing the sail closes the bag and waits for a place", !_hud.InventoryOpen && _placing == Recipe.Sail && _world.Inventory[Item.Plank] == planks);
+        for (int i = 0; i < 60 && !(_aimTile is { } c && _world.Raft.CanEquip(c, Station.Sail)); i++) { _yaw += 0.2f; _pitch = -1.25f + i % 4 * 0.15f; await Wait(0.03); }
+        Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
+        var sail = _world.Raft.AllTiles().FirstOrDefault(t => t.tile.Station == Station.Sail);
+        Check("clicking puts the sail up", sail.tile != null && _placing == null);
+        await Tap(Key.Key1);
+        if (sail.tile != null)
+        {
+            var at = sail.cell.Hex.ToLocal();
+            player.PutOnDeck(at);
+            await Tap(Key.E);
+            Check("[E] sets the sail", sail.tile.Open);
+            float turn = sail.tile.Turn;
+            _yaw += 1.3f;
+            Hold(Key.R, true); await Wait(0.2); Hold(Key.R, false);
+            Check("[R] turns the sail with the view", Mathf.Abs(Mathf.AngleDifference(turn, sail.tile.Turn)) > 0.3f);
+            await Tap(Key.Key3);
+            _pitch = -1.5f; await Wait(0.1);
+            Hold(Key.X, true); await Wait(1.0); Hold(Key.X, false);
+            Check("holding [X] takes the sail down", sail.tile.Station == Station.None);
+        }
+        await Tap(Key.Key3);
+        Click(MouseButton.Right, true); Click(MouseButton.Right, false); await Wait(0.2);
+        Check("right click with the hammer opens the pieces", _hud.PiecesOpen && !Playing);
+        await Press(_hud.ButtonOf(Piece.Wall));
+        Check("clicking chooses a wall", !_hud.PiecesOpen && _piece == Piece.Wall);
+        _pitch = -0.3f;
+        for (int i = 0; i < 40 && _aimSpot == null; i++) { _yaw += 0.16f; await Wait(0.03); }
+        Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
+        Check("clicking builds the wall", _world.Raft.Edges.ContainsValue(Piece.Wall));
+        foreach (var e in _world.Raft.Edges.Keys.ToList()) _world.Dismantle(new Spot(Piece.Wall, e.Hex, e.Level, e.Side)); // the way to the sea must be free
+        _world.Craft(Recipe.Paddle);
+        await Tap(Key.Key4);
+        Click(MouseButton.Left, true); await Wait(0.1); Click(MouseButton.Left, false);
+        Check("[4] then click paddles", _tool == Tool.Paddle && _world.StrikeCooldown > 0.5f);
+        await Wait(1);
 
         await Tap(Key.Key2);
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false);
@@ -151,6 +220,19 @@ public partial class Main
         Check("[Esc] pauses and saves", _paused && _menu.Visible && _world.Time == frozen);
         var copy = _store?.Read();
         Check("the saved file holds the same game", copy != null && copy.Save().ToJson() == _world.Save().ToJson());
+        // Another key for jumping, from the settings page, then back to the original.
+        _menu.ShowSettings(true); _menu.OpenTab(2); await Wait(0.2);
+        await Press(_menu.ButtonOf(Act.Use));
+        await Tap(Key.F);
+        Check("a key can be changed in the settings", Keys.Code(Act.Use) == (int)Key.F && T("hint.grab", "x").Contains("[F]"));
+        await Press(_menu.ButtonOf(Act.Turn));
+        await Tap(Key.F);
+        Check("a key already used is swapped", Keys.Code(Act.Turn) == (int)Key.F && Keys.Code(Act.Use) == (int)Key.R);
+        await Press(_menu.ButtonOf(Act.Turn));
+        await Tap(Key.Escape);
+        Check("[Esc] cancels the change", Keys.Code(Act.Turn) == (int)Key.F && _paused && _menu.OnSettings);
+        _settings.Reset(); Apply();
+        await Tap(Key.Escape);
         await Tap(Key.Escape);
         await Wait(0.2);
         Check("[Esc] resumes", !_paused && _world.Time > frozen);

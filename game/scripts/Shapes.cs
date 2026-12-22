@@ -8,6 +8,52 @@ namespace Rado.Client;
 /// <summary>Small procedural modelling kit: smooth tubes along a curve, used for claws, fingers and sleeves.</summary>
 public static class Shapes
 {
+    /// <summary>A sphere of radius 1 pushed around by noise, then squashed: stones, ores, potatoes.</summary>
+    public static ArrayMesh Lump(int seed, float rough, Vector3 squash, int detail = 20)
+    {
+        var noise = new FastNoiseLite { Frequency = 0.9f, Seed = seed, FractalOctaves = 3 };
+        var st = new SurfaceTool();
+        st.CreateFrom(new SphereMesh { Radius = 1, Height = 2, RadialSegments = detail, Rings = detail * 3 / 5 }, 0);
+        var data = new MeshDataTool();
+        data.CreateFromSurface(st.Commit(), 0);
+        for (int i = 0; i < data.GetVertexCount(); i++)
+        {
+            var v = data.GetVertex(i);
+            data.SetVertex(i, v * (1 + noise.GetNoise3Dv(v * 1.2f) * rough) * squash);
+        }
+        var mesh = new ArrayMesh();
+        data.CommitToSurface(mesh);
+        st.Clear();
+        st.CreateFrom(mesh, 0);
+        st.GenerateNormals();
+        return st.Commit();
+    }
+
+    /// <summary>A palm leaf, one unit long along +X, arched, with a comb of leaflets on each side.</summary>
+    public static ArrayMesh PalmLeaf()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        Vector3 Rib(float k) => new(k - 0.5f, 0.10f * Mathf.Sin(k * 2.6f), 0);
+        void Tri(Vector3 a, Vector3 b, Vector3 c, float k) { foreach (var v in new[] { a, b, c }) { st.SetUV(new Vector2(k, 0)); st.AddVertex(v); } }
+        for (int i = 0; i < 22; i++)
+        {
+            float k = 0.12f + i * 0.04f, len = 0.30f * Mathf.Sin(Mathf.Min(k * 1.15f, 1) * Mathf.Pi * 0.86f + 0.25f), w = 0.017f;
+            var o = Rib(k);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                var tip = o + new Vector3(len * 0.55f, -0.05f - 0.03f * (i % 3), s * len);
+                var mid = (o + tip) / 2 + new Vector3(0, 0.025f, 0);
+                Tri(o - Vector3.Right * w, o + Vector3.Right * w, mid + Vector3.Right * w, k); Tri(o - Vector3.Right * w, mid + Vector3.Right * w, mid - Vector3.Right * w, k);
+                Tri(mid - Vector3.Right * w, mid + Vector3.Right * w, tip, k);
+            }
+            var next = Rib(Mathf.Min(k + 0.04f, 1));
+            Tri(o + new Vector3(0, 0.005f, -0.009f), o + new Vector3(0, 0.005f, 0.009f), next, k);
+        }
+        st.GenerateNormals();
+        return st.Commit();
+    }
+
     /// <summary>Tube through the points (Catmull-Rom), with one radius per point and rounded ends.</summary>
     public static ArrayMesh Tube(Vector3[] pts, float[] radii, int sides = 10, int steps = 6, Func<float, float, float>? shape = null)
     {
