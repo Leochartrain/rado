@@ -14,9 +14,12 @@ Rien ne vient d'un jeu existant (brief, section 2).
 | Plastic Bottle Gallon | polyhaven.com/a/plastic_bottle_gallon | CC0 | Plastique flottant |
 | Small Oil Can 01 | polyhaven.com/a/small_oil_can_01 | CC0 | Ferraille |
 | Wood Planks Grey (textures) | polyhaven.com/a/wood_planks_grey | CC0 | Pont, mât, manches |
+| Dutch Ship Medium | polyhaven.com/a/dutch_ship_medium | CC0 | Épaves : coque et gréement, sans les voiles ; coupées, trouées et envahies d'algues par `wreck.gdshader` |
+| Cliff Side (textures) | polyhaven.com/a/cliff_side | CC0 | Parois des canyons, rochers |
+| Coral Ground 02 (textures) | polyhaven.com/a/coral_ground_02 | CC0 | Sol des récifs, coraux |
 | Coast Sand 01 (textures) | polyhaven.com/a/coast_sand_01 | CC0 | Fond marin, rochers |
 
 Textures en 1024 px, téléchargées par l'interface publique de Poly Haven (empreintes MD5 vérifiées).
-Tout le reste (mouettes, raies, mains, lance, marteau, algues, sons, ciel, mer) est généré par notre code.
+Tout le reste (mouettes, raies, tortue, baleine, poissons, méduses, coraux, coffres, mains, lance, marteau, algues, sons, ciel, mer) est généré par notre code.
 
 **Sons** : BigSoundBank et OpenGameArt ont de bons sons CC0, mais leurs sites refusent les téléchargements automatiques. Il faudrait les télécharger à la main.
