@@ -128,7 +128,7 @@ public partial class Hud : CanvasLayer
         row.AddThemeConstantOverride("separation", 8);
         Place(row, Control.LayoutPreset.CenterBottom, new Vector2(-368, -118), new Vector2(736, 88));
         root.AddChild(row);
-        Node3D[] models = [new HookModel(), new SpearModel(), new HammerModel(), new PaddleModel(), Props.Tool(Recipe.Rod), Props.Item(Item.Water), Props.Item(Item.Potato)];
+        Node3D[] models = [new HookModel(), RecipeModel(Recipe.Spear), new HammerModel(), RecipeModel(Recipe.Paddle), RecipeModel(Recipe.Rod), Props.Item(Item.Water), Props.Item(Item.Potato)];
         for (int i = 0; i < models.Length; i++)
         {
             var box = new PanelContainer { CustomMinimumSize = new Vector2(88, 88), MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -413,11 +413,25 @@ public partial class Hud : CanvasLayer
 
     // --- Little 3D pictures of the objects, taken from the game's own models ----------------------
 
+    static readonly Vector3 StudioView = new Vector3(0.75f, 0.65f, 1).Normalized();
+
+    /// <summary>Long thin tools: laid across the picture and thickened, or they would be a hair in a small slot.</summary>
+    static Node3D Slanted(Node3D tool, float thicker)
+    {
+        var right = Vector3.Up.Cross(StudioView).Normalized();
+        var along = (right + StudioView.Cross(right)).Normalized();
+        var (frame, turned) = (new Node3D(), new Node3D { Basis = new Basis(along.Cross(StudioView), along, StudioView) });
+        tool.Scale = new Vector3(thicker, 1, thicker);
+        frame.AddChild(turned);
+        turned.AddChild(tool);
+        return frame;
+    }
+
     static Node3D RecipeModel(Recipe r) => r switch
     {
-        Recipe.Spear => new SpearModel(), Recipe.Paddle => new PaddleModel(), Recipe.ReinforcedHook => new HookModel(),
+        Recipe.Spear => Slanted(new SpearModel(), 2.6f), Recipe.Paddle => Slanted(new PaddleModel(), 1.7f), Recipe.Rod => Slanted(Props.Tool(r), 2.8f), Recipe.ReinforcedHook => new HookModel(),
         Recipe.SeaweedRope => Props.Item(Item.Rope),
-        Recipe.Rod or Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Props.Tool(r),
+        Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Props.Tool(r),
         Recipe.Sail => RaisedSail(),
         _ => Recipes.Makes(r) is var (item, _) ? Props.Item(item) : Props.Station(Recipes.Places(r)),
     };
@@ -450,10 +464,9 @@ public partial class Hud : CanvasLayer
         view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-45, 35, 0), LightEnergy = 1.5f });
         var box = Bounds(model, Transform3D.Identity) ?? new Aabb(Vector3.Zero, Vector3.One);
         float r = box.Size.Length() * 0.5f;
-        var dir = new Vector3(0.75f, 0.65f, 1).Normalized();
         var cam = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = r * 1.75f, Near = 0.01f, Far = r * 8 };
         view.AddChild(cam);
-        cam.LookAtFromPosition(box.GetCenter() + dir * r * 3, box.GetCenter());
+        cam.LookAtFromPosition(box.GetCenter() + StudioView * r * 3, box.GetCenter());
         return new TextureRect
         {
             Texture = view.GetTexture(), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,

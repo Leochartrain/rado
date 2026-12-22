@@ -11,7 +11,7 @@ namespace Rado.Client;
 /// <summary>
 /// Client: owns the sim, sends intents, draws the state. No game rule lives here.
 /// User args (after --): --seed=N --hour=H --capture=file.png --at=SECONDS --yaw=DEG --pitch=DEG --weather=Storm
-/// --give --demo (bot plays the hook) --menu=bag|build|pieces|pause|settings|keys --base (a two-storey raft) --piece=Wall --swim=DEPTH --shark --bench=SECONDS --selftest
+/// --give --demo (bot plays the hook) --menu=bag|study|rod|build|pieces|pause|settings|keys --recipe=Rope (page shown in the bag) --gear (diving gear) --base (a two-storey raft) --piece=Wall --swim=DEPTH --shark --bench=SECONDS --selftest
 /// </summary>
 public partial class Main : Node3D
 {
@@ -157,7 +157,7 @@ public partial class Main : Node3D
 
         switch (_args.GetValueOrDefault("menu"))
         {
-            case "bag": _hud.InventoryOpen = true; break;
+            case "bag": _hud.InventoryOpen = true; if (_args.TryGetValue("recipe", out var shown)) _hud.ButtonOf(Enum.Parse<Recipe>(shown)); break;
             case "build": _tool = Tool.Hammer; break;
             case "pieces": _tool = Tool.Hammer; _hud.PiecesOpen = true; break;
             case "paddle": _world.Craft(Recipe.Paddle); _tool = Tool.Paddle; break;

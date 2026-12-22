@@ -202,8 +202,9 @@ public partial class Main
         {
             var at = sail.cell.Hex.ToLocal();
             player.PutOnDeck(at);
+            var reach = _world.InReach();
             await Tap(Key.E);
-            Check("[E] sets the sail", sail.tile.Open);
+            Check($"[E] sets the sail (in reach: {(reach.Gull != null ? "gull" : reach.Station?.ToString() ?? "nothing")})", sail.tile.Open);
             float turn = sail.tile.Turn;
             _yaw += 1.3f;
             Hold(Key.R, true); await Wait(0.2); Hold(Key.R, false);
