@@ -7,4 +7,7 @@
     <RootNamespace>Rado.Sim</RootNamespace>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rado.Sim.Tests" />
+  </ItemGroup>
 </Project>

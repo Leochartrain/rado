@@ -69,11 +69,15 @@ public sealed class Waves
     public float HeightAt(float x, float z, float t)
     {
         float px = x, pz = z;
-        for (int i = 0; i < 4; i++)
+        // Steep storm seas converge slowly: stop when the point moves by less than a centimetre.
+        for (int i = 0; i < 14; i++)
         {
             var d = Displacement(px, pz, t);
-            px = x - d.X;
-            pz = z - d.Z;
+            float nx = x - d.X, nz = z - d.Z;
+            float moved = MathF.Abs(nx - px) + MathF.Abs(nz - pz);
+            px = nx;
+            pz = nz;
+            if (moved < 0.01f) break;
         }
         return Displacement(px, pz, t).Y;
     }

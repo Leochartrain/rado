@@ -1,0 +1,201 @@
+using System.Numerics;
+
+namespace Rado.Sim;
+
+public enum AnimalKind { Ray, Gull }
+
+public enum AnimalState { Swim, Leap, Circle, ToCrate, OnCrate, ToRaft, OnRaft, Away }
+
+public sealed class Animal
+{
+    public required int Id { get; init; }
+    public required AnimalKind Kind { get; init; }
+    public AnimalState State { get; set; }
+    public Vector3 Position { get; set; }
+    public Vector3 Velocity { get; set; }
+    /// <summary>Place on its circle around the raft (radians).</summary>
+    public float Angle { get; set; }
+    public float Timer { get; set; }
+    public int? Crate { get; set; }
+    /// <summary>Raft-local perch.</summary>
+    public Vector3 Perch { get; set; }
+    public int Fed { get; set; }
+    public bool Tame => Fed >= Fauna.MealsToTame;
+}
+
+/// <summary>
+/// Every animal tells the player something (SPEC 5.8).
+/// Rays leap when a storm is coming. Gulls sit on sealed crates, and vanish at night and before a storm.
+/// </summary>
+public sealed class Fauna(World world)
+{
+    public const int MealsToTame = 5;
+    const int Rays = 2, Gulls = 4;
+    const float RayDepth = 2.0f, FleeDistance = 0.9f;
+
+    public List<Animal> Animals { get; } = [];
+
+    internal void Step(float dt, Rng rng, Vector2 player)
+    {
+        while (Animals.Count(a => a.Kind == AnimalKind.Ray) < Rays) Animals.Add(Spawn(AnimalKind.Ray, rng));
+        while (Animals.Count(a => a.Kind == AnimalKind.Gull) < Gulls) Animals.Add(Spawn(AnimalKind.Gull, rng));
+        foreach (var a in Animals)
+        {
+            if (a.Kind == AnimalKind.Ray) StepRay(a, dt, rng);
+            else StepGull(a, dt, rng, player);
+        }
+    }
+
+    Animal Spawn(AnimalKind kind, Rng rng)
+    {
+        float angle = rng.Range(0, MathF.Tau);
+        var dir = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
+        bool ray = kind == AnimalKind.Ray;
+        return new Animal
+        {
+            Id = Animals.Count == 0 ? 1 : Animals.Max(x => x.Id) + 1,
+            Kind = kind, State = ray ? AnimalState.Swim : AnimalState.Circle, Angle = angle, Timer = rng.Range(15, 70),
+            Position = world.Raft.Position + dir * (ray ? 12 : 50) + new Vector3(0, ray ? -RayDepth : 14, 0),
+        };
+    }
+
+    // --- Rays ---------------------------------------------------------------------------------
+
+    void StepRay(Animal a, float dt, Rng rng)
+    {
+        var raft = world.Raft.Position;
+        float surface = world.Waves.HeightAt(a.Position.X, a.Position.Z, world.WaveTime);
+        if (a.State == AnimalState.Leap)
+        {
+            a.Velocity += new Vector3(0, -9.81f * dt, 0);
+            a.Position += a.Velocity * dt;
+            if (a.Velocity.Y < 0 && a.Position.Y < surface - 0.8f)
+            {
+                a.State = AnimalState.Swim;
+                world.Events.Enqueue(new(GameEventKind.Splash));
+            }
+            return;
+        }
+        bool nervous = world.Weather.StormSoon;
+        float radius = nervous ? 9f : 3.2f + a.Id % 2 * 2.2f;
+        a.Angle += dt * (nervous ? 0.32f : 0.24f);
+        var target = new Vector3(raft.X + MathF.Cos(a.Angle) * radius, surface - RayDepth, raft.Z + MathF.Sin(a.Angle) * radius);
+        Steer(a, target, 3.2f, 1.4f, dt);
+        a.Timer -= dt;
+        if (!nervous) { a.Timer = MathF.Max(a.Timer, rng.Range(1, 9)); return; }
+        if (a.Timer > 0) return;
+        a.Timer = rng.Range(7, 16);
+        a.State = AnimalState.Leap;
+        var flat = new Vector3(a.Velocity.X, 0, a.Velocity.Z);
+        flat = flat.LengthSquared() > 0.01f ? Vector3.Normalize(flat) * 3.2f : Vector3.UnitX * 3.2f;
+        a.Velocity = flat + new Vector3(0, 8.4f, 0);
+        world.Events.Enqueue(new(GameEventKind.RayLeapt));
+    }
+
+    // --- Gulls --------------------------------------------------------------------------------
+
+    void StepGull(Animal a, float dt, Rng rng, Vector2 player)
+    {
+        bool hide = !world.IsDaylight || world.Weather.StormSoon || world.Weather.Now == WeatherKind.Storm;
+        if (hide) { a.State = AnimalState.Away; a.Crate = null; }
+        else if (a.State == AnimalState.Away) { a.State = AnimalState.Circle; a.Timer = rng.Range(20, 60); }
+
+        var raft = world.Raft.Position;
+        var around = new Vector3(MathF.Cos(a.Angle), 0, MathF.Sin(a.Angle));
+        a.Timer -= dt;
+        switch (a.State)
+        {
+            case AnimalState.Away:
+                Steer(a, raft + around * 260 + new Vector3(0, 45, 0), 11f, 1.2f, dt);
+                break;
+
+            case AnimalState.Circle:
+                a.Angle += dt * 0.27f;
+                float height = 9 + a.Id % 3 * 2.5f;
+                Steer(a, raft + around * (16 + a.Id % 4 * 4) + new Vector3(0, height, 0), 8.5f, 1.5f, dt);
+                if (a.Timer > 0) break;
+                a.Timer = rng.Range(25, 60);
+                var crate = world.Debris.Where(d => d.Kind == DebrisKind.Crate && !d.Hooked && Animals.All(o => o.Crate != d.Id))
+                    .OrderBy(d => Vector3.DistanceSquared(d.Position, raft)).FirstOrDefault(d => Vector3.Distance(d.Position, raft) < 130);
+                if (crate != null && rng.Unit() < 0.7f) { a.State = AnimalState.ToCrate; a.Crate = crate.Id; }
+                else if (world.Weather.Look.Wind < 0.7f)
+                {
+                    // Lands as far from the player as the raft allows.
+                    var h = world.Raft.Tiles.Where(t => t.Value.Station == Station.None).Select(t => t.Key.ToLocal())
+                        .OrderByDescending(l => Vector2.DistanceSquared(l, player)).Cast<Vector2?>().FirstOrDefault();
+                    if (h is { } l) { a.Perch = new Vector3(l.X, 0, l.Y); a.State = AnimalState.ToRaft; }
+                }
+                break;
+
+            case AnimalState.ToCrate or AnimalState.OnCrate:
+                var c = world.Debris.FirstOrDefault(d => d.Id == a.Crate);
+                if (c is null or { Hooked: true }) { TakeOff(a, rng); break; }
+                var top = c.Position + new Vector3(0, 0.29f, 0);
+                if (a.State == AnimalState.OnCrate)
+                {
+                    (a.Position, a.Velocity) = (top, new Vector3(c.Velocity.X, 0, c.Velocity.Y));
+                    if (a.Timer <= 0) TakeOff(a, rng);
+                }
+                else if (Land(a, top, dt)) { a.State = AnimalState.OnCrate; a.Timer = rng.Range(90, 200); }
+                break;
+
+            case AnimalState.ToRaft or AnimalState.OnRaft:
+                var spot = world.Raft.LocalToWorld(a.Perch);
+                float near = Vector2.Distance(player, new Vector2(a.Perch.X, a.Perch.Z));
+                if (a.State == AnimalState.ToRaft)
+                {
+                    if (Land(a, spot, dt)) { a.State = AnimalState.OnRaft; a.Timer = 25; }
+                    break;
+                }
+                (a.Position, a.Velocity) = (spot, Vector3.Zero);
+                if (near < FleeDistance && !a.Tame) { TakeOff(a, rng); break; }
+                if (a.Timer > 0) break;
+                if (a.Tame)
+                {
+                    Item[] gifts = [Item.Rope, Item.Cork, Item.Glass, Item.Brass];
+                    var gift = gifts[rng.Int(0, gifts.Length)];
+                    world.Inventory.Add(gift);
+                    world.Events.Enqueue(new(GameEventKind.GullGift, gift, 1));
+                }
+                else if (near > 1.6f && world.Inventory.TryTake([(Item.Biscuit, 1)]))
+                    world.Events.Enqueue(new(GameEventKind.GullStole));
+                TakeOff(a, rng);
+                break;
+        }
+    }
+
+    static void TakeOff(Animal a, Rng rng)
+    {
+        a.State = AnimalState.Circle;
+        a.Crate = null;
+        a.Timer = rng.Range(60, 150);
+        a.Velocity = new Vector3(a.Velocity.X, 3.5f, a.Velocity.Z);
+    }
+
+    static bool Land(Animal a, Vector3 target, float dt)
+    {
+        float d = Vector3.Distance(a.Position, target);
+        // From far away, aim above the perch so the bird comes down on it instead of skimming the waves.
+        Steer(a, target + new Vector3(0, MathF.Min(6, d * 0.35f), 0), MathF.Min(9, 1.2f + d * 1.1f), 3.5f, dt);
+        return d < 0.45f;
+    }
+
+    static void Steer(Animal a, Vector3 target, float speed, float agility, float dt)
+    {
+        var to = target - a.Position;
+        float d = to.Length();
+        var wish = d > 1e-3f ? to / d * MathF.Min(speed, d * 2.5f) : Vector3.Zero;
+        a.Velocity = Vector3.Lerp(a.Velocity, wish, MathF.Min(1, dt * agility));
+        a.Position += a.Velocity * dt;
+    }
+
+    public bool Feed(Animal gull)
+    {
+        if (gull is not { Kind: AnimalKind.Gull, State: AnimalState.OnRaft } || gull.Tame) return false;
+        if (!world.Inventory.TryTake([(Item.Biscuit, 1)])) { world.Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
+        gull.Fed++;
+        gull.Timer = 25;
+        world.Events.Enqueue(new(gull.Tame ? GameEventKind.GullTamed : GameEventKind.GullFed, null, gull.Fed));
+        return true;
+    }
+}

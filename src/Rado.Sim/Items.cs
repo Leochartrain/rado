@@ -12,7 +12,7 @@ public enum Item
     Water,     // gourde d'eau douce
 }
 
-public enum DebrisKind { Wood, Rope, Canvas, Glass, Brass, Cork, Crate }
+public enum DebrisKind { Wood, Rope, Canvas, Glass, Brass, Cork, Crate, Barrel }
 
 public static class DebrisInfo
 {
@@ -74,7 +74,7 @@ public sealed class Inventory
     }
 }
 
-public enum Recipe { Plank, SolarStill, Net, ReinforcedHook }
+public enum Recipe { Plank, SolarStill, Net, ReinforcedHook, Spear }
 
 public static class Recipes
 {
@@ -84,6 +84,7 @@ public static class Recipes
         Recipe.SolarStill => [(Item.Glass, 3), (Item.Brass, 1), (Item.Wood, 2)],
         Recipe.Net => [(Item.Rope, 4), (Item.Canvas, 1), (Item.Wood, 2)],
         Recipe.ReinforcedHook => [(Item.Brass, 2), (Item.Rope, 3)],
+        Recipe.Spear => [(Item.Wood, 3), (Item.Rope, 2), (Item.Brass, 1)],
         _ => throw new ArgumentOutOfRangeException(nameof(r)),
     };
 }

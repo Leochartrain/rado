@@ -44,6 +44,8 @@ public sealed class Tile
     public Station Station { get; set; }
     /// <summary>Water stored in a solar still (whole units are drinkable).</summary>
     public float StillWater { get; set; }
+    /// <summary>0..100. The shark eats it; one plank of driftwood repairs it.</summary>
+    public float Health { get; set; } = 100f;
 }
 
 /// <summary>
@@ -71,13 +73,13 @@ public sealed class Raft
     }
 
     internal SaveData.RaftData Save() => new(Position, Rotation, Yaw, Velocity, ExternalPull, _smoothedNormal,
-        [.. Tiles.Select(t => new SaveData.TileData(t.Key.Q, t.Key.R, t.Value.Station, t.Value.StillWater))]);
+        [.. Tiles.Select(t => new SaveData.TileData(t.Key.Q, t.Key.R, t.Value.Station, t.Value.StillWater, t.Value.Health))]);
 
     internal void Load(SaveData.RaftData d)
     {
         (Position, Rotation, Yaw, Velocity, ExternalPull, _smoothedNormal) = (d.Position, d.Rotation, d.Yaw, d.Velocity, d.Pull, d.Normal);
         Tiles.Clear();
-        foreach (var t in d.Tiles) Tiles[new Hex(t.Q, t.R)] = new Tile { Station = t.Station, StillWater = t.StillWater };
+        foreach (var t in d.Tiles) Tiles[new Hex(t.Q, t.R)] = new Tile { Station = t.Station, StillWater = t.StillWater, Health = t.Health };
     }
 
     /// <summary>Approximate radius (m) of the raft around its origin.</summary>
@@ -86,6 +88,8 @@ public sealed class Raft
     public bool CanPlace(Hex h) => !Tiles.ContainsKey(h) && h.Neighbors().Any(Tiles.ContainsKey);
 
     public Vector3 LocalToWorld(Vector3 local) => Position + Vector3.Transform(local, Rotation);
+
+    public Vector3 WorldToLocal(Vector3 world) => Vector3.Transform(world - Position, Quaternion.Inverse(Rotation));
 
     public void Step(float dt, float t, Waves waves, CurrentField current)
     {
