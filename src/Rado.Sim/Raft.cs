@@ -37,25 +37,42 @@ public readonly record struct Hex(int Q, int R)
     }
 }
 
-public enum Station { None, SolarStill, Net }
+public enum Station { None, SolarStill, Net, Streamer, Sail, Anchor, Smelter, Lantern }
 
 public sealed class Tile
 {
     public Station Station { get; set; }
     /// <summary>Water stored in a solar still (whole units are drinkable).</summary>
     public float StillWater { get; set; }
-    /// <summary>0..100. The shark eats it; one plank of driftwood repairs it.</summary>
+    /// <summary>0..100. The shark eats it; one plank repairs it.</summary>
     public float Health { get; set; } = 100f;
+    /// <summary>Metal plates under a foundation: the shark leaves it alone.</summary>
+    public bool Armored { get; set; }
+    /// <summary>Sail set, or anchor on the bottom.</summary>
+    public bool Open { get; set; }
+    /// <summary>Where the sail pushes, radians in the raft's XZ plane.</summary>
+    public float Turn { get; set; }
+    /// <summary>What the smelter is melting, and for how many more seconds.</summary>
+    public Item? Melting { get; set; }
+    public float MeltLeft { get; set; }
+
+    internal SaveData.TileData Save(Cell c) => new(c.Hex.Q, c.Hex.R, c.Level, Station, StillWater, Health, Armored, Open, Turn, Melting, MeltLeft);
+    internal static Tile Load(SaveData.TileData t) => new()
+    {
+        Station = t.Station, StillWater = t.StillWater, Health = t.Health, Armored = t.Armored, Open = t.Open, Turn = t.Turn, Melting = t.Melting, MeltLeft = t.MeltLeft,
+    };
 }
 
 /// <summary>
 /// The raft. PMV buoyancy is kinematic: height and tilt follow a plane fitted to the Gerstner surface
-/// under the tiles, smoothed. Drift follows the current, slowed by the sea anchor (ADR 0004/0005).
+/// under the tiles, smoothed. It drifts downwind, slower than the debris, unless a sail or an anchor says otherwise (ADR 0008).
 /// </summary>
-public sealed class Raft
+public sealed partial class Raft
 {
     public const float Freeboard = 0.28f;
-    public const float SeaAnchorFactor = 0.35f; // raft drifts at 35% of current: debris overtakes it
+    /// <summary>The raft drifts slower than the water: debris overtakes it.</summary>
+    public const float DriftFactor = 0.3f;
+    public const float SailSpeed = 1.4f;
 
     public Dictionary<Hex, Tile> Tiles { get; } = [];
     public Vector3 Position { get; set; }
@@ -73,13 +90,21 @@ public sealed class Raft
     }
 
     internal SaveData.RaftData Save() => new(Position, Rotation, Yaw, Velocity, ExternalPull, _smoothedNormal,
-        [.. Tiles.Select(t => new SaveData.TileData(t.Key.Q, t.Key.R, t.Value.Station, t.Value.StillWater, t.Value.Health))]);
+        [.. AllTiles().Select(t => t.tile.Save(t.cell))],
+        [.. Edges.Select(e => new SaveData.PieceData(e.Value, e.Key.Hex.Q, e.Key.Hex.R, e.Key.Level, e.Key.Side))
+            , .. Stairs.Select(s => new SaveData.PieceData(Piece.Stairs, s.Key.Hex.Q, s.Key.Hex.R, s.Key.Level, s.Value))
+            , .. Roofs.Select(r => new SaveData.PieceData(Piece.Roof, r.Hex.Q, r.Hex.R, r.Level, 0))]);
 
     internal void Load(SaveData.RaftData d)
     {
         (Position, Rotation, Yaw, Velocity, ExternalPull, _smoothedNormal) = (d.Position, d.Rotation, d.Yaw, d.Velocity, d.Pull, d.Normal);
         Tiles.Clear();
-        foreach (var t in d.Tiles) Tiles[new Hex(t.Q, t.R)] = new Tile { Station = t.Station, StillWater = t.StillWater, Health = t.Health };
+        foreach (var t in d.Tiles)
+        {
+            if (t.Level == 0) Tiles[new Hex(t.Q, t.R)] = Tile.Load(t);
+            else Floors[new Cell(new Hex(t.Q, t.R), t.Level)] = Tile.Load(t);
+        }
+        foreach (var p in d.Pieces) Add(new Spot(p.Piece, new Hex(p.Q, p.R), p.Level, p.Side));
     }
 
     /// <summary>Approximate radius (m) of the raft around its origin.</summary>
@@ -91,11 +116,11 @@ public sealed class Raft
 
     public Vector3 WorldToLocal(Vector3 world) => Vector3.Transform(world - Position, Quaternion.Inverse(Rotation));
 
-    public void Step(float dt, float t, Waves waves, CurrentField current)
+    public void Step(float dt, float t, Waves waves, Wind wind)
     {
-        var c = current.VelocityAt(Position.X, Position.Z);
-        var target = c * SeaAnchorFactor + ExternalPull;
-        Velocity = Vector2.Lerp(Velocity, target, MathF.Min(1f, dt * 0.6f));
+        bool anchored = Anchored;
+        var target = anchored ? Vector2.Zero : (SailPush(wind) ?? wind.Current * DriftFactor) + ExternalPull;
+        Velocity = Vector2.Lerp(Velocity, target, MathF.Min(1f, dt * (anchored ? 1.5f : 0.6f)));
         ExternalPull = Vector2.Zero;
 
         var yawRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw);
@@ -116,12 +141,39 @@ public sealed class Raft
         var y = Position.Y + (h0 - Position.Y) * MathF.Min(1f, dt * 14f);
         Position = new Vector3(Position.X + Velocity.X * dt, y, Position.Z + Velocity.Y * dt);
 
-        // Slow yaw from current shear: the raft turns gently, like real flotsam.
-        var cAhead = current.VelocityAt(Position.X + 5, Position.Z);
-        Yaw += (cAhead.Y - c.Y) * dt * 0.5f;
-
         var tilt = FromTo(Vector3.UnitY, _smoothedNormal);
         Rotation = Quaternion.Normalize(tilt * Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw));
+    }
+
+    public bool Anchored => AllTiles().Any(t => t.tile is { Station: Station.Anchor, Open: true });
+
+    /// <summary>World direction a sail pushes toward.</summary>
+    public Vector2 SailDirection(Tile sail) => new(MathF.Cos(sail.Turn - Yaw), MathF.Sin(sail.Turn - Yaw));
+    public float SailTurnFor(Vector2 world) => MathF.Atan2(world.Y, world.X) + Yaw;
+
+    /// <summary>
+    /// Velocity under sail, null with no sail set. Full speed downwind, a third of it across the wind;
+    /// a sail turned against the wind only holds the raft back. More sails do not go faster.
+    /// </summary>
+    public Vector2? SailPush(Wind wind)
+    {
+        var sum = Vector2.Zero;
+        int n = 0;
+        foreach (var (_, tile) in AllTiles())
+        {
+            if (tile is not { Station: Station.Sail, Open: true }) continue;
+            var dir = SailDirection(tile);
+            float d = Vector2.Dot(dir, wind.Direction);
+            sum += d >= 0 ? dir * (0.35f + 0.65f * d) : (dir - wind.Direction * d) * 0.35f * (1 + d);
+            n++;
+        }
+        return n == 0 ? null : sum / n * SailSpeed * (0.8f + 0.5f * wind.Strength);
+    }
+
+    /// <summary>One paddle stroke. A big raft barely notices.</summary>
+    internal void Paddle(Vector2 direction)
+    {
+        if (!Anchored) Velocity += direction * 0.6f / (1 + MathF.Max(0, Tiles.Count - 4) * 0.03f);
     }
 
     static Quaternion FromTo(Vector3 a, Vector3 b)

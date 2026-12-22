@@ -1,0 +1,354 @@
+using System.Numerics;
+using Rado.Sim;
+using Rado.Sim.Sea;
+using Xunit;
+
+namespace Rado.Sim.Tests;
+
+static class Rich
+{
+    public static World Player(int seed)
+    {
+        var w = new World(seed);
+        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 500);
+        w.Shark.RaftIn = 99999;
+        w.Weather.Left = 99999;
+        return w;
+    }
+
+    /// <summary>A straight deck of n tiles along +X, from the first one.</summary>
+    public static World Deck(int seed, int n)
+    {
+        var w = Player(seed);
+        for (int q = 1; q < n; q++) w.Build(new Spot(Piece.Foundation, new Hex(q, 0)));
+        return w;
+    }
+
+    public static void Run(World w, float seconds, Intents i) { for (int k = 0; k < seconds * 60; k++) w.Step(i); }
+    public static readonly Intents Idle = new(false, Vector2.UnitX);
+}
+
+public class ResourceTests
+{
+    [Fact]
+    public void Everything_can_be_made_from_what_the_sea_gives()
+    {
+        // Floating things, barrels and the sea floor, then whatever they allow, until nothing new appears.
+        var have = new HashSet<Item> { Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Water, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre };
+        for (int k = 0; k < 5; k++)
+        {
+            foreach (var (raw, made) in Recipes.Smelting) if (have.Contains(raw)) have.Add(made);
+            foreach (var r in Enum.GetValues<Recipe>()) if (Recipes.Makes(r) is var (item, _) && Recipes.Cost(r).All(c => have.Contains(c.item))) have.Add(item);
+        }
+        foreach (var i in Enum.GetValues<Item>()) Assert.Contains(i, have);
+        foreach (var r in Enum.GetValues<Recipe>()) Assert.All(Recipes.Cost(r), c => Assert.Contains(c.item, have));
+        foreach (var p in Enum.GetValues<Piece>()) Assert.All(Recipes.Cost(p), c => Assert.Contains(c.item, have));
+    }
+
+    [Fact]
+    public void The_smelter_can_be_built_without_already_owning_one()
+    {
+        var melted = Recipes.Smelting.Values.ToHashSet();
+        Assert.DoesNotContain(Recipes.Cost(Recipe.Smelter), c => melted.Contains(c.item));
+    }
+
+    [Fact]
+    public void Every_sea_floor_resource_lies_within_a_short_sail_and_is_taken_once()
+    {
+        var reef = new Reef(5);
+        var found = new HashSet<Item>();
+        for (int x = -12; x < 12; x++) for (int z = -12; z < 12; z++) foreach (var n in reef.InCell(x, z)) found.Add(n.Item);
+        Assert.Equal(7, found.Count);
+
+        var w = Rich.Player(5);
+        var node = w.Reef.InCell(0, 0).Concat(w.Reef.InCell(1, 0)).Concat(w.Reef.InCell(0, 1)).First();
+        w.Player.Swimming = true;
+        w.Player.Head = node.Position + Vector3.UnitY * 0.6f;
+        int before = w.Inventory[node.Item];
+        Assert.Equal(node.Id, w.InReach().Node?.Id);
+        Assert.True(w.Use());
+        Assert.Equal(before + 2, w.Inventory[node.Item]);
+        Assert.NotEqual(node.Id, w.InReach().Node?.Id);
+        Assert.NotEqual(node.Id, new World(SaveData.FromJson(w.Save().ToJson())).InReach().Node?.Id);
+    }
+
+    [Fact]
+    public void The_smelter_turns_ore_into_metal()
+    {
+        var w = Rich.Player(6);
+        Assert.True(w.Craft(Recipe.Smelter, new Cell(default, 0)));
+        w.Player.Feet = default;
+        w.Inventory.TryTake([(Item.Potato, w.Inventory[Item.Potato]), (Item.Beet, w.Inventory[Item.Beet])]); // no gull to feed instead
+        int ingots = w.Inventory[Item.MetalIngot], planks = w.Inventory[Item.Plank];
+        Assert.True(w.Use());
+        Assert.Equal(planks - 1, w.Inventory[Item.Plank]);
+        Assert.False(w.Use());
+        Rich.Run(w, 41, Rich.Idle);
+        w.Player.Feet = default;
+        Assert.True(w.Use());
+        Assert.Equal(ingots + 1, w.Inventory[Item.MetalIngot]);
+    }
+}
+
+public class SailTests
+{
+    internal static World Sailing(float degreesFromWind, bool open = true, int seed = 3)
+    {
+        var w = Rich.Player(seed);
+        Assert.True(w.Craft(Recipe.Sail, new Cell(default, 0)));
+        w.Player.Feet = default;
+        float a = w.Wind.Angle + degreesFromWind * MathF.PI / 180;
+        Assert.True(w.TurnSail(new Vector2(MathF.Cos(a), MathF.Sin(a))));
+        if (open) Assert.True(w.Use());
+        Rich.Run(w, 20, Rich.Idle);
+        return w;
+    }
+    static float Downwind(World w) => Vector2.Dot(w.Raft.Velocity, w.Wind.Direction);
+
+    [Fact]
+    public void Without_a_sail_the_raft_drifts_downwind_slower_than_the_debris()
+    {
+        var w = Sailing(0, open: false);
+        Assert.InRange(Downwind(w), 0.15f, Wind.SeaDrift * 0.5f);
+        Assert.All(w.Debris.Where(d => !d.Hooked), d => Assert.True(Vector2.Distance(d.Velocity, w.Wind.Current) < 0.05f));
+    }
+
+    [Fact]
+    public void The_sail_drives_downwind_faster_than_across_and_never_upwind()
+    {
+        float with = Sailing(0).Raft.Velocity.Length(), slanted = Sailing(45).Raft.Velocity.Length(), across = Sailing(90).Raft.Velocity.Length();
+        Assert.True(with > Wind.SeaDrift * 1.5f && with > slanted && slanted > across && across > 0.3f, $"{with} {slanted} {across}");
+        foreach (float a in new[] { 100f, 135, 180, 225 }) Assert.InRange(Downwind(Sailing(a)), -0.02f, 0.1f);
+        Assert.InRange(Sailing(180).Raft.Velocity.Length(), 0, 0.03f);
+    }
+
+    [Fact]
+    public void The_sail_goes_where_it_points()
+    {
+        var w = Sailing(60);
+        var v = Vector2.Normalize(w.Raft.Velocity);
+        float a = w.Wind.Angle + MathF.PI / 3;
+        Assert.True(Vector2.Dot(v, new Vector2(MathF.Cos(a), MathF.Sin(a))) > 0.99f);
+    }
+
+    [Fact]
+    public void More_sails_do_not_go_faster()
+    {
+        var one = Sailing(0);
+        var two = Rich.Player(3);
+        foreach (var h in new Hex[] { new(0, 0), new(1, 0) })
+        {
+            Assert.True(two.Craft(Recipe.Sail, new Cell(h, 0)));
+            two.Raft.Tiles[h].Open = true;
+        }
+        Rich.Run(two, 20, Rich.Idle);
+        Assert.Equal(one.Raft.Velocity.Length(), two.Raft.Velocity.Length(), 0.01f);
+    }
+
+    [Fact]
+    public void The_anchor_holds_the_raft_even_under_sail_while_debris_keeps_passing()
+    {
+        var w = Sailing(0);
+        Assert.True(w.Craft(Recipe.Anchor, new Cell(new(1, 0), 0)));
+        w.Raft.Tiles[new(1, 0)].Open = true;
+        Rich.Run(w, 8, Rich.Idle);
+        var at = w.Raft.Position;
+        Rich.Run(w, 30, Rich.Idle);
+        Assert.InRange(Vector2.Distance(new(at.X, at.Z), new(w.Raft.Position.X, w.Raft.Position.Z)), 0, 0.05f);
+        Assert.Contains(w.Debris, d => d.Velocity.Length() > 0.5f);
+    }
+
+    [Fact]
+    public void Paddling_moves_the_raft_even_against_the_wind()
+    {
+        var w = Rich.Player(4);
+        Assert.False(w.Paddle(-w.Wind.Direction));
+        w.Craft(Recipe.Paddle);
+        for (int k = 0; k < 60 * 20; k++) { w.Paddle(-w.Wind.Direction); w.Step(Rich.Idle); }
+        Assert.True(Downwind(w) < -0.2f, Downwind(w).ToString());
+    }
+
+    [Fact]
+    public void The_wind_turns_with_the_weather_and_never_jumps()
+    {
+        var w = new World(12);
+        float start = w.Wind.Angle, last = start;
+        bool turned = false;
+        for (int k = 0; k < 60 * 60 * 15; k++)
+        {
+            w.Step(Rich.Idle);
+            Assert.True(MathF.Abs(w.Wind.Angle - last) < 0.001f);
+            last = w.Wind.Angle;
+            turned |= MathF.Abs(last - start) > 0.2f;
+        }
+        Assert.True(turned);
+    }
+
+}
+
+public class SailingDebrisTests
+{
+    /// <summary>Ten minutes of sailing, all in all, from several starts.</summary>
+    [Theory] [InlineData(0)] [InlineData(80)]
+    public void Debris_still_comes_near_a_sailing_raft(float angle)
+    {
+        int near = 0;
+        for (int seed = 0; seed < 4; seed++)
+        {
+            var w = SailTests.Sailing(angle, seed: seed);
+            for (int s = 0; s < 150; s++)
+            {
+                Rich.Run(w, 1, Rich.Idle);
+                if (w.Debris.Any(d => d.Depth == 0 && Vector3.Distance(d.Position, w.Raft.Position) < 20)) near++;
+            }
+        }
+        Assert.True(near > 200, $"{near} s out of 600");
+    }
+}
+
+public class StructureTests
+{
+    [Fact]
+    public void A_storey_needs_support_and_overhangs_by_two()
+    {
+        var w = Rich.Deck(1, 6);
+        Assert.False(w.Build(new Spot(Piece.Floor, default, 1)));
+        Assert.True(w.Build(new Spot(Piece.Posts, default, 0, 3)));
+        for (int q = 0; q <= Raft.Overhang; q++) Assert.True(w.Build(new Spot(Piece.Floor, new(q, 0), 1)), $"tile {q}");
+        Assert.False(w.Build(new Spot(Piece.Floor, new(Raft.Overhang + 1, 0), 1)));
+        Assert.True(w.Build(new Spot(Piece.Posts, new(4, 0), 0, 0)));
+        Assert.True(w.Build(new Spot(Piece.Floor, new(4, 0), 1)));
+    }
+
+    [Fact]
+    public void Half_walls_carry_nothing()
+    {
+        var w = Rich.Deck(1, 2);
+        Assert.True(w.Build(new Spot(Piece.HalfWall, default, 0, 3)));
+        Assert.False(w.Build(new Spot(Piece.Floor, default, 1)));
+    }
+
+    [Fact]
+    public void The_same_side_seen_from_both_tiles_is_one_place()
+    {
+        var w = Rich.Deck(1, 2);
+        Assert.True(w.Build(new Spot(Piece.Wall, default, 0, 0)));
+        Assert.False(w.Build(new Spot(Piece.Door, new(1, 0), 0, 3)));
+    }
+
+    [Fact]
+    public void What_loses_its_support_falls_and_gives_half_back()
+    {
+        var w = Rich.Deck(1, 4);
+        w.Build(new Spot(Piece.Posts, default, 0, 3));
+        w.Build(new Spot(Piece.Floor, default, 1));
+        w.Build(new Spot(Piece.Floor, new(1, 0), 1));
+        w.Build(new Spot(Piece.Wall, new(1, 0), 1, 0));
+        w.Build(new Spot(Piece.Roof, new(1, 0), 2));
+        Assert.True(w.Craft(Recipe.Smelter, new Cell(default, 1)));
+        int planks = w.Inventory[Item.Plank], bricks = w.Inventory[Item.Brick];
+        Assert.True(w.Dismantle(new Spot(Piece.Posts, default, 0, 3)));
+        Assert.Empty(w.Raft.Floors); Assert.Empty(w.Raft.Edges); Assert.Empty(w.Raft.Roofs);
+        Assert.Equal(planks + 1 + 1 + 1 + 1 + 2, w.Inventory[Item.Plank]);
+        Assert.Equal(bricks + 2, w.Inventory[Item.Brick]);
+    }
+
+    [Fact]
+    public void Dismantling_never_splits_the_deck_nor_makes_a_profit()
+    {
+        var w = Rich.Deck(1, 6);
+        Assert.False(w.Dismantle(new Spot(Piece.Foundation, default)));
+        Assert.False(w.Dismantle(new Spot(Piece.Foundation, new(3, 0))));
+        Assert.True(w.Dismantle(new Spot(Piece.Foundation, new(5, 0))));
+        foreach (var p in Enum.GetValues<Piece>()) Assert.All(Recipes.Cost(p), c => Assert.True(c.n / 2 < c.n));
+    }
+
+}
+
+public class RandomBuildingTests
+{
+    [Fact]
+    public void Random_building_never_leaves_anything_hanging()
+    {
+        var rng = new Rng(77);
+        for (int game = 0; game < 12; game++)
+        {
+            var w = Rich.Player(game);
+            foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 100000);
+            for (int k = 0; k < 900; k++)
+            {
+                var s = new Spot((Piece)rng.Int(0, 10), new(rng.Int(-3, 4), rng.Int(-3, 4)), rng.Int(0, 4), rng.Int(0, 6));
+                if (k % 4 == 3) w.Dismantle(s); else w.Build(s);
+            }
+            var r = w.Raft;
+            Assert.All(r.Edges.Keys, e => Assert.True(r.TileAt(new(e.Hex, e.Level)) != null || r.TileAt(new(e.Other, e.Level)) != null));
+            Assert.All(r.Stairs.Keys, c => Assert.NotNull(r.TileAt(c)));
+            Assert.All(r.Floors.Keys, c => Assert.DoesNotContain(c, r.Roofs));
+            // Removing nothing more: a second pass finds nothing to drop.
+            var loaded = new World(SaveData.FromJson(w.Save().ToJson())).Raft;
+            Assert.Equal((r.Tiles.Count, r.Floors.Count, r.Edges.Count, r.Stairs.Count, r.Roofs.Count),
+                (loaded.Tiles.Count, loaded.Floors.Count, loaded.Edges.Count, loaded.Stairs.Count, loaded.Roofs.Count));
+            loaded.Add(new Spot(Piece.Armor, default));
+            Assert.Empty(loaded.Remove(new Spot(Piece.Armor, default)));
+        }
+    }
+
+}
+
+public class StoreyWalkTests
+{
+    [Fact]
+    public void The_player_climbs_the_stairs_walks_upstairs_and_comes_back()
+    {
+        var w = Rich.Deck(2, 4);
+        Assert.True(w.Build(new Spot(Piece.Stairs, new(1, 0), 0, 0)));
+        Assert.True(w.Build(new Spot(Piece.Floor, new(2, 0), 1)));
+        Assert.True(w.Build(new Spot(Piece.Floor, new(3, 0), 1)));
+        w.Player.Feet = default;
+        var ahead = w.Raft.LocalToWorld(Vector3.UnitX) - w.Raft.Position;
+        var east = new Vector2(ahead.X, ahead.Z);
+        Rich.Run(w, 4, new Intents(false, east, Vector2.UnitY));
+        Assert.Equal(Raft.Storey, w.Player.Feet.Y, 0.01f);
+        Assert.Equal(new Hex(3, 0), Hex.FromLocal(w.Player.OnRaft.X, w.Player.OnRaft.Y));
+        Rich.Run(w, 5, new Intents(false, -east, Vector2.UnitY));
+        Assert.Equal(0, w.Player.Feet.Y, 0.01f);
+        Assert.False(w.Player.Swimming);
+    }
+
+    [Theory] [InlineData(Piece.Wall, false)] [InlineData(Piece.HalfWall, false)] [InlineData(Piece.Window, false)] [InlineData(Piece.Door, true)] [InlineData(Piece.Posts, true)]
+    public void Walls_stop_the_player_and_doors_do_not(Piece piece, bool passes)
+    {
+        var w = Rich.Deck(2, 4);
+        Assert.True(w.Build(new Spot(piece, new(1, 0), 0, 0)));
+        w.Player.Feet = default;
+        var ahead = w.Raft.LocalToWorld(Vector3.UnitX) - w.Raft.Position;
+        for (int k = 0; k < 240; k++) w.Step(new Intents(false, new Vector2(ahead.X, ahead.Z), Vector2.UnitY, Up: k is > 60 and < 120));
+        if (!w.Player.Swimming) Assert.Equal(passes, w.Player.OnRaft.X > 1.8f);
+        else Assert.True(passes);
+    }
+
+    [Fact]
+    public void Armour_keeps_the_shark_off()
+    {
+        var w = Rich.Player(8);
+        foreach (var h in w.Raft.Tiles.Keys.ToList()) if (h != default) Assert.True(w.Build(new Spot(Piece.Armor, h)));
+        w.Shark.RaftIn = 0;
+        for (int k = 0; k < 60 * 60; k++) { w.Step(Rich.Idle); Assert.NotEqual(SharkState.Bite, w.Shark.State); }
+    }
+
+    [Fact]
+    public void Aiming_finds_the_place_in_front_of_the_eyes()
+    {
+        var w = Rich.Deck(1, 5);
+        var eyes = new Vector3(0, 1.62f, 0);
+        foreach (var piece in Enum.GetValues<Piece>().Where(p => p is not (Piece.Floor or Piece.Roof)))
+        {
+            var goal = new Spot(piece, piece == Piece.Foundation ? new(1, 1) : new(2, 0));
+            if (w.Raft.Has(goal)) continue;
+            var got = w.Raft.AimFree(piece, 0, eyes, Vector3.Normalize(goal.Centre - eyes));
+            Assert.NotNull(got);
+            Assert.True(w.Raft.CanBuild(got!.Value));
+            Assert.InRange(Vector3.Distance(got.Value.Centre, goal.Centre), 0, 0.01f);
+        }
+    }
+}

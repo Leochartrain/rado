@@ -44,6 +44,7 @@ public static class RayPromise
     public static void Check(int seed)
     {
         var w = new World(seed);
+        (w.Weather.Next, w.Weather.Left) = (WeatherKind.Storm, 400); // one storm at least, whatever the draw
         int storms = 0, leaps = 0;
         var last = w.Weather.Now;
         for (int i = 0; i < 60 * 60 * 50; i++)
@@ -59,7 +60,7 @@ public static class RayPromise
             }
             last = w.Weather.Now;
         }
-        Assert.True(storms > 0, "no storm in this seed: pick another");
+        Assert.True(storms > 0);
     }
 }
 
@@ -78,12 +79,12 @@ public class GullTests
     }
 
     [Fact]
-    public void A_sitting_gull_marks_a_crate_and_leaves_when_it_is_hooked()
+    public void A_sitting_gull_marks_a_barrel_and_leaves_when_it_is_hooked()
     {
         var w = Until(new World(21), 20, x => x.Fauna.Animals.Any(a => a.State == AnimalState.OnCrate));
         var gull = w.Fauna.Animals.First(a => a.State == AnimalState.OnCrate);
         var crate = w.Debris.Single(d => d.Id == gull.Crate);
-        Assert.Equal(DebrisKind.Crate, crate.Kind);
+        Assert.Equal(DebrisKind.Barrel, crate.Kind);
         crate.Hooked = true;
         w.Step(Idle);
         Assert.Equal(AnimalState.Circle, gull.State);
@@ -94,7 +95,7 @@ public class GullTests
     {
         var w = Until(new World(22), 25, x => x.Fauna.Animals.Any(a => a.State == AnimalState.OnRaft));
         var gull = w.Fauna.Animals.First(a => a.State == AnimalState.OnRaft);
-        w.Inventory.Add(Item.Biscuit, 10);
+        w.Inventory.Add(Item.Potato, 10);
         for (int i = 0; i < 5; i++) Assert.True(w.Fauna.Feed(gull));
         Assert.True(gull.Tame);
         Assert.False(w.Fauna.Feed(gull));
@@ -200,7 +201,7 @@ public class SwimTests
     public void A_diver_grabs_a_sunken_barrel_that_the_hook_cannot()
     {
         var w = Overboard(7);
-        var barrel = w.Debris.First(d => d.Kind == DebrisKind.Barrel);
+        var barrel = w.Debris.First(d => d.Kind == DebrisKind.SunkBarrel);
         Assert.True(barrel.Position.Y < -3);
         Assert.False(w.Use() && !w.Debris.Contains(barrel));
         w.Player.Head = barrel.Position + new Vector3(1, 0, 0);
@@ -229,7 +230,7 @@ public class SharkTests
         for (int i = 0; i < 5; i++)
         {
             foreach (var it in Enum.GetValues<Item>()) w.Inventory.Add(it, 40);
-            w.Build(new Hex(1 + i, 0));
+            w.Build(new Spot(Piece.Foundation, new Hex(1 + i, 0)));
         }
         int before = w.Raft.Tiles.Count;
         for (int k = 0; k < 60 * 400 && w.Raft.Tiles.Count > 1; k++)
@@ -271,7 +272,7 @@ public class SharkTests
         for (int k = 0; k < 240; k++) w.Step(new Intents(false, Vector2.UnitX));
         var hex = w.Shark.Target!.Value;
         Assert.True(w.Raft.Tiles[hex].Health < 90);
-        w.Inventory.Add(Item.Wood, 1);
+        w.Inventory.Add(Item.Plank, 1);
         Assert.True(w.Repair(hex));
         Assert.Equal(100, w.Raft.Tiles[hex].Health);
         Assert.False(w.Repair(hex));

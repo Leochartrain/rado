@@ -15,7 +15,7 @@ public class SaveTests
                 w.ThrowHook(w.Raft.Position + Vector3.UnitY * 1.6f, new Vector3(MathF.Cos(i), 0.1f, MathF.Sin(i)), i % 7 / 7f);
             if (!swim) { w.Step(new Intents(i % 90 < 60, Vector2.UnitX)); continue; }
             w.Step(new Intents(i % 90 < 60, new Vector2(MathF.Cos(i * 0.01f), MathF.Sin(i * 0.01f)), Vector2.UnitY, MathF.Sin(i * 0.003f), i % 400 < 20));
-            if (i % 50 == 0) { w.Use(); w.Strike(-Vector3.UnitY, i % 100 == 0); }
+            if (i % 50 == 0) { w.Use(); w.Strike(-Vector3.UnitY, i % 100 == 0); w.TurnSail(new Vector2(1, i % 3)); }
         }
         w.Events.Clear();
     }
@@ -23,19 +23,35 @@ public class SaveTests
     internal static World Busy(int seed)
     {
         var w = new World(seed);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 20);
-        w.Craft(Recipe.SolarStill); w.Craft(Recipe.Net); w.Craft(Recipe.ReinforcedHook);
-        w.Craft(Recipe.Spear);
-        w.Build(new Hex(-1, 0));
+        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 90);
+        w.Craft(Recipe.Still); w.Craft(Recipe.Net); w.Craft(Recipe.ReinforcedHook);
+        w.Craft(Recipe.Spear); w.Craft(Recipe.Paddle); w.Craft(Recipe.Sail);
+        foreach (var s in new Spot[]
+        {
+            new(Piece.Foundation, new(-1, 0)), new(Piece.Foundation, new(-2, 0)), new(Piece.Foundation, new(-3, 0)), new(Piece.Wall, new(-1, 0), 0, 2),
+            new(Piece.Stairs, new(-3, 0), 0, 0), new(Piece.Floor, new(-2, 0), 1), new(Piece.Roof, new(-1, 0), 1), new(Piece.Door, new(-2, 0), 1, 1), new(Piece.Armor, new(-1, 0)),
+        }) Assert.True(w.Build(s), s.ToString());
+        Assert.True(w.Craft(Recipe.Smelter, new Cell(new(-2, 0), 1)));
         return w;
     }
 
     [Fact]
+    public void Version_2_save_still_opens()
+    {
+        var w = Open("save-v2.json");
+        Assert.True(w.Inventory[Item.Plank] > 0);
+        Assert.DoesNotContain(w.Debris, d => d.Kind == DebrisKind.SunkBarrel != d.Depth > 0);
+        Play(w, 0, 3000);
+    }
+
+    static World Open(string fixture) => new(SaveData.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", fixture))));
+
+    [Fact]
     public void Version_1_save_still_opens()
     {
-        var w = new World(SaveData.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "save-v1.json"))));
+        var w = Open("save-v1.json");
         Assert.True(w.Hook.Reinforced);
-        Assert.True(w.Inventory[Item.Canvas] > 0);
+        Assert.True(w.Inventory[Item.Leaf] > 0);
         Play(w, 0, 3000);
         Assert.Equal(SaveData.CurrentVersion, w.Save().Version);
         Assert.Equal(6, w.Fauna.Animals.Count);

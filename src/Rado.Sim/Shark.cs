@@ -73,7 +73,7 @@ public sealed class Shark(World world)
                 tile.Health -= TileDamagePerSecond * dt;
                 if (Timer <= 0) { Timer = 0.8f; world.Events.Enqueue(new(GameEventKind.SharkBites)); }
                 if (tile.Health > 0) break;
-                world.Raft.Tiles.Remove(hex);
+                world.Raft.Remove(new Spot(Piece.Foundation, hex));
                 world.Events.Enqueue(new(GameEventKind.TileLost));
                 Leave();
                 break;
@@ -132,22 +132,12 @@ public sealed class Shark(World world)
         return true;
     }
 
-    /// <summary>An outer tile whose loss does not cut the raft in two. The first tile (lantern, sign) is never eaten.</summary>
+    /// <summary>An outer tile whose loss does not cut the raft in two. The first tile and the armoured ones are never eaten.</summary>
     Hex? PickTile()
     {
         var tiles = world.Raft.Tiles;
-        var ok = tiles.Keys.Where(h => h != default && h.Neighbors().Any(n => !tiles.ContainsKey(n)) && StaysWhole(h)).ToList();
+        var ok = tiles.Keys.Where(h => h != default && !tiles[h].Armored && h.Neighbors().Any(n => !tiles.ContainsKey(n)) && world.Raft.StaysWhole(h)).ToList();
         return ok.Count == 0 ? null : ok[world.Random.Int(0, ok.Count)];
-    }
-
-    bool StaysWhole(Hex without)
-    {
-        var seen = new HashSet<Hex> { default };
-        var todo = new Stack<Hex>(seen);
-        while (todo.TryPop(out var h))
-            foreach (var n in h.Neighbors())
-                if (n != without && world.Raft.Tiles.ContainsKey(n) && seen.Add(n)) todo.Push(n);
-        return seen.Count == world.Raft.Tiles.Count - 1;
     }
 
     Vector3 MouthSpot(Hex hex)

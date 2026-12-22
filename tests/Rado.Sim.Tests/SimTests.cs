@@ -22,26 +22,6 @@ public class SimTests
     }
 
     [Fact]
-    public void Current_has_no_divergence()
-    {
-        var c = CurrentField.Default();
-        for (int x = -800; x <= 800; x += 90)
-            for (int z = -800; z <= 800; z += 90)
-            {
-                float div = (c.VelocityAt(x + 1, z).X - c.VelocityAt(x - 1, z).X) / 2
-                          + (c.VelocityAt(x, z + 1).Y - c.VelocityAt(x, z - 1).Y) / 2;
-                Assert.InRange(MathF.Abs(div), 0, 0.01f);
-            }
-    }
-
-    [Fact]
-    public void Main_vein_flows_along_its_direction()
-    {
-        var v = CurrentField.Default().VelocityAt(0, 0);
-        Assert.True(Vector2.Dot(v, new Vector2(1, 0.2f)) > 0.5f, v.ToString());
-    }
-
-    [Fact]
     public void Same_seed_gives_same_world()
     {
         var a = new World(42); var b = new World(42);
@@ -73,13 +53,14 @@ public class SimTests
     public void Building_costs_items_and_needs_a_neighbour()
     {
         var w = new World(1);
-        Assert.False(w.Build(new Hex(9, 9)));
-        Assert.False(w.Build(new Hex(-1, 0)));
-        w.Inventory.Add(Item.Wood, 4); w.Inventory.Add(Item.Rope, 2); w.Inventory.Add(Item.Cork, 1);
-        int wood = w.Inventory[Item.Wood];
-        Assert.True(w.Build(new Hex(-1, 0)));
-        Assert.Equal(wood - 4, w.Inventory[Item.Wood]);
-        Assert.False(w.Build(new Hex(-1, 0)));
+        Assert.False(w.Build(new Spot(Piece.Foundation, new Hex(9, 9))));
+        w.Inventory.TryTake([(Item.Plank, 4)]);
+        Assert.False(w.Build(new Spot(Piece.Foundation, new Hex(-1, 0))));
+        w.Inventory.Add(Item.Plank, 3);
+        int wood = w.Inventory[Item.Plank];
+        Assert.True(w.Build(new Spot(Piece.Foundation, new Hex(-1, 0))));
+        Assert.Equal(wood - 2, w.Inventory[Item.Plank]);
+        Assert.False(w.Build(new Spot(Piece.Foundation, new Hex(-1, 0))));
     }
 
     [Fact]
@@ -146,11 +127,11 @@ public class StationTests
     public void Solar_still_makes_drinkable_water()
     {
         var w = new World(1);
-        w.Inventory.Add(Item.Glass, 3); w.Inventory.Add(Item.Brass, 1);
-        Assert.True(w.Craft(Recipe.SolarStill, new Hex(0, 0)));
+        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 10);
+        Assert.True(w.Craft(Recipe.Still, new Cell(default, 0)));
         for (int i = 0; i < 60 * 90; i++) w.Step(Idle);
         int before = w.Inventory[Item.Water];
-        Assert.True(w.CollectStill(new Hex(0, 0)));
+        Assert.True(w.CollectStill(new Cell(default, 0)));
         Assert.True(w.Inventory[Item.Water] > before);
         Assert.True(w.Drink());
     }

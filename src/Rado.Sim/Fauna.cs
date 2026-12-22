@@ -115,13 +115,13 @@ public sealed class Fauna(World world)
                 Steer(a, raft + around * (16 + a.Id % 4 * 4) + new Vector3(0, height, 0), 8.5f, 1.5f, dt);
                 if (a.Timer > 0) break;
                 a.Timer = rng.Range(25, 60);
-                var crate = world.Debris.Where(d => d.Kind == DebrisKind.Crate && !d.Hooked && Animals.All(o => o.Crate != d.Id))
+                var crate = world.Debris.Where(d => d.Kind == DebrisKind.Barrel && !d.Hooked && Animals.All(o => o.Crate != d.Id))
                     .OrderBy(d => Vector3.DistanceSquared(d.Position, raft)).FirstOrDefault(d => Vector3.Distance(d.Position, raft) < 130);
                 if (crate != null && rng.Unit() < 0.7f) { a.State = AnimalState.ToCrate; a.Crate = crate.Id; }
                 else if (world.Weather.Look.Wind < 0.7f)
                 {
                     // Lands as far from the player as the raft allows.
-                    var h = world.Raft.Tiles.Where(t => t.Value.Station == Station.None).Select(t => t.Key.ToLocal())
+                    var h = world.Raft.Tiles.Where(t => world.Raft.IsOpen(new(t.Key, 0))).Select(t => t.Key.ToLocal())
                         .OrderByDescending(l => Vector2.DistanceSquared(l, player)).Cast<Vector2?>().FirstOrDefault();
                     if (h is { } l) { a.Perch = new Vector3(l.X, 0, l.Y); a.State = AnimalState.ToRaft; }
                 }
@@ -152,12 +152,12 @@ public sealed class Fauna(World world)
                 if (a.Timer > 0) break;
                 if (a.Tame)
                 {
-                    Item[] gifts = [Item.Rope, Item.Cork, Item.Glass, Item.Brass];
+                    Item[] gifts = [Item.Leaf, Item.Plastic, Item.Scrap, Item.Seaweed];
                     var gift = gifts[rng.Int(0, gifts.Length)];
                     world.Inventory.Add(gift);
                     world.Events.Enqueue(new(GameEventKind.GullGift, gift, 1));
                 }
-                else if (near > 1.6f && world.Inventory.TryTake([(Item.Biscuit, 1)]))
+                else if (near > 1.6f && world.Inventory.TryTake([(Item.Potato, 1)]))
                     world.Events.Enqueue(new(GameEventKind.GullStole));
                 TakeOff(a, rng);
                 break;
@@ -192,7 +192,7 @@ public sealed class Fauna(World world)
     public bool Feed(Animal gull)
     {
         if (gull is not { Kind: AnimalKind.Gull, State: AnimalState.OnRaft } || gull.Tame) return false;
-        if (!world.Inventory.TryTake([(Item.Biscuit, 1)])) { world.Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
+        if (!world.Inventory.TryTake([(Item.Potato, 1)]) && !world.Inventory.TryTake([(Item.Beet, 1)])) { world.Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
         gull.Fed++;
         gull.Timer = 25;
         world.Events.Enqueue(new(gull.Tame ? GameEventKind.GullTamed : GameEventKind.GullFed, null, gull.Fed));

@@ -11,7 +11,7 @@ public sealed class PlayerBody(World world)
 {
     public const float EyeHeight = 1.62f;
     const float WalkSpeed = 2.4f, SwimSpeed = 1.9f, DiveSpeed = 2.3f, JumpSpeed = 3.4f;
-    const float FeetRadius = 0.12f, HullBottom = -0.75f, HullMargin = 0.22f, ClimbReach = 0.95f;
+    const float FeetRadius = 0.12f, BodyRadius = 0.2f, HullBottom = -0.75f, HullMargin = 0.22f, ClimbReach = 0.95f;
 
     public bool Swimming { get; internal set; }
     /// <summary>Feet, raft-local. Meaningful on deck or in the air.</summary>
@@ -47,29 +47,34 @@ public sealed class PlayerBody(World world)
 
     void Walk(float dt, in Intents i, Vector2 view)
     {
-        bool grounded = Feet.Y <= 0 && OnDeck(Feet.X, Feet.Z);
-        if (i.Up && grounded) FallSpeed = JumpSpeed;
-        var fwd = Vector3.Transform(new Vector3(view.X, 0, view.Y), Quaternion.Inverse(world.Raft.Rotation));
+        var raft = world.Raft;
+        bool grounded = FallSpeed <= 0 && raft.GroundAt(Feet.X, Feet.Z, Feet.Y, 0.05f) is { } under && Feet.Y <= under + 0.02f && OnDeck(Feet.X, Feet.Z);
+        if (i.Up && grounded) (FallSpeed, grounded) = (JumpSpeed, false);
+        var fwd = Vector3.Transform(new Vector3(view.X, 0, view.Y), Quaternion.Inverse(raft.Rotation));
         var f = Vector2.Normalize(new Vector2(fwd.X, fwd.Z));
         var wish = f * i.Move.Y + new Vector2(-f.Y, f.X) * i.Move.X;
         if (wish.LengthSquared() > 1) wish = Vector2.Normalize(wish);
         wish *= WalkSpeed * dt;
-        bool air = Feet.Y > 0.02f || FallSpeed > 0;
+        // On foot the deck edge stops the feet, one axis at a time so that they slide along it. So do walls, always.
         float x = Feet.X, z = Feet.Z;
-        // On foot the deck edge stops the feet, one axis at a time so that they slide along it.
-        if (air && Feet.Y >= 0 || OnDeck(x + wish.X, z) && Feet.Y >= 0) x += wish.X;
-        if (air && Feet.Y >= 0 || OnDeck(x, z + wish.Y) && Feet.Y >= 0) z += wish.Y;
-        FallSpeed -= 9.81f * dt;
-        float y = Feet.Y + FallSpeed * dt;
-        bool above = world.Raft.Tiles.ContainsKey(Hex.FromLocal(x, z));
-        if (y <= 0 && Feet.Y >= 0 && above)
+        if (CanStep(x, z, x + wish.X, z, grounded)) x += wish.X;
+        if (CanStep(x, z, x, z + wish.Y, grounded)) z += wish.Y;
+        float y;
+        if (grounded && raft.GroundAt(x, z, Feet.Y) is { } floor) (y, FallSpeed) = (floor, 0);
+        else
         {
-            (y, FallSpeed) = (0, 0);
-            // Landing with the toes over the edge: step in so that walking works again.
-            for (int k = 0; k < 20 && !OnDeck(x, z); k++)
+            FallSpeed -= 9.81f * dt;
+            y = Feet.Y + FallSpeed * dt;
+            if (raft.GroundAt(x, z, Feet.Y, 0.05f) is { } ground && y <= ground)
             {
-                var c = Hex.FromLocal(x, z).ToLocal();
-                (x, z) = (x + (c.X - x) * 0.1f, z + (c.Y - z) * 0.1f);
+                (y, FallSpeed) = (ground, 0);
+                // Landing with the toes over the edge: step in so that walking works again.
+                Feet = Feet with { Y = y };
+                for (int k = 0; k < 20 && !OnDeck(x, z); k++)
+                {
+                    var c = Hex.FromLocal(x, z).ToLocal();
+                    (x, z) = (x + (c.X - x) * 0.1f, z + (c.Y - z) * 0.1f);
+                }
             }
         }
         Feet = new Vector3(x, y, z);
@@ -84,13 +89,21 @@ public sealed class PlayerBody(World world)
         world.Events.Enqueue(new(GameEventKind.Splash));
     }
 
-    /// <summary>Feet have a small radius: the point just ahead must still be on a tile.</summary>
+    bool CanStep(float x, float z, float toX, float toZ, bool grounded)
+    {
+        if (Feet.Y < -0.01f) return false;
+        if (world.Raft.WallBetween(new(x, z), new(toX, toZ), Feet.Y, BodyRadius)) return false;
+        if (world.Raft.UnderStairs(toX, toZ, Feet.Y) && !world.Raft.UnderStairs(x, z, Feet.Y)) return false;
+        return !grounded || OnDeck(toX, toZ);
+    }
+
+    /// <summary>Feet have a small radius: the point just ahead must still be on something, no more than a step lower.</summary>
     public bool OnDeck(float x, float z)
     {
         for (int k = 0; k < 6; k++)
         {
             float a = k * MathF.Tau / 6;
-            if (!world.Raft.Tiles.ContainsKey(Hex.FromLocal(x + MathF.Cos(a) * FeetRadius, z + MathF.Sin(a) * FeetRadius))) return false;
+            if (world.Raft.GroundAt(x + MathF.Cos(a) * FeetRadius, z + MathF.Sin(a) * FeetRadius, Feet.Y) is not { } g || g < Feet.Y - 0.6f) return false;
         }
         return true;
     }
@@ -115,7 +128,7 @@ public sealed class PlayerBody(World world)
         if (surface || sub < 0.3f && wish.Y >= 0) wish.Y = Math.Clamp((sub + 0.13f) * 4f, -3, 3); // floats, eyes above water
         else if (wish.LengthSquared() < 0.01f) wish.Y = 0.18f; // lungs lift a diver at rest
         Velocity = Vector3.Lerp(Velocity, wish, MathF.Min(1, dt * (surface ? 5f : 2.6f)));
-        var c = world.Current.VelocityAt(Head.X, Head.Z) * Raft.SeaAnchorFactor;
+        var c = world.Raft.Anchored ? Vector2.Zero : world.Wind.Current * Raft.DriftFactor;
         var next = Head + (Velocity + new Vector3(c.X, 0, c.Y)) * dt;
         float top = world.Waves.HeightAt(next.X, next.Z, world.WaveTime) + 0.2f, bottom = Seabed.HeightAt(next.X, next.Z) + 0.45f;
         next.Y = Math.Clamp(next.Y, bottom, MathF.Max(bottom, top));
@@ -160,7 +173,7 @@ public sealed class PlayerBody(World world)
         world.Events.Enqueue(new(GameEventKind.ClimbedAboard));
     }
 
-    internal void PutOnDeck(Vector2 p)
+    public void PutOnDeck(Vector2 p)
     {
         (Swimming, InWater, FallSpeed, Velocity) = (false, 0, 0, Vector3.Zero);
         Feet = new Vector3(p.X, 0, p.Y);
