@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Rado.Client;
+
+/// <summary>Provisional sounds, synthesised at start-up. No external asset.</summary>
+public partial class Sounds : Node
+{
+    const int Rate = 22050;
+    readonly Dictionary<string, AudioStreamWav> _bank = [];
+    readonly List<AudioStreamPlayer> _voices = [];
+    int _next;
+    AudioStreamPlayer _reel = null!;
+
+    public override void _Ready()
+    {
+        var rng = new Random(5);
+        double Noise() => rng.NextDouble() * 2 - 1;
+
+        // Sea: low-passed noise under two slow swells whose periods divide the loop length.
+        double lp = 0, lp2 = 0;
+        _bank["sea"] = Make(12, (t, _) =>
+        {
+            lp += (Noise() - lp) * 0.10;
+            lp2 += (lp - lp2) * 0.25;
+            double swell = 0.55 + 0.28 * Math.Sin(t * Math.Tau / 6) + 0.17 * Math.Sin(t * Math.Tau / 4 + 1);
+            return (lp2 * 1.6 + lp * 0.25) * swell;
+        }, loop: true);
+        double s = 0;
+        _bank["splash"] = Make(0.7, (t, _) => { s += (Noise() - s) * (0.5 * Math.Exp(-t * 4) + 0.03); return s * Math.Exp(-t * 6) * 1.6; });
+        _bank["throw"] = Make(0.35, (t, _) => { s += (Noise() - s) * 0.25; return s * Math.Sin(Math.PI * t / 0.35) * 0.7; });
+        _bank["catch"] = Make(0.3, (t, _) => (Math.Sin(t * Math.Tau * (110 - 120 * t)) * 0.8 + Noise() * 0.2) * Math.Exp(-t * 14));
+        _bank["snap"] = Make(0.25, (t, _) => (Noise() * 0.6 + Math.Sin(t * Math.Tau * 340) * 0.4) * Math.Exp(-t * 22));
+        _bank["wood"] = Make(0.22, (t, _) => (Math.Sin(t * Math.Tau * 190) + 0.5 * Math.Sin(t * Math.Tau * 427)) * Math.Exp(-t * 26) * 0.7);
+        _bank["gain"] = Make(0.25, (t, _) => (Math.Sin(t * Math.Tau * 660) + 0.4 * Math.Sin(t * Math.Tau * 1320)) * Math.Exp(-t * 16) * 0.3);
+        _bank["drink"] = Make(0.6, (t, _) => Math.Sin(t * Math.Tau * (260 + 120 * Math.Sin(t * 31))) * Math.Max(0, Math.Sin(t * 31)) * 0.3);
+        _bank["reel"] = Make(0.5, (t, _) => { double p = t % 0.125; return Noise() * Math.Exp(-p * 220) * 0.6; }, loop: true);
+
+        for (int i = 0; i < 6; i++) { var v = new AudioStreamPlayer(); AddChild(v); _voices.Add(v); }
+        var sea = new AudioStreamPlayer { Stream = _bank["sea"], VolumeDb = -9 };
+        AddChild(sea);
+        sea.Play();
+        _reel = new AudioStreamPlayer { Stream = _bank["reel"], VolumeDb = -14 };
+        AddChild(_reel);
+    }
+
+    public void Play(string name, float db = -6)
+    {
+        var v = _voices[_next++ % _voices.Count];
+        v.Stream = _bank[name];
+        v.VolumeDb = db;
+        v.PitchScale = 0.94f + GD.Randf() * 0.12f;
+        v.Play();
+    }
+
+    /// <summary>Ratchet of the reel; pitch rises with rope strain.</summary>
+    public void Reel(bool on, float strain)
+    {
+        if (on && !_reel.Playing) _reel.Play();
+        else if (!on && _reel.Playing) _reel.Stop();
+        _reel.PitchScale = 0.9f + strain * 0.7f;
+    }
+
+    static AudioStreamWav Make(double seconds, Func<double, int, double> f, bool loop = false)
+    {
+        int n = (int)(seconds * Rate), fade = loop ? Rate / 4 : 0;
+        var raw = new double[n + fade];
+        for (int i = 0; i < raw.Length; i++) raw[i] = f((double)i / Rate, i);
+        // Cross-fade the tail into the head so loops have no click.
+        for (int i = 0; i < fade; i++) { double k = (double)i / fade; raw[i] = raw[i] * k + raw[n + i] * (1 - k); }
+        var data = new byte[n * 2];
+        for (int i = 0; i < n; i++)
+            BitConverter.TryWriteBytes(data.AsSpan(i * 2), (short)(Math.Clamp(raw[i], -1, 1) * 32000));
+        return new AudioStreamWav
+        {
+            Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Rate, Data = data,
+            LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled, LoopEnd = n,
+        };
+    }
+}

@@ -1,0 +1,20 @@
+{
+  "title": "RADO",
+  "provisional": "PMV : modèles, sons et réglages provisoires",
+  "thirst": "Soif", "hunger": "Faim",
+  "item.Wood": "Bois flotté", "item.Rope": "Cordage", "item.Canvas": "Toile cirée", "item.Glass": "Verre de mer",
+  "item.Brass": "Laiton", "item.Cork": "Liège", "item.Biscuit": "Biscuit de mer", "item.Water": "Eau douce",
+  "recipe.Plank": "Plaque de radeau", "recipe.SolarStill": "Alambic solaire", "recipe.Net": "Filet de récolte",
+  "recipe.ReinforcedHook": "Grappin renforcé",
+  "craft.title": "FABRIQUER", "craft.close": "[C] fermer", "craft.done": "déjà fait",
+  "help": "ZQSD marcher · Souris regarder · Espace sauter\nClic gauche (maintenir) : charger, lancer, puis ramener\nClic droit : rappeler le grappin\n[B] construire · [C] fabriquer · [E] prendre l'eau\n[1] boire · [2] manger · [H] aide · [Échap] souris",
+  "build.hint": "CONSTRUIRE : vise un emplacement libre, clic gauche pour poser · [B] quitter",
+  "strain.warn": "La corde force : relâche !",
+  "still.ready": "[E] Prendre l'eau ({0})", "still.wait": "L'alambic travaille ({0} %)", "still.night": "L'alambic attend le soleil",
+  "ev.HookCaught": "Ça mord ! Maintiens le clic pour ramener", "ev.HookReleased": "Le grappin a lâché prise",
+  "ev.CrateOpened": "Caisse ouverte", "ev.Built": "Plaque posée", "ev.Crafted": "Fabriqué",
+  "ev.Drank": "Tu bois. Ça va mieux.", "ev.Ate": "Tu manges un biscuit sec.",
+  "ev.Fainted": "Tu t'es évanoui. Des heures ont passé, du matériel est parti à l'eau.",
+  "ev.StillReady": "L'alambic a donné de l'eau", "ev.CannotAfford": "Il manque du matériel", "ev.NoSpot": "Impossible ici",
+  "ev.NetCaught": "Le filet : +{0} {1}", "ev.Collected": "+{0} {1}"
+}
