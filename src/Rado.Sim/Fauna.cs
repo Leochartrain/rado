@@ -1,8 +1,9 @@
 using System.Numerics;
+using Rado.Sim.Sea;
 
 namespace Rado.Sim;
 
-public enum AnimalKind { Ray, Gull }
+public enum AnimalKind { Ray, Gull, Turtle, Whale }
 
 public enum AnimalState { Swim, Leap, Circle, ToCrate, OnCrate, ToRaft, OnRaft, Away }
 
@@ -20,17 +21,21 @@ public sealed class Animal
     /// <summary>Raft-local perch.</summary>
     public Vector3 Perch { get; set; }
     public int Fed { get; set; }
+    /// <summary>Where the turtle leads.</summary>
+    public Vector3? Goal { get; set; }
     public bool Tame => Fed >= Fauna.MealsToTame;
 }
 
 /// <summary>
 /// Every animal tells the player something (SPEC 5.8).
-/// Rays leap when a storm is coming. Gulls sit on sealed crates, and vanish at night and before a storm.
+/// Rays leap when a storm is coming. Gulls sit on barrels, and vanish at night and before a storm.
+/// The turtle swims back and forth between the raft and the nearest wreck still worth a visit. The whale only passes.
 /// </summary>
 public sealed class Fauna(World world)
 {
     public const int MealsToTame = 5;
     const int Rays = 2, Gulls = 4;
+    const float WhaleDepth = -9f;
     const float RayDepth = 2.0f, FleeDistance = 0.9f;
 
     public List<Animal> Animals { get; } = [];
@@ -39,11 +44,16 @@ public sealed class Fauna(World world)
     {
         while (Animals.Count(a => a.Kind == AnimalKind.Ray) < Rays) Animals.Add(Spawn(AnimalKind.Ray, rng));
         while (Animals.Count(a => a.Kind == AnimalKind.Gull) < Gulls) Animals.Add(Spawn(AnimalKind.Gull, rng));
+        if (Animals.All(a => a.Kind != AnimalKind.Turtle)) Animals.Add(Spawn(AnimalKind.Turtle, rng));
+        if (Animals.All(a => a.Kind != AnimalKind.Whale)) Animals.Add(Spawn(AnimalKind.Whale, rng));
         foreach (var a in Animals)
-        {
-            if (a.Kind == AnimalKind.Ray) StepRay(a, dt, rng);
-            else StepGull(a, dt, rng, player);
-        }
+            switch (a.Kind)
+            {
+                case AnimalKind.Ray: StepRay(a, dt, rng); break;
+                case AnimalKind.Gull: StepGull(a, dt, rng, player); break;
+                case AnimalKind.Turtle: StepTurtle(a, dt); break;
+                default: StepWhale(a, dt, rng); break;
+            }
     }
 
     Animal Spawn(AnimalKind kind, Rng rng)
@@ -51,6 +61,12 @@ public sealed class Fauna(World world)
         float angle = rng.Range(0, MathF.Tau);
         var dir = new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle));
         bool ray = kind == AnimalKind.Ray;
+        if (kind is AnimalKind.Turtle or AnimalKind.Whale)
+            return new Animal
+            {
+                Id = Animals.Max(x => x.Id) + 1, Kind = kind, State = kind == AnimalKind.Whale ? AnimalState.Away : AnimalState.Swim, Angle = angle, Timer = kind == AnimalKind.Whale ? rng.Range(240, 420) : 0,
+                Position = world.Raft.Position + (kind == AnimalKind.Whale ? new Vector3(0, -200, 0) : dir * 14 + new Vector3(0, -3, 0)),
+            };
         return new Animal
         {
             Id = Animals.Count == 0 ? 1 : Animals.Max(x => x.Id) + 1,
@@ -90,6 +106,72 @@ public sealed class Fauna(World world)
         flat = flat.LengthSquared() > 0.01f ? Vector3.Normalize(flat) * 3.2f : Vector3.UnitX * 3.2f;
         a.Velocity = flat + new Vector3(0, 8.4f, 0);
         world.Events.Enqueue(new(GameEventKind.RayLeapt));
+    }
+
+    // --- Turtle and whale -----------------------------------------------------------------------
+
+    /// <summary>Nearest wreck with something left in it.</summary>
+    public Wreck? Goal()
+    {
+        var p = world.Raft.Position;
+        return world.Wrecks.Near(p.X, p.Z, 260).Where(w => Enumerable.Range(0, w.Caches.Count).Any(i => !world.Reef.IsTaken(World.CacheId(w, i))))
+            .OrderBy(w => Vector3.DistanceSquared(w.Position, p)).FirstOrDefault();
+    }
+
+    /// <summary>Swims from the raft toward the wreck, then comes back for whoever did not follow.</summary>
+    void StepTurtle(Animal a, float dt)
+    {
+        var raft = world.Raft.Position;
+        var body = world.Player;
+        a.Timer -= dt;
+        if (a.Timer <= 0) { a.Timer = 5; a.Goal = Goal()?.Position; }
+        var here = body.Swimming ? body.Head : raft;
+        Vector3 target;
+        if (a.Goal is { } goal && Flat(goal - raft) > 14)
+        {
+            var way = goal - raft;
+            way.Y = 0;
+            way = Vector3.Normalize(way);
+            float reach = MathF.Min(24, Flat(goal - raft));
+            // State: Swim goes out, Circle comes back.
+            if (a.State == AnimalState.Swim && Flat(a.Position - here) > reach) a.State = AnimalState.Circle;
+            else if (a.State != AnimalState.Swim && Flat(a.Position - here) < 7) a.State = AnimalState.Swim;
+            target = a.State == AnimalState.Swim ? here + way * (reach + 6) : here + way * 5;
+        }
+        else
+        {
+            a.Angle += dt * 0.16f;
+            target = here + new Vector3(MathF.Cos(a.Angle), 0, MathF.Sin(a.Angle)) * (world.Raft.Radius + 5);
+        }
+        target.Y = -2.6f - 1.2f * MathF.Sin(a.Angle * 3);
+        Steer(a, target, a.State == AnimalState.Circle ? 1.6f : 1.15f, 0.8f, dt);
+    }
+
+    static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
+
+    /// <summary>Every ten minutes or so it crosses the clear water beside the raft, and leaves.</summary>
+    void StepWhale(Animal a, float dt, Rng rng)
+    {
+        a.Timer -= dt;
+        var raft = world.Raft.Position;
+        if (a.State == AnimalState.Away)
+        {
+            if (a.Timer > 0) return;
+            a.Angle = rng.Range(0, MathF.Tau);
+            var dir = new Vector3(MathF.Cos(a.Angle), 0, MathF.Sin(a.Angle));
+            var side = new Vector3(-dir.Z, 0, dir.X) * (world.Raft.Radius + 14) * (rng.Unit() < 0.5f ? 1 : -1);
+            (a.State, a.Position, a.Velocity, a.Timer) = (AnimalState.Swim, raft + new Vector3(world.Raft.Velocity.X, 0, world.Raft.Velocity.Y) * 38 - dir * 95 + side + new Vector3(0, WhaleDepth, 0), dir * 2.4f, 80);
+            return;
+        }
+        var ahead = new Vector3(MathF.Cos(a.Angle), 0, MathF.Sin(a.Angle));
+        float left = Vector3.Dot(a.Position - raft, ahead);
+        if (left > -45 && a.State == AnimalState.Swim) { a.State = AnimalState.Circle; world.Events.Enqueue(new(GameEventKind.WhalePasses)); }
+        // It rises to breathe as it passes, then sinks into the blue.
+        float y = left < -20 ? WhaleDepth : left < 25 ? -2.2f : -16f;
+        y = MathF.Max(y, Seabed.HeightAt(a.Position.X, a.Position.Z) + 3);
+        Steer(a, a.Position + ahead * 20 + new Vector3(0, (y - a.Position.Y) * 1.4f, 0), 2.4f, 0.5f, dt);
+        if (left < 95 && a.Timer > 0) return;
+        (a.State, a.Timer, a.Position) = (AnimalState.Away, rng.Range(520, 840), raft + new Vector3(0, -200, 0));
     }
 
     // --- Gulls --------------------------------------------------------------------------------

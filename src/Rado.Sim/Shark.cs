@@ -7,7 +7,7 @@ public enum SharkState { Patrol, Approach, Bite, Stalk, Lunge, Flee }
 
 /// <summary>
 /// One blue shark follows the raft. It circles with its fin out, comes to chew an outer tile every few minutes,
-/// and hunts anyone who stays in the water. Three good spear thrusts send it away. Always visible before it strikes.
+/// and hunts anyone who stays in the water. Three good spear thrusts send it away, and it cannot follow into the kelp. Always visible before it strikes.
 /// </summary>
 public sealed class Shark(World world)
 {
@@ -35,7 +35,7 @@ public sealed class Shark(World world)
         var raft = world.Raft.Position;
         var body = world.Player;
         float surface = world.Waves.HeightAt(Position.X, Position.Z, world.WaveTime);
-        bool prey = body.Swimming && body.InWater > Grace;
+        bool prey = body.Swimming && body.InWater > Grace && !body.Hidden;
         Timer -= dt;
         if (!body.Swimming) RaftIn -= dt;
 
@@ -81,12 +81,13 @@ public sealed class Shark(World world)
 
             case SharkState.Stalk:
                 if (!body.Swimming) { State = SharkState.Patrol; break; }
+                if (body.Hidden) { Leave(short_: true); world.Events.Enqueue(new(GameEventKind.SharkLost)); break; }
                 Circle(body.Head, 5.5f, 3.0f, MathF.Min(body.Head.Y - 0.5f, surface - Cruise), dt);
                 if (Timer <= 0) { State = SharkState.Lunge; Timer = 3.2f; }
                 break;
 
             case SharkState.Lunge:
-                if (!body.Swimming || Timer <= 0) { Leave(short_: true); break; }
+                if (!body.Swimming || Timer <= 0 || body.Hidden) { Leave(short_: true); break; }
                 SwimTo(body.Head + new Vector3(0, -0.45f, 0), 5.2f, 3.2f, dt);
                 if (Vector3.Distance(Position, body.Head) > 1.25f) break;
                 world.Survival.Health = MathF.Max(0, world.Survival.Health - BiteDamage);

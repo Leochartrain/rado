@@ -10,11 +10,23 @@ public sealed class Reef(int salt)
 {
     public const float Cell = 6f;
     const int Remembered = 500;
-    static readonly (Item item, float weight)[] Kinds =
-        [(Item.Sand, 21), (Item.Clay, 20), (Item.Stone, 19), (Item.Seaweed, 16), (Item.Scrap, 13), (Item.MetalOre, 7), (Item.CopperOre, 4)];
+    static readonly Item[] Kinds = [Item.Sand, Item.Clay, Item.Stone, Item.Seaweed, Item.Scrap, Item.MetalOre, Item.CopperOre];
+
+    /// <summary>Kelp gives seaweed, slopes give stone, and the deep gives ore.</summary>
+    static float Weight(Item i, float height, float slope, float kelp) => i switch
+    {
+        Item.Sand => slope < 0.4f ? 20 : 3,
+        Item.Clay => slope < 0.4f ? 19 : 6,
+        Item.Stone => 17 + slope * 25,
+        Item.Seaweed => height > -22 ? 12 + kelp * 60 : 0,
+        Item.Scrap => 12,
+        Item.MetalOre => 6 + slope * 14 + (height < -24 ? 26 : 0),
+        _ => 3 + slope * 9 + (height < -24 ? 18 : 0),
+    };
 
     readonly List<long> _taken = [];
     public IReadOnlyList<long> Taken => _taken;
+    public bool IsTaken(long id) => _taken.Contains(id);
     /// <summary>Changes each time something is taken, so that views know when to refresh.</summary>
     public int Version { get; private set; }
 
@@ -29,9 +41,11 @@ public sealed class Reef(int salt)
             float x = (cx + rng.Unit()) * Cell, z = (cz + rng.Unit()) * Cell, pick = rng.Range(0, 100), turn = rng.Range(0, MathF.Tau);
             long id = ((long)cx & 0xFFFFFF) << 32 | ((long)cz & 0xFFFFFF) << 4 | (long)i;
             if (_taken.Contains(id)) continue;
-            var item = Kinds[^1].item;
-            foreach (var (k, w) in Kinds) { if ((pick -= w) < 0) { item = k; break; } }
-            yield return new ReefNode(id, item, new Vector3(x, Seabed.HeightAt(x, z), z), turn);
+            float h = Seabed.HeightAt(x, z), slope = Seabed.SlopeAt(x, z), kelp = Seabed.KelpAt(x, z);
+            pick *= Kinds.Sum(k => Weight(k, h, slope, kelp)) / 100;
+            var item = Kinds[^1];
+            foreach (var k in Kinds) { if ((pick -= Weight(k, h, slope, kelp)) < 0) { item = k; break; } }
+            yield return new ReefNode(id, item, new Vector3(x, h, z), turn);
         }
     }
 

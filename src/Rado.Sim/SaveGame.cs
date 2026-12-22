@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -36,6 +36,8 @@ public sealed record SaveData
 
     // Version 3: Raft-like resources, wind, sea floor, storeys.
     public required bool HasPaddle { get; init; }
+    // Version 4: jellyfish, turtle, whale.
+    public required float StingIn { get; init; }
     public required float WindAngle { get; init; }
     public required float WindTarget { get; init; }
     public required int ReefSalt { get; init; }
@@ -55,7 +57,7 @@ public sealed record SaveData
         float RaftIn, int Courage, int? TargetQ, int? TargetR);
     public sealed record WeatherData(WeatherKind Now, WeatherKind Next, float Left, WeatherLook Look);
     public sealed record AnimalData(int Id, AnimalKind Kind, AnimalState State, Vector3 Position, Vector3 Velocity, float Angle,
-        float Timer, int? Crate, Vector3 Perch, int Fed);
+        float Timer, int? Crate, Vector3 Perch, int Fed, Vector3? Goal);
     public sealed record HookData(HookState State, Vector3 Position, Vector3 Velocity, int? DebrisId, float Strain,
         float RopeLength, float StrainMax, bool Reinforced);
     public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth);
@@ -96,6 +98,11 @@ public sealed record SaveData
             save["Raft"]!["Pieces"] = new JsonArray();
             foreach (var tile in save["Raft"]!["Tiles"]!.AsArray())
                 (tile!["Level"], tile["Armored"], tile["Open"], tile["Turn"], tile["MeltLeft"]) = (0, false, false, 0f, 0f);
+        },
+        [3] = save =>
+        {
+            save["StingIn"] = 0f;
+            foreach (var a in save["Animals"]!.AsArray()) a!["Goal"] = null;
         },
     };
 

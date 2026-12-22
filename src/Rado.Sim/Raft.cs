@@ -81,6 +81,18 @@ public sealed partial class Raft
     public Vector2 Velocity { get; set; }
     public Vector2 ExternalPull { get; set; }
 
+    /// <summary>The raft slides around a mast that pierces the surface.</summary>
+    internal void PushOff(Vector2 mast)
+    {
+        var to = new Vector2(Position.X, Position.Z) - mast;
+        float d = to.Length(), near = Radius + 0.4f;
+        if (d >= near) return;
+        to = d > 1e-3f ? to / d : Vector2.UnitX;
+        Position += new Vector3(to.X, 0, to.Y) * MathF.Min(near - d, 0.03f);
+        float inward = Vector2.Dot(Velocity, to);
+        if (inward < 0) Velocity -= to * inward;
+    }
+
     Vector3 _smoothedNormal = Vector3.UnitY;
 
     public Raft()

@@ -12,6 +12,8 @@ public enum Item
     Rope, Nail, Brick,
     // Smelted
     MetalIngot, CopperIngot, Glass,
+    // Wrecks only
+    Gear,
     Water,
 }
 

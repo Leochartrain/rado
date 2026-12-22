@@ -10,7 +10,7 @@ namespace Rado.Sim;
 public sealed class PlayerBody(World world)
 {
     public const float EyeHeight = 1.62f;
-    const float WalkSpeed = 2.4f, SwimSpeed = 1.9f, DiveSpeed = 2.3f, JumpSpeed = 3.4f;
+    const float WalkSpeed = 2.4f, SwimSpeed = 1.9f, DiveSpeed = 2.4f, JumpSpeed = 3.4f;
     const float FeetRadius = 0.12f, BodyRadius = 0.2f, HullBottom = -0.75f, HullMargin = 0.22f, ClimbReach = 0.95f;
 
     public bool Swimming { get; internal set; }
@@ -33,6 +33,8 @@ public sealed class PlayerBody(World world)
     /// <summary>Metres of water above the eyes; negative in the air.</summary>
     public float Submersion => Swimming ? world.Waves.HeightAt(Head.X, Head.Z, world.WaveTime) - Head.Y : -1;
     public bool Underwater => Submersion > 0.05f;
+    /// <summary>Among the kelp, well under the surface: nothing big can follow.</summary>
+    public bool Hidden => Swimming && Submersion > 1.5f && Head.Y < Seabed.HeightAt(Head.X, Head.Z) + 7 && Seabed.KelpAt(Head.X, Head.Z) > 0.5f;
     public bool CanClimb => Swimming && Submersion < 0.7f && NearestTile(OnRaft) is var (_, d) && d < Hex.Size + ClimbReach;
 
     internal void Step(float dt, in Intents i)
@@ -132,6 +134,7 @@ public sealed class PlayerBody(World world)
         var next = Head + (Velocity + new Vector3(c.X, 0, c.Y)) * dt;
         float top = world.Waves.HeightAt(next.X, next.Z, world.WaveTime) + 0.2f, bottom = Seabed.HeightAt(next.X, next.Z) + 0.45f;
         next.Y = Math.Clamp(next.Y, bottom, MathF.Max(bottom, top));
+        next = world.Crags.Collide(world.Wrecks.Collide(Head, next), 0.35f);
         Head = AvoidHull(next);
     }
 

@@ -49,11 +49,12 @@ public enum GameEventKind
     Fainted, NetCaught, StillReady, CannotAfford, NoSpot,
     BarrelOpened, Splash, RayLeapt, GullStole, GullFed, GullTamed, GullGift,
     SailSet, SailFurled, AnchorDown, AnchorUp, Paddled, MeltStarted, MeltDone, Removed, WindTurns,
+    CacheOpened, SharkLost, Stung, WhalePasses, WreckNear,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkFlees, TileLost, PlayerBitten,
 }
 
 /// <summary>What the use key would act on: at most one of them.</summary>
-public readonly record struct Reach(Animal? Gull = null, Cell? Station = null, ReefNode? Node = null, Debris? Debris = null);
+public readonly record struct Reach(Animal? Gull = null, Cell? Station = null, ReefNode? Node = null, Debris? Debris = null, long? Cache = null);
 
 public readonly record struct GameEvent(GameEventKind Kind, Item? Item = null, int Count = 0);
 
@@ -88,10 +89,13 @@ public sealed class World
     int _nextId = 1;
     float _netCooldown;
     readonly int _reefSalt;
+    float _stingIn;
 
     public Waves Waves { get; } = Waves.Default();
     public Wind Wind { get; } = new();
     public Reef Reef { get; }
+    public Wrecks Wrecks { get; }
+    public Crags Crags { get; }
     public Raft Raft { get; } = new();
     public Hook Hook { get; } = new();
     public Inventory Inventory { get; } = new();
@@ -123,7 +127,8 @@ public sealed class World
         Waves.Amplitude = Weather.Look.Amplitude;
         _rng = new Rng((ulong)seed);
         _reefSalt = seed;
-        Reef = new Reef(seed);
+        (Reef, Wrecks) = (new Reef(seed), new Wrecks(seed));
+        Crags = new Crags(Wrecks);
         Inventory.Add(Item.Water, 1);
         Inventory.Add(Item.Potato, 2);
         Inventory.Add(Item.Plank, 4);
@@ -146,6 +151,7 @@ public sealed class World
         Survival.Hunger = MathF.Max(0, Survival.Hunger - Survival.HungerPerSecond * Dt);
 
         Raft.Step(Dt, t, Waves, Wind);
+        foreach (var w in Wrecks.Near(Raft.Position.X, Raft.Position.Z, 60)) if (w.Mast is { } mast) Raft.PushOff(mast);
         StepDebris(t);
         StepHook(t, intents.Reel);
         StepStations();
@@ -164,11 +170,11 @@ public sealed class World
     public SaveData Save() => new()
     {
         Version = SaveData.CurrentVersion, Rng = _rng.State, Time = Time, StartHour = _startHour, NextId = _nextId,
-        NetCooldown = _netCooldown, Fainted = Fainted, Thirst = Survival.Thirst, Hunger = Survival.Hunger,
+        NetCooldown = _netCooldown, StingIn = _stingIn, Fainted = Fainted, Thirst = Survival.Thirst, Hunger = Survival.Hunger,
         Health = Survival.Health, Breath = Survival.Breath, HasSpear = HasSpear, HasPaddle = HasPaddle, StrikeCooldown = StrikeCooldown,
         Player = Player.Save(), Shark = Shark.Save(),
         Weather = new(Weather.Now, Weather.Next, Weather.Left, Weather.Look),
-        Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed))],
+        Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal))],
         Items = new(Inventory.Counts),
         WindAngle = Wind.Angle, WindTarget = Wind.Target, ReefSalt = _reefSalt, ReefTaken = [.. Reef.Taken],
         Raft = Raft.Save(),
@@ -182,6 +188,7 @@ public sealed class World
         _startHour = s.StartHour;
         _nextId = s.NextId;
         _netCooldown = s.NetCooldown;
+        _stingIn = s.StingIn;
         Time = s.Time;
         Fainted = s.Fainted;
         (Fauna, Player, Shark) = (new Fauna(this), new PlayerBody(this), new Shark(this));
@@ -190,14 +197,15 @@ public sealed class World
         Fauna.Animals.AddRange(s.Animals.Select(a => new Animal
         {
             Id = a.Id, Kind = a.Kind, State = a.State, Position = a.Position, Velocity = a.Velocity, Angle = a.Angle,
-            Timer = a.Timer, Crate = a.Crate, Perch = a.Perch, Fed = a.Fed,
+            Timer = a.Timer, Crate = a.Crate, Perch = a.Perch, Fed = a.Fed, Goal = a.Goal,
         }));
         Player.Load(s.Player);
         Shark.Load(s.Shark);
         (HasSpear, HasPaddle, StrikeCooldown) = (s.HasSpear, s.HasPaddle, s.StrikeCooldown);
         (Wind.Angle, Wind.Target, Wind.Strength) = (s.WindAngle, s.WindTarget, s.Weather.Look.Wind);
         _reefSalt = s.ReefSalt;
-        Reef = new Reef(s.ReefSalt);
+        (Reef, Wrecks) = (new Reef(s.ReefSalt), new Wrecks(s.ReefSalt));
+        Crags = new Crags(Wrecks);
         Reef.Load(s.ReefTaken);
         (Survival.Thirst, Survival.Hunger, Survival.Health, Survival.Breath) = (s.Thirst, s.Hunger, s.Health, s.Breath);
         foreach (var (item, n) in s.Items) Inventory.Add(item, n);
@@ -227,6 +235,7 @@ public sealed class World
             }
             float x = d.Position.X + d.Velocity.X * Dt, z = d.Position.Z + d.Velocity.Y * Dt;
             d.Position = new Vector3(x, Waves.HeightAt(x, z, t) * (d.Depth > 0 ? 0.4f : 1) - DebrisInfo.Draft(d.Kind) - d.Depth, z);
+            if (d.Depth > 0) d.Position = d.Position with { Y = MathF.Max(d.Position.Y, Seabed.HeightAt(x, z) + 0.6f) };
             // What the raft has left behind makes room for new things ahead.
             var off = new Vector2(x, z) - raft;
             if (!d.Hooked && (off.Length() > (d.Depth > 0 ? 100f : 220f) || Vector2.Dot(off, coming) < -Behind)) Debris.RemoveAt(i);
@@ -612,9 +621,38 @@ public sealed class World
         }
         // From the deck, reach from the waist; in the water, from the head.
         var from = Player.Eyes - (Player.Swimming ? Vector3.Zero : Vector3.UnitY * 1.2f);
+        if (Player.Swimming && NearestCache(from) is { } cache) return new(Cache: cache);
         if (Player.Swimming && Reef.Nearest(from, GrabReach) is { } node) return new(Node: node);
         return new(Debris: Debris.Where(d => !d.Hooked).Select(d => (d, dist: Vector3.Distance(d.Position, from)))
             .Where(x => x.dist < GrabReach).OrderBy(x => x.dist).FirstOrDefault().d);
+    }
+
+    long? NearestCache(Vector3 from)
+    {
+        foreach (var w in Wrecks.Near(from.X, from.Z, 30))
+            for (int i = 0; i < w.Caches.Count; i++)
+                if (Vector3.Distance(w.Caches[i], from) < GrabReach + 0.3f && !Reef.IsTaken(CacheId(w, i))) return CacheId(w, i);
+        return null;
+    }
+
+    /// <summary>Remembered with what was gathered on the floor; negative, so never mistaken for it.</summary>
+    public static long CacheId(Wreck w, int i) => -(w.Id + i + 1);
+
+    /// <summary>Old brass gears lie only here.</summary>
+    void OpenCache(long id)
+    {
+        Reef.Take(id);
+        Events.Enqueue(new(GameEventKind.CacheOpened));
+        Give(Item.Gear, _rng.Unit() < 0.35f ? 2 : 1);
+        Item[] loot = [Item.Scrap, Item.Scrap, Item.Nail, Item.Rope, Item.Glass, Item.Glass, Item.MetalIngot, Item.CopperIngot, Item.Water];
+        int n = _rng.Int(3, 6);
+        for (int k = 0; k < n; k++) Give(loot[_rng.Int(0, loot.Length)], _rng.Int(1, 3));
+    }
+
+    void Give(Item item, int n)
+    {
+        Inventory.Add(item, n);
+        Events.Enqueue(new(GameEventKind.Collected, item, n));
     }
 
     public bool Use()
@@ -622,6 +660,7 @@ public sealed class World
         var r = InReach();
         if (r.Gull != null) return Fauna.Feed(r.Gull);
         if (r.Station is { } cell) return UseStation(cell);
+        if (r.Cache is { } cache) { OpenCache(cache); return true; }
         if (r.Node is { } node)
         {
             Reef.Take(node.Id);
@@ -676,6 +715,13 @@ public sealed class World
     void StepBody()
     {
         StrikeCooldown = MathF.Max(0, StrikeCooldown - Dt);
+        _stingIn = MathF.Max(0, _stingIn - Dt);
+        if (Player.Underwater && _stingIn <= 0 && Jellies.Touching(Player.Head - Vector3.UnitY * 0.4f, Time) != null)
+        {
+            _stingIn = 2.5f;
+            Survival.Health = MathF.Max(0, Survival.Health - Jellies.Sting);
+            Events.Enqueue(new(GameEventKind.Stung));
+        }
         float before = Survival.Breath;
         Survival.Breath = Player.Underwater
             ? MathF.Max(0, before - 100f / Survival.BreathSeconds * Dt)
@@ -746,6 +792,23 @@ public sealed class World
     {
         Player.Swimming = true;
         Player.Head = Raft.Position + new Vector3(away, -depth - Raft.Freeboard, 0);
+    }
+
+    /// <summary>A diver this far above the floor, the raft overhead.</summary>
+    public void StageDive(float x, float z, float above)
+    {
+        Raft.Position = new Vector3(x + 4, 0, z + 4);
+        Debris.Clear();
+        Player.Swimming = true;
+        Player.Head = new Vector3(x, Seabed.HeightAt(x, z) + above, z);
+        Shark.Position = Raft.Position + new Vector3(60, -3, 0);
+    }
+
+    public void StageBig(AnimalKind kind, Vector3 at, Vector3 speed)
+    {
+        Step(new Intents(false, Vector2.UnitX));
+        var a = Fauna.Animals.First(a => a.Kind == kind);
+        (a.State, a.Position, a.Velocity, a.Angle, a.Timer) = (AnimalState.Swim, at, speed, MathF.Atan2(speed.Z, speed.X), 60);
     }
 
     public void StagePlayer(Vector3 feet) => Player.Feet = feet;

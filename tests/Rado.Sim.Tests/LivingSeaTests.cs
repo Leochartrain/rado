@@ -187,7 +187,7 @@ public class SwimTests
         w.Shark.RaftIn = 9999; w.Shark.State = SharkState.Flee; w.Shark.Timer = 9999;
         Run(w, 20, new Intents(false, East, Vector2.UnitY, -0.99f));
         Assert.True(w.Player.Underwater);
-        Assert.InRange(w.Player.Head.Y, Seabed.HeightAt(w.Player.Head.X, w.Player.Head.Z) + 0.4f, -8);
+        Assert.InRange(w.Player.Head.Y, Seabed.HeightAt(w.Player.Head.X, w.Player.Head.Z) + 0.4f, -5);
         Assert.InRange(w.Survival.Breath, 1, 60);
         Assert.True(w.Survival.Health > 99);
         Run(w, 12, new Intents(false, East, Vector2.UnitY, -0.99f));

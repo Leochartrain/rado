@@ -36,6 +36,15 @@ public class SaveTests
     }
 
     [Fact]
+    public void Version_3_save_still_opens()
+    {
+        var w = Open("save-v3.json");
+        Assert.True(w.HasSpear);
+        Play(w, 0, 3000);
+        Assert.Equal(8, w.Fauna.Animals.Count);
+    }
+
+    [Fact]
     public void Version_2_save_still_opens()
     {
         var w = Open("save-v2.json");
@@ -54,7 +63,7 @@ public class SaveTests
         Assert.True(w.Inventory[Item.Leaf] > 0);
         Play(w, 0, 3000);
         Assert.Equal(SaveData.CurrentVersion, w.Save().Version);
-        Assert.Equal(6, w.Fauna.Animals.Count);
+        Assert.Equal(8, w.Fauna.Animals.Count);
     }
 
     [Theory]
