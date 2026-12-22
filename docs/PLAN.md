@@ -1,0 +1,111 @@
+# Rado : plan de production
+
+> Phases, jalons, état. Mis à jour à chaque fin de tâche.
+> Dernière mise à jour : 2026-12-22.
+
+## État
+
+| Phase | État |
+|---|---|
+| 0. Reconnaissance et plan | **Livrée, en attente de validation** (documents de premier jet, mesures faites) |
+| 0bis. PMV en boîte grise | **Jouable** (2026-12-22), à tester par Léo |
+| 1. Fondations | à faire |
+| 2. Tranche verticale | à faire |
+| 3 à 7 | à faire |
+| 8. Coopération | seulement sur demande |
+
+## Phase 0 : reconnaissance (résultats)
+
+### Machine (relevé du 2026-12-22)
+| | |
+|---|---|
+| Processeur | i5-6400, 4 cœurs, 4 threads |
+| RAM | 7,9 Go, **2,9 Go libres** avec Discord, Chrome, Defender et l'overlay NVIDIA ouverts |
+| Carte graphique | GTX 980 4 Go, pilote 582.78 (32.0.15.8278, juin 2026), Vulkan 1.4.312 |
+| Écran | 1920 × 1080, 144 Hz |
+| C: | SSD SATA 128 Go, **19 Go libres** |
+| D: | **disque dur** 1 To, 508 Go libres (projet, Godot, Blender ici) |
+| Outils présents | git 2.56, git-lfs 3.8, Python 3.9 (`py`), Node 24, gh |
+| Absents au départ | .NET 10 SDK et Godot (ajoutés depuis en portable), Blender, ffmpeg, 7-Zip |
+
+Le projet vit sur D:, un disque dur : les imports Godot et les rendus Blender seront plus lents que sur SSD. Accepté (C: n'a que 19 Go libres).
+
+### Outils, versions épinglées
+| Outil | Version | Où | Remarque |
+|---|---|---|---|
+| Godot .NET | **4.8 stable** (10/12/2026), SHA-512 vérifié | `D:\claude\outils\godot` (portable) | exige le SDK .NET 10 |
+| Godot standard | 4.8 stable | idem | pour les démos GDScript et l'outil de capture |
+| .NET SDK | 10.0 (dernier correctif du canal) | `D:\claude\outils\dotnet` (portable, `-NoPath`) | pas d'installation système |
+| Blender | 5.2 LTS (14/07/2026, support jusqu'en juillet 2028) | à installer (portable zip) | phase 1 |
+| gdUnit4 (GDScript) | 6.2.3 (01/11/2026) | addon | tests de scènes |
+| gdUnit4Net | **5.1.0-rc7** | NuGet | seule version qui cible .NET 10 (la 5.0.0 stable ne cible que net8/net9). Préversion : à épingler, avec repli sur gdUnit4 GDScript |
+| xUnit | v3 | NuGet | tests de `Rado.Sim` |
+
+### Mesures d'océan, GTX 980, 1080p, plein écran, sans synchronisation verticale
+Outil : `D:\claude\outils\rado-phase0\bench\rado_bench.gd` (8 s de préchauffage, 20 s de mesure, temps GPU mesuré par Godot).
+
+| Démo | Godot | Pilote graphique | Img/s moy. | 1 % bas | GPU ms moy. | Mémoire vidéo | Triangles |
+|---|---|---|---|---|---|---|---|
+| GodotOceanWaves, FFT 1024 × 3 cascades, maillage haut | 4.8 | Vulkan | **130** | 120 | **3,05** | 787 Mo | 67 k |
+| godot4-oceanfft, FFT 128, quadtree | 4.8 | Vulkan | 47 | 43 | 16,5 | 821 Mo | 13,6 M |
+| godot4-oceanfft | 4.8 | Direct3D 12 | 38 | 36 | 20,9 | 843 Mo | 13,6 M |
+
+Constats :
+- **GodotOceanWaves ne fonctionne plus tel quel** sur Godot 4.7.2 ni 4.8 (validation plus stricte des push constants et des images `readonly`). Deux corrections de deux lignes suffisent (bourrage des push constants supprimé, qualificatif `readonly` retiré). Il reste un petit avertissement de texture sur les embruns. Le dépôt n'a pas bougé depuis avril 2025 : on **s'inspire de sa technique** (spectre TMA, cascades, clipmap, éclairage) dans notre propre code, sans l'intégrer tel quel.
+- **godot4-oceanfft** : le coût vient du maillage (13,6 M de triangles), pas de la FFT. Écarté.
+- **Vulkan est environ 25 % plus rapide que Direct3D 12** sur cette carte. Choix : Vulkan, avec D3D12 en repli dans les options.
+- La FFT tient dans le budget de 3,5 ms pour l'océan. L'approche par défaut de l'ADR 0003 est confirmée.
+
+### Dépôts et compléments étudiés (licence, dernier commit au 2026-12-22)
+| Dépôt | Licence | Activité | Compatibilité | Verdict |
+|---|---|---|---|---|
+| 2Retr0/GodotOceanWaves | MIT | avril 2025 | cassé en 4.7/4.8, réparable | **S'inspirer de la technique** (FFT visuelle) |
+| tessarakkt/godot4-oceanfft | MIT | nov. 2025 | tourne en 4.8 | Écarté (maillage trop lourd, travail en cours) |
+| NPARKYN84/bounded-buoyancy | MIT | nov. 2026, 1 étoile | 4.4+ | Lire pour l'idée de masse ajoutée ; notre flottabilité est dans `Rado.Sim` |
+| TokisanGames/Terrain3D | MIT | v1.1.0 (30/10/2026), actif | annoncé 4.5 à 4.8+ | **Intégrer** (îles, phase 5) |
+| godot-gdunit-labs/gdUnit4 | MIT | v6.2.3, actif | 4.7+ | **Intégrer** |
+| godot-gdunit-labs/gdUnit4Net | MIT | 5.1.0-rc7, actif | .NET 10 en préversion | **Intégrer**, version épinglée |
+| TokisanGames/Sky3D | MIT | v2.1.0 (mai 2026), actif | 4.x | **Candidat ciel et cycle jour/nuit**, à mesurer en phase 2 |
+| NeoCry/BrunetonSkyAtmosphere | MIT | nov. 2026, 15 étoiles | 4.4+ | Référence technique pour un ciel physique maison |
+| HungryProton/scatter | MIT | sept. 2026, très utilisé | 4.x | **Candidat végétation** et placement d'éléments sur les îles |
+| dreadpon/godot_spatial_gardener | MIT | mars 2025 | 4.x | Repli végétation |
+| limbonaut/limboai | MIT | déc. 2026, très actif | 4.x, GDExtension | **Candidat IA** (arbres de comportement de la faune, côté client) ; les décisions de la faune restent dans `Rado.Sim`, donc probablement un arbre de comportement maison en C# |
+| Cordes : verlet-rope, rope-gen-mesh-3d… | MIT | variés | | **Écartés** : la corde est simulée en C# (verlet, 24 à 40 nœuds), rendue en tube (ADR 0007) |
+| expressobits/steam-multiplayer-peer | MIT | déc. 2025 | GDExtension | Phase 8 seulement |
+
+Packs : Poly Haven et ambientCG (CC0), Kenney (CC0), Quaternius UAL (CC0, à revérifier à l'import), MPFB (code GPL ; les ressources générées et les ressources « système » ont leur propre licence, souvent CC0, **à vérifier élément par élément** et à noter dans `THIRD_PARTY.md`).
+
+## Phase 0bis : PMV en boîte grise (ajoutée le 2026-12-22)
+
+Objectif : un jeu jouable tout de suite, sur lequel on passera ensuite le temps à améliorer. Modèles géométriques simples, mer en Gerstner, **contenu provisoire signalé comme tel**.
+
+Contenu :
+- [x] Solution .NET : `Rado.Sim` (C# pur : vagues, courant, épaves, besoins, inventaire, recettes, radeau hexagonal) + tests xUnit
+- [x] Projet Godot 4.8 .NET : mer Gerstner (même formule qu'en C#), radeau qui flotte et tangue
+- [x] Joueur à la première personne qui marche sur le radeau en mouvement
+- [x] Grappin : charger, lancer, accrocher, ramener
+- [x] Épaves qui dérivent dans le courant (bois, plastique, métal, caisses), apparition et recyclage hors de vue
+- [x] Soif, faim, inventaire, construction de plaques hexagonales, alambic, nourriture
+- [x] Cycle jour/nuit simple, sons provisoires
+- [x] `tools/check` minimal (compilation + tests)
+
+### Résultats mesurés (GTX 980, 1080p plein écran, 15 s, robot actif)
+219 img/s en moyenne, 5,2 ms au 99e centile, 230 Mo de mémoire vidéo, 86 Mo de RAM allouée par Godot (hors .NET). `tools/check` au vert : 10 tests de simulation, et un essai avec de vrais clics et touches.
+
+### Ce qui manque ou reste provisoire
+- Pas de sauvegarde, pas de nage, pas de météo, d'animaux, d'îles ni de récit.
+- Modèles en volumes simples, pas de bras visibles, sons synthétisés, interface classique.
+- Mer sans FFT ; corde sans simulation (affaissement calculé) ; pas de vue sous l'eau.
+- Le froid, la masse, le gîte et l'usure du radeau ne sont pas simulés : il suit la houle.
+- Recettes, vagues et courants sont dans le code, pas encore dans `data/`.
+- Équilibrage jamais testé par un humain.
+
+## Questions pour Léo (sans urgence, le PMV n'en dépend pas)
+1. **Q1, priorité** : après le PMV, d'abord la beauté (phase 2) ou d'abord plus de jeu (phase 3) ?
+2. **Q2, durée** : 12 à 18 h pour l'histoire, est-ce la bonne taille ?
+3. **Q3, mort** : évanouissement avec pertes par défaut, mort définitive en option ?
+4. **Q4, récit** : la bible narrative (la Braise, les Flottants, les deux fins) te plaît-elle ?
+
+## Phases suivantes
+
+Celles du brief, inchangées (1 à 8), avec un seul ajustement : la phase 1 reprend le PMV comme base au lieu de partir de zéro.
