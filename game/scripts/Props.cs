@@ -83,6 +83,30 @@ public static class Props
         return n;
     }
 
+    /// <summary>A sailor's chest: planks, brass bands, a rounded lid. Returns the lid, hinged at the back.</summary>
+    public static Node3D Chest(Node3D parent)
+    {
+        for (int k = 0; k < 3; k++) Mats.Part(parent, Mats.Box(0.78f, 0.11f, 0.46f), Wood[k], new Vector3(0, 0.055f + k * 0.113f, 0));
+        var lid = new Node3D { Position = new Vector3(0, 0.34f, -0.23f) };
+        parent.AddChild(lid);
+        for (int k = 0; k < 5; k++)
+        {
+            float a = (k + 0.5f) / 5 * Mathf.Pi;
+            Mats.Part(lid, Mats.Box(0.78f, 0.045f, 0.155f), Wood[k % 3], new Vector3(0, Mathf.Sin(a) * 0.15f, 0.23f - Mathf.Cos(a) * 0.21f), new Vector3(-Mathf.RadToDeg(Mathf.Atan2(0.15f * Mathf.Cos(a), 0.21f * Mathf.Sin(a))), 0, 0));
+        }
+        foreach (float x in new[] { -0.27f, 0.27f })
+        {
+            Mats.Part(parent, Mats.Box(0.055f, 0.35f, 0.485f), Mats.Brass, new Vector3(x, 0.172f, 0));
+            for (int k = 0; k < 5; k++)
+            {
+                float a = (k + 0.5f) / 5 * Mathf.Pi;
+                Mats.Part(lid, Mats.Box(0.055f, 0.05f, 0.162f), Mats.Brass, new Vector3(x, Mathf.Sin(a) * 0.156f, 0.23f - Mathf.Cos(a) * 0.217f), new Vector3(-Mathf.RadToDeg(Mathf.Atan2(0.15f * Mathf.Cos(a), 0.21f * Mathf.Sin(a))), 0, 0));
+            }
+        }
+        Mats.Part(lid, Mats.Box(0.10f, 0.13f, 0.03f), Mats.Brass, new Vector3(0, -0.02f, 0.475f));
+        return lid;
+    }
+
     // --- Resources --------------------------------------------------------------------------------
 
     /// <summary>As seen in the bag, and lying on the sea floor.</summary>
@@ -135,6 +159,12 @@ public static class Props
                 foreach (int k in new[] { 0, 1, 2 })
                     Scaled(n, Mats.Cyl(0.16f, 0.09f, 4, 0.12f), i == Sim.Item.MetalIngot ? Steel : Copper, new Vector3(1, 1, 1.9f),
                         new Vector3(k == 2 ? 0 : k * 0.26f - 0.13f, k == 2 ? 0.095f : 0, 0)).RotationOrder = EulerOrder.Yxz;
+                break;
+            case Sim.Item.Gear:
+                Scaled(n, Ring, Mats.Brass, new Vector3(1, 1.4f, 1), new Vector3(0, 0.03f, 0));
+                for (int k = 0; k < 10; k++) Mats.Part(n, Mats.Box(0.05f, 0.05f, 0.055f), Mats.Brass, new Vector3(Mathf.Cos(k * 0.6283f) * 0.225f, 0.03f, Mathf.Sin(k * 0.6283f) * 0.225f), new Vector3(0, -k * 36, 0));
+                foreach (int k in new[] { 0, 60, 120 }) Mats.Part(n, Mats.Box(0.32f, 0.03f, 0.03f), Mats.Brass, new Vector3(0, 0.03f, 0), new Vector3(0, k, 0));
+                Mats.Part(n, Mats.Cyl(0.05f, 0.07f, 14), Mats.Brass, new Vector3(0, 0.03f, 0));
                 break;
             case Sim.Item.Glass:
                 Mats.Part(n, Mats.Box(0.40f, 0.52f, 0.02f), Mats.Std(new Color(0.55f, 0.85f, 0.82f), 0.05f, 0.1f, 0.65f), rotDeg: new Vector3(-12, 20, 0));

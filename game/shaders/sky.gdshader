@@ -1,5 +1,6 @@
 shader_type sky;
 // Rado sky: gradient, sun or moon, two cloud decks lit from the sun side, stars.
+#include "water.gdshaderinc"
 uniform vec3 top_color : source_color;
 uniform vec3 horizon_color : source_color;
 uniform vec3 cloud_light : source_color;
@@ -52,4 +53,5 @@ void sky() {
 		col += mix(light * 14.0, vec3(0.75, 0.80, 0.85), night) * disc * (1.0 - veil * 0.9);
 	}
 	COLOR = d.y < 0.0 ? mix(horizon_color, horizon_color * 0.35, smoothstep(0.0, -0.2, d.y)) : col;
+	if (sea_under > 0.5) COLOR = sea_color(d.y);
 }

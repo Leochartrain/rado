@@ -24,6 +24,8 @@ public partial class Main : Node3D
     SharkView _shark = null!;
     ReefView _reef = null!;
     AnimalsView _animals = null!;
+    WreckView _wrecks = null!;
+    ShoalsView _shoals = null!;
     Hud _hud = null!;
     Sounds _sounds = null!;
     Node3D _body = null!, _held = null!, _spear = null!, _hammer = null!, _paddle = null!;
@@ -89,6 +91,8 @@ public partial class Main : Node3D
         BuildSea();
         AddChild(_seabed = new SeabedView());
         AddChild(_reef = new ReefView());
+        AddChild(_wrecks = new WreckView());
+        AddChild(_shoals = new ShoalsView());
         AddChild(_raft = new RaftView());
         AddChild(_debris = new DebrisView());
         AddChild(_shark = new SharkView());
@@ -457,6 +461,10 @@ public partial class Main : Node3D
             case GameEventKind.SharkHit: _sounds.Play("hit", 0); break;
             case GameEventKind.SharkComes or GameEventKind.SharkStalks: _sounds.Play("dread", 0); break;
             case GameEventKind.TileLost: _sounds.Play("snap", 0); break;
+            case GameEventKind.CacheOpened: _sounds.Play("wood", 0); break;
+            case GameEventKind.WhalePasses: _sounds.Play("whale", 0); break;
+            case GameEventKind.SharkLost: break;
+            case GameEventKind.Stung: _sounds.Play("hurt", -6); _hud.Hurt(); _kick = 0.6f; break;
             case GameEventKind.PlayerBitten: _sounds.Play("hurt", 2); _hud.Hurt(); _kick = 2; break;
             case GameEventKind.RayLeapt or GameEventKind.Drowning: break;
             case GameEventKind.GullStole or GameEventKind.GullTamed or GameEventKind.GullFed: _sounds.Play("gull", -4); break;
@@ -623,6 +631,7 @@ public partial class Main : Node3D
         var r = _world.InReach();
         if (r.Gull != null) return T("hint.gull", r.Gull.Fed);
         if (r.Station is { } cell) return StationHint(_world.Raft.TileAt(cell)!);
+        if (r.Cache != null) return T("hint.cache");
         if (r.Node is { } node) return T("hint.grab", T("item." + node.Item).ToLowerInvariant());
         var debris = r.Debris;
         return debris != null ? T("hint.grab", T("debris." + debris.Kind)) : "";

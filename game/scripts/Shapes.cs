@@ -29,6 +29,29 @@ public static class Shapes
         return st.Commit();
     }
 
+    /// <summary>A sphere of radius 1 broken into facets and ledges: a real rock, not a potato.</summary>
+    public static ArrayMesh Rock(int seed, int detail = 36)
+    {
+        var facets = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular, CellularReturnType = FastNoiseLite.CellularReturnTypeEnum.Distance, Frequency = 0.85f, Seed = seed, FractalOctaves = 2 };
+        var ledges = new FastNoiseLite { Frequency = 1.1f, Seed = seed + 1, FractalOctaves = 4 };
+        var data = new MeshDataTool();
+        var st = new SurfaceTool();
+        st.CreateFrom(new SphereMesh { Radius = 1, Height = 2, RadialSegments = detail, Rings = detail / 2 }, 0);
+        data.CreateFromSurface(st.Commit(), 0);
+        for (int i = 0; i < data.GetVertexCount(); i++)
+        {
+            var v = data.GetVertex(i);
+            float r = 1.06f + facets.GetNoise3Dv(v) * 0.34f + ledges.GetNoise3D(v.X, v.Y * 2.6f, v.Z) * 0.26f;
+            data.SetVertex(i, v * Mathf.Clamp(r, 0.6f, 1.15f));
+        }
+        var mesh = new ArrayMesh();
+        data.CommitToSurface(mesh);
+        st.Clear();
+        st.CreateFrom(mesh, 0);
+        st.GenerateNormals();
+        return st.Commit();
+    }
+
     /// <summary>A palm leaf, one unit long along +X, arched, with a comb of leaflets on each side.</summary>
     public static ArrayMesh PalmLeaf()
     {

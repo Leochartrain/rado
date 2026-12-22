@@ -29,6 +29,7 @@ uniform float raft_radius = 0.0;
 uniform vec2 raft_tiles[64];
 uniform int raft_tile_count = 0;
 
+#include "water.gdshaderinc"
 varying vec3 wpos;
 varying float crest;
 
@@ -142,7 +143,7 @@ void fragment() {
 		ALBEDO = vec3(0.0);
 		SPECULAR = 0.0;
 		ROUGHNESS = 1.0;
-		EMISSION = mix(deep_color * 1.5 * water_light, sky * 0.35 + crest_color * water_light * 1.3, window)
+		EMISSION = mix(sea_color(0.22 + (nd.x + wn.x * 1.5) * 0.35) * 0.95, sky * 0.35 + crest_color * water_light * 1.3, window)
 			+ sun_light * glint * 0.8 + vec3(foam * 0.12) * water_light;
 	}
 }

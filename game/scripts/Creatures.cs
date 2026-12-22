@@ -36,7 +36,7 @@ public partial class SharkView : Node3D
     }
 }
 
-/// <summary>Gulls and rays.</summary>
+/// <summary>Gulls, rays, the turtle and the whale.</summary>
 public partial class AnimalsView : Node3D
 {
     sealed class Body
@@ -48,11 +48,38 @@ public partial class AnimalsView : Node3D
         public float Beat, Yaw;
     }
     readonly Dictionary<int, Body> _bodies = [];
+    sealed class Swimmer { public required Node3D Root; public ShaderMaterial? Skin; public Node3D[] Flippers = []; public float Phase, Yaw; }
+    readonly Dictionary<int, Swimmer> _swimmers = [];
+
+    void SyncSwimmer(Animal a, float dt)
+    {
+        if (!_swimmers.TryGetValue(a.Id, out var b))
+        {
+            b = _swimmers[a.Id] = a.Kind == AnimalKind.Whale ? new Swimmer { Root = SeaLife.Whale(out var skin), Skin = skin } : new Swimmer { Root = SeaLife.Turtle(out var f), Flippers = f };
+            AddChild(b.Root);
+        }
+        bool whale = a.Kind == AnimalKind.Whale;
+        b.Root.Visible = a.State != AnimalState.Away;
+        if (!b.Root.Visible) return;
+        var v = a.Velocity.G();
+        float speed = v.Length(), flat = new Vector2(v.X, v.Z).Length();
+        if (flat > 0.05f) b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(-v.X, -v.Z), Mathf.Min(1, dt * (whale ? 0.8f : 2)));
+        b.Phase = (b.Phase + dt * (whale ? 1.25f : 1.4f + speed * 1.2f)) % Mathf.Tau;
+        b.Skin?.SetShaderParameter("phase", b.Phase);
+        for (int i = 0; i < b.Flippers.Length; i++)
+        {
+            float s = i % 2 == 0 ? -1 : 1, p = b.Phase - (i < 2 ? 0 : 1.6f);
+            // Down and back together, then a slow return.
+            b.Flippers[i].Rotation = i < 2 ? new Vector3(Mathf.Cos(p) * 0.35f, s * Mathf.Sin(p) * -0.30f, s * Mathf.Sin(p) * 0.75f) : new Vector3(0, s * Mathf.Sin(p) * 0.25f, s * Mathf.Sin(p) * 0.25f);
+        }
+        b.Root.Transform = new Transform3D(new Basis(Vector3.Up, b.Yaw) * new Basis(Vector3.Right, Mathf.Atan2(v.Y, flat + 0.2f) * 0.8f), a.Position.G());
+    }
 
     public void Sync(World w, float dt)
     {
         foreach (var a in w.Fauna.Animals)
         {
+            if (a.Kind is AnimalKind.Turtle or AnimalKind.Whale) { SyncSwimmer(a, dt); continue; }
             if (!_bodies.TryGetValue(a.Id, out var b)) _bodies[a.Id] = b = a.Kind == AnimalKind.Ray ? Ray() : Gull();
             var v = a.Velocity.G();
             bool still = a.State is AnimalState.OnCrate or AnimalState.OnRaft;
@@ -138,98 +165,4 @@ public partial class AnimalsView : Node3D
             Mats.Part(root, Shapes.Tube([new(s * 0.13f, 0, -0.45f), new(s * 0.15f, -0.01f, -0.58f), new(s * 0.11f, -0.02f, -0.68f)], [0.03f, 0.025f, 0.010f], 8), Mats.Std(back, 0.5f));
         return new Body { Root = root, Wings = wings, Skin = skin };
     }
-}
-
-/// <summary>Sand, rocks and weed under the raft. Follows the camera; everything is placed from world coordinates.</summary>
-public partial class SeabedView : Node3D
-{
-    const float Cell = 7;
-    const int Reach = 7;
-    readonly ShaderMaterial _sand = new() { Shader = GD.Load<Shader>("res://shaders/seabed.gdshader") };
-    readonly ShaderMaterial _weed = new() { Shader = GD.Load<Shader>("res://shaders/weed.gdshader") };
-    MeshInstance3D _floor = null!;
-    MultiMesh _rocks = null!, _weeds = null!;
-    Vector2I _at = new(int.MinValue, 0);
-
-    public override void _Ready()
-    {
-        _sand.SetShaderParameter("sand_diff", Models.Tex("sand/diff.jpg"));
-        _sand.SetShaderParameter("sand_nor", Models.Tex("sand/nor.jpg"));
-        _sand.SetShaderParameter("noise", Mats.Noise);
-        AddChild(_floor = new MeshInstance3D
-        {
-            Mesh = new PlaneMesh { Size = new Vector2(280, 280), SubdivideWidth = 139, SubdivideDepth = 139 }, MaterialOverride = _sand,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-140, -22, -140), new Vector3(280, 14, 280)),
-        });
-        var stone = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.36f, 0.33f, 0.29f), Roughness = 1, Uv1Triplanar = true, Uv1Scale = Vector3.One * 0.8f, AlbedoTexture = Models.Tex("sand/diff.jpg"),
-            NormalEnabled = true, NormalTexture = Models.Tex("sand/nor.jpg"), NormalScale = 1.5f,
-        };
-        _rocks = Many(Shapes.Lump(4, 0.75f, new Vector3(1, 0.62f, 0.85f)), stone);
-        _weeds = Many(Weed(), _weed);
-    }
-
-    MultiMesh Many(Mesh mesh, Material mat)
-    {
-        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = (2 * Reach + 1) * (2 * Reach + 1) * 3 };
-        AddChild(new MultiMeshInstance3D
-        {
-            Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, TopLevel = true,
-            CustomAabb = new Aabb(new Vector3(-1e5f, -25, -1e5f), new Vector3(2e5f, 25, 2e5f)),
-        });
-        return mm;
-    }
-
-    /// <summary>A tuft of ribbons, one unit tall.</summary>
-    public static ArrayMesh Weed()
-    {
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        int n = 0;
-        for (int b = 0; b < 7; b++)
-        {
-            float a = b * 2.4f, r = 0.05f + b * 0.018f, tall = 0.55f + (b * 37 % 10) * 0.045f;
-            var o = new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
-            var side = new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a));
-            for (int i = 0; i <= 6; i++)
-            {
-                float k = i / 6f, w = 0.022f * (1 - k * k);
-                foreach (float s in new[] { -1f, 1f }) { st.SetUV(new Vector2(s * 0.5f + 0.5f, k)); st.AddVertex(o * (1 + k * 1.5f) + side * s * w + Vector3.Up * k * tall); }
-                if (i < 6) foreach (int v in new[] { 0, 1, 2, 2, 1, 3 }) st.AddIndex(n + i * 2 + v);
-            }
-            n += 14;
-        }
-        st.GenerateNormals();
-        return st.Commit();
-    }
-
-    public void Sync(Vector3 cam, float time)
-    {
-        _sand.SetShaderParameter("caustic_time", time);
-        _weed.SetShaderParameter("time", time);
-        _floor.GlobalPosition = new Vector3(Mathf.Snapped(cam.X, 2f), 0, Mathf.Snapped(cam.Z, 2f));
-        var at = new Vector2I(Mathf.FloorToInt(cam.X / Cell), Mathf.FloorToInt(cam.Z / Cell));
-        if (at == _at) return;
-        _at = at;
-        int rock = 0, weed = 0;
-        for (int x = at.X - Reach; x <= at.X + Reach; x++)
-            for (int z = at.Y - Reach; z <= at.Y + Reach; z++)
-            {
-                var rng = new Random(HashCode(x, z));
-                float U() => (float)rng.NextDouble();
-                bool reef = U() < 0.45f;
-                Transform3D Place(float size, Vector3 squash)
-                {
-                    float px = (x + U()) * Cell, pz = (z + U()) * Cell;
-                    return new Transform3D(new Basis(Vector3.Up, U() * Mathf.Tau).Scaled(squash * size), new Vector3(px, Rado.Sim.Sea.Seabed.HeightAt(px, pz) - 0.05f, pz));
-                }
-                for (int i = 0; i < 3; i++) if (reef && U() < 0.6f) _rocks.SetInstanceTransform(rock++, Place(0.25f + U() * U() * 1.6f, Vector3.One));
-                for (int i = 0; i < 3; i++) if (U() < (reef ? 0.8f : 0.2f)) { float s = 1 + U() * 3; _weeds.SetInstanceTransform(weed++, Place(s, new Vector3(1.3f / Mathf.Sqrt(s), 1, 1.3f / Mathf.Sqrt(s)))); }
-            }
-        _rocks.VisibleInstanceCount = rock;
-        _weeds.VisibleInstanceCount = weed;
-    }
-
-    static int HashCode(int x, int z) => unchecked(x * 73856093 ^ z * 19349663);
 }

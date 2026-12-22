@@ -17,6 +17,9 @@ public partial class Main
     GpuParticles3D _rain = null!, _motes = null!;
     Vector2 _drift, _cloudShift = new(0.13f, 0.4f);
     float _skyIn;
+
+    /// <summary>Same as sea_color in shaders/water.gdshaderinc, for the engine fog.</summary>
+    static Color SeaColor(Color glow, float depth) => new(glow.R * 0.05f * Mathf.Exp(-0.150f * depth), glow.G * 0.46f * Mathf.Exp(-0.056f * depth), glow.B * 0.56f * Mathf.Exp(-0.036f * depth));
     bool _wasUnder;
 
     void BuildSky()
@@ -142,7 +145,10 @@ public partial class Main
         _sun.RotationDegrees = night ? new Vector3(-48, 40, 0) : new Vector3(-Mathf.Max(2.5f, elev * 62), az, 0);
         _sun.LightColor = night ? new Color(0.55f, 0.68f, 0.9f) : new Color(1f, 0.55f, 0.28f).Lerp(new Color(1f, 0.95f, 0.86f), day);
         float energy = (night ? 0.42f : Mathf.Lerp(0.5f, 1.35f, day)) * Mathf.Lerp(1, 0.25f, grey);
-        _sun.LightEnergy = energy * (under ? Mathf.Exp(-depth * 0.045f) : 1);
+        // Red goes first, then green: the same loss as sea_light in water.gdshaderinc.
+        float down = Mathf.Max(depth, 0);
+        _sun.LightEnergy = energy;
+        if (under) { var s = _sun.LightColor.SrgbToLinear(); _sun.LightColor = new Color(s.R * Mathf.Exp(-0.100f * down), s.G * Mathf.Exp(-0.042f * down), s.B * Mathf.Exp(-0.026f * down)).LinearToSrgb(); }
 
         Color Mix(Color n, Color g, Color d)
         {
@@ -167,13 +173,13 @@ public partial class Main
 
         // --- Light available in the water, then fog: sea haze above, blue water below
         var tint = new Color(0.05f, 0.075f, 0.11f).Lerp(new Color(0.55f, 0.42f, 0.36f), Mathf.Clamp(gold + day, 0, 1)).Lerp(new Color(0.95f, 1f, 1f), day) * Mathf.Lerp(1, 0.5f, grey);
-        var glow = tint * (under ? Mathf.Exp(-depth * 0.045f) : 1);
+        var glow = tint;
         if (under)
         {
-            _env.FogLightColor = new Color(0.05f, 0.47f, 0.58f);
-            _env.FogLightEnergy = glow.Luminance * 1.05f;
-            _env.FogDensity = 0.042f;
-            _env.FogSkyAffect = 1;
+            _env.FogLightColor = SeaColor(glow, down).LinearToSrgb();
+            _env.FogLightEnergy = 1;
+            _env.FogDensity = 0.030f;
+            _env.FogSkyAffect = 0;
             _env.FogAerialPerspective = 0;
         }
         else
@@ -184,7 +190,12 @@ public partial class Main
             _env.FogSkyAffect = Mathf.Clamp(0.12f + look.Fog * 0.85f, 0, 1);
             _env.FogAerialPerspective = 0.7f * (1 - look.Fog);
         }
-        if (under != _wasUnder) { _wasUnder = under; _motes.Restart(); }
+        var haze = _env.FogLightColor.SrgbToLinear() * _env.FogLightEnergy;
+        RenderingServer.GlobalShaderParameterSet("sea_under", under ? 1f : 0f);
+        RenderingServer.GlobalShaderParameterSet("sea_cam_depth", down);
+        RenderingServer.GlobalShaderParameterSet("sea_glow", new Vector3(glow.R, glow.G, glow.B));
+        RenderingServer.GlobalShaderParameterSet("sea_haze", new Vector4(haze.R, haze.G, haze.B, under ? 0 : _env.FogDensity));
+        if (under != _wasUnder) { _wasUnder = under; _skyIn = 0; _motes.Restart(); }
         _motes.Emitting = under;
         _motes.GlobalPosition = cam;
         _motes.Visible = under;
@@ -206,7 +217,7 @@ public partial class Main
         var sun = _sun.LightColor.SrgbToLinear() * _sun.LightEnergy;
         _seaMat.SetShaderParameter("sun_dir", _sun.GlobalBasis.Z);
         _seaMat.SetShaderParameter("sun_light", new Vector3(sun.R, sun.G, sun.B));
-        _seaMat.SetShaderParameter("water_light", new Vector3(glow.R, glow.G, glow.B));
+        _seaMat.SetShaderParameter("water_light", new Vector3(glow.R, glow.G, glow.B) * (under ? Mathf.Exp(-down * 0.045f) : 1));
         _seaMat.SetShaderParameter("amplitude", _world.Waves.Amplitude);
         _seaMat.SetShaderParameter("sim_time", _world.WaveTime);
         _seaMat.SetShaderParameter("drift", _drift);
@@ -219,7 +230,9 @@ public partial class Main
         _seaMat.SetShaderParameter("raft_transform", new Projection(_raft.GlobalTransform));
         _seaMat.SetShaderParameter("raft_inverse", new Projection(_raft.GlobalTransform.AffineInverse()));
         _seaMat.SetShaderParameter("raft_radius", _world.Raft.Radius);
-        _seabed.Sync(cam, (float)(wt % 3600));
+        _seabed.Sync(_world, cam, (float)(wt % 3600));
         _reef.Sync(_world.Reef, cam);
+        _wrecks.Sync(_world, cam, (float)(wt % 3600));
+        _shoals.Sync(_world, cam, _paused ? 0 : dt);
     }
 }

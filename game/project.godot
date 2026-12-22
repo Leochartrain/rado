@@ -25,6 +25,25 @@ project/assembly_name="Rado"
 
 common/physics_ticks_per_second=60
 
+[shader_globals]
+
+sea_under={
+"type": "float",
+"value": 0.0
+}
+sea_cam_depth={
+"type": "float",
+"value": 0.0
+}
+sea_glow={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+sea_haze={
+"type": "vec4",
+"value": Vector4(0.6, 0.75, 0.8, 0.001)
+}
+
 [rendering]
 
 rendering_device/driver.windows="vulkan"

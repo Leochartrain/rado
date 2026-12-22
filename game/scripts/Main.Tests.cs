@@ -31,6 +31,25 @@ public partial class Main
     {
         if (_args.TryGetValue("weather", out var kind)) _world.StageWeather(Enum.Parse<WeatherKind>(kind));
         if (_args.ContainsKey("swim")) _world.StageSwimmer(ArgF("swim", 0), ArgF("away", 3));
+        // --dive=x,z,above and --wreck=angle,distance,above (the first wreck, camera to be aimed with --yaw).
+        float[] F(string k) => _args[k].Split(',').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        if (_args.ContainsKey("dive")) { var d = F("dive"); _world.StageDive(d[0], d[1], d[2]); }
+        if (_args.ContainsKey("wreck"))
+        {
+            var (d, w) = (F("wreck"), _world.Wrecks.InCell(0, 0)!);
+            float a = Mathf.DegToRad(d[0]);
+            _world.StageDive(w.Position.X + Mathf.Sin(a) * d[1], w.Position.Z + Mathf.Cos(a) * d[1], d[2]);
+            GD.Print($"wreck {w.Position} standing={w.Standing} mast={w.Mast}");
+        }
+        if (_args.ContainsKey("hold")) // inside the hull: a place in the ship's own axes, looking toward the stern
+        {
+            var (d, p) = (F("hold"), _world.Wrecks.InCell(0, 0)!.Parts[0]);
+            var (at, to) = (p.ToWorld(new N.Vector3(d[0], d[1], d[2])), p.ToWorld(new N.Vector3(d[0] - 1, d[1], d[2])));
+            _world.StageDive(at.X, at.Z, at.Y - Rado.Sim.Sea.Seabed.HeightAt(at.X, at.Z));
+            _yaw = Mathf.Atan2(at.X - to.X, at.Z - to.Z);
+        }
+        if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, 1.5f, -13), new N.Vector3(2.4f, 0, 0.1f));
+        if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
         if (_args.ContainsKey("shark")) _world.StageShark();
         if (_args.ContainsKey("animals")) _world.StageAnimals();
     }

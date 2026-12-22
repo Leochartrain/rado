@@ -219,5 +219,12 @@
   "act.Hammer": "Marteau",
   "act.Paddle": "Pagaie",
   "act.Drink": "Boire",
-  "act.Eat": "Manger"
+  "act.Eat": "Manger",
+  "item.Gear": "Engrenage de laiton",
+  "hint.cache": "[<Use>] Ouvrir le coffre",
+  "ev.CacheOpened": "Coffre ouvert",
+  "ev.SharkLost": "Le requin t'a perdu dans les algues",
+  "ev.Stung": "Une méduse t'a piqué !",
+  "ev.WhalePasses": "Une baleine passe près du radeau",
+  "ev.WreckNear": "Une épave dort sous tes pieds"
 }

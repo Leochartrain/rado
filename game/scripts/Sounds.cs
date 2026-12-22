@@ -44,6 +44,13 @@ public partial class Sounds : Node
         _bank["hurt"] = Make(0.5, (t, _) => { s += (Noise() - s) * 0.12; return (Math.Sin(t * Math.Tau * 62) * 0.8 + s) * Math.Exp(-t * 7); });
         _bank["dread"] = Make(2.4, (t, _) => (Math.Sin(t * Math.Tau * 49) + Math.Sin(t * Math.Tau * 51.9)) * 0.32 * Math.Sin(Math.PI * t / 2.4));
         _bank["gull"] = Make(0.9, (t, _) => { double p = t % 0.3; return Math.Tanh(2.2 * Math.Sin(p * Math.Tau * (1150 - 1300 * p))) * Math.Sin(Math.PI * Math.Min(1, p / 0.24)) * 0.16; });
+        double song = 0;
+        _bank["whale"] = Make(5.5, (t, _) =>
+        {
+            double f = 95 + 60 * Math.Sin(t * 1.1) + 45 * Math.Sin(t * 2.3 + 1);
+            song += f / Rate * Math.Tau;
+            return (Math.Sin(song) * 0.6 + Math.Sin(song * 2) * 0.22 + Math.Sin(song * 3.01) * 0.08) * Math.Sin(Math.PI * t / 5.5) * (0.65 + 0.35 * Math.Sin(t * 3.4)) * 0.5;
+        });
         double r1 = 0;
         _bank["rain"] = Make(4, (_, _) => { double n = Noise(); r1 += (n - r1) * 0.55; return (n - r1) * 0.28 + r1 * 0.12; }, loop: true);
 
