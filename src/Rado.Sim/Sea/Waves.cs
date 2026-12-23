@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.Intrinsics;
 
 namespace Rado.Sim.Sea;
 
@@ -26,7 +27,9 @@ public sealed class Waves
     public const float LoopSeconds = 600f;
 
     readonly GerstnerWave[] _waves;
-    readonly (float k, float omega, float a)[] _known; // K, Omega and amplitude never change: this runs thousands of times a second
+    /// <summary>The same waves four by four: this formula runs thousands of times a second. Missing ones have no height.</summary>
+    readonly record struct Four(Vector128<float> DirX, Vector128<float> DirZ, Vector128<float> K, Vector128<float> Omega, Vector128<float> High);
+    readonly Four[] _fours;
     public IReadOnlyList<GerstnerWave> List => _waves;
     public float Amplitude { get; set; } = 1f;
 
@@ -37,7 +40,11 @@ public sealed class Waves
             var d = Vector2.Normalize(new Vector2(w.DirX, w.DirZ));
             return w with { DirX = d.X, DirZ = d.Y };
         }).ToArray();
-        _known = [.. _waves.Select(w => (w.K, w.Omega, w.Steepness / w.K))];
+        _fours = [.. _waves.Chunk(4).Select(c =>
+        {
+            Vector128<float> Pack(Func<GerstnerWave, float> of) => Vector128.Create([.. c.Select(of), .. new float[4 - c.Length]]);
+            return new Four(Pack(w => w.DirX), Pack(w => w.DirZ), Pack(w => w.K), Pack(w => w.Omega), Pack(w => w.Steepness / w.K));
+        })];
         if (_waves.Length is 0 or > MaxWaves) throw new ArgumentException($"1..{MaxWaves} waves expected");
         if (_waves.Sum(w => w.Steepness) > 1f) throw new ArgumentException("Total steepness must be <= 1 (no loops)");
     }
@@ -53,18 +60,17 @@ public sealed class Waves
     /// <summary>Displacement of the undisturbed surface point (x, z) at time t.</summary>
     public Vector3 Displacement(float x, float z, float t)
     {
-        var d = Vector3.Zero;
-        for (int i = 0; i < _waves.Length; i++)
+        float dx = 0, dy = 0, dz = 0;
+        var (vx, vz, vt, amplitude) = (Vector128.Create(x), Vector128.Create(z), Vector128.Create(t), Vector128.Create(Amplitude));
+        foreach (ref readonly var q in _fours.AsSpan())
         {
-            ref readonly var w = ref _waves[i];
-            var (k, omega, high) = _known[i];
-            var (s, c) = MathF.SinCos(k * (w.DirX * x + w.DirZ * z) - omega * t);
-            float a = high * Amplitude;
-            d.X += w.DirX * a * c;
-            d.Y += a * s;
-            d.Z += w.DirZ * a * c;
+            var (s, c) = Vector128.SinCos(q.K * (q.DirX * vx + q.DirZ * vz) - q.Omega * vt);
+            var a = q.High * amplitude;
+            dx += Vector128.Sum(q.DirX * a * c);
+            dy += Vector128.Sum(a * s);
+            dz += Vector128.Sum(q.DirZ * a * c);
         }
-        return d;
+        return new(dx, dy, dz);
     }
 
     /// <summary>Water height at world (x, z): inverts the horizontal Gerstner shift by fixed-point iteration.</summary>
