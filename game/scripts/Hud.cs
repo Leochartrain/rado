@@ -164,7 +164,7 @@ public partial class Hud : CanvasLayer
     }
 
     public static string CostText(World w, IReadOnlyList<(Item item, int n)> cost, string between = " · ") =>
-        string.Join(between, cost.Select(c => $"{w.Inventory[c.item]}/{c.n} {T("item." + c.item).ToLowerInvariant()}"));
+        w.Free ? T("craft.free") : string.Join(between, cost.Select(c => $"{w.Inventory[c.item]}/{c.n} {T("item." + c.item).ToLowerInvariant()}"));
 
 
     static VBoxContainer Panel(Control parent, float width)
@@ -325,6 +325,7 @@ public partial class Hud : CanvasLayer
             if (_now > _pageUntil || System.Numerics.Vector3.Distance(w.Player.Eyes, _pageAt.Value) > 0.7f) { _page.QueueFree(); _page = null; }
         }
         var s = w.Survival;
+        _needsView.Visible = !w.Free;
         _needsView.Refresh(s, (float)delta);
         _breathBox.Visible = s.Breath < 99.5f;
         _breath.Value = s.Breath;
@@ -352,7 +353,7 @@ public partial class Hud : CanvasLayer
             foreach (var (p, (pick, cost)) in _pieces)
             {
                 cost.Text = CostText(w, Recipes.Cost(p), "\n");
-                pick.Modulate = w.Inventory.Has(Recipes.Cost(p)) ? Colors.White : new Color(1, 1, 1, 0.5f);
+                pick.Modulate = w.Affords(Recipes.Cost(p)) ? Colors.White : new Color(1, 1, 1, 0.5f);
             }
         RefreshBag(w, (float)delta);
         // Textures finish loading during the first frames: take the pictures again for a moment.

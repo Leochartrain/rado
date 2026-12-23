@@ -215,7 +215,7 @@ public sealed class Fauna(World world)
                 Steer(a, raft + around * (16 + a.Id % 4 * 4) + new Vector3(0, height, 0), 8.5f, 1.5f, dt, Carry);
                 if (a.Timer > 0) break;
                 a.Timer = rng.Range(25, 60);
-                if (RaidIn <= 0 && !a.Tame && Exposed.OrderBy(_ => rng.Unit()).FirstOrDefault() is { } bed)
+                if (RaidIn <= 0 && !world.Calm && !a.Tame && Exposed.OrderBy(_ => rng.Unit()).FirstOrDefault() is { } bed)
                 {
                     RaidIn = rng.Range(110, 220);
                     (a.Prey, a.State, a.Perch) = (bed, AnimalState.ToRaft, bed.At + Vector3.UnitY * bed.Bulk.High);
@@ -274,7 +274,7 @@ public sealed class Fauna(World world)
                     var gift = gifts[rng.Int(0, gifts.Length)];
                     if (world.Inventory.Add(gift) == 0) world.Events.Enqueue(new(GameEventKind.GullGift, gift, 1));
                 }
-                else if (near > 1.6f && world.Inventory.TryTake([(Item.Potato, 1)]))
+                else if (near > 1.6f && !world.Calm && world.Inventory.TryTake([(Item.Potato, 1)]))
                     world.Events.Enqueue(new(GameEventKind.GullStole));
                 TakeOff(a, rng);
                 break;

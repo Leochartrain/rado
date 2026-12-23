@@ -579,5 +579,16 @@
   "ev.Invigorated.Mending": "D'aplomb : tes blessures se referment vite pendant {0} min",
   "ev.NoPot": "Il faut une marmite libre à portée",
   "ev.GullOnCrops": "Une mouette s'attaque à tes cultures ! Approche-toi pour la chasser",
-  "ev.GullAteCrop": "La mouette a dévoré un plant. Un épouvantail les tiendrait à distance"
+  "ev.GullAteCrop": "La mouette a dévoré un plant. Un épouvantail les tiendrait à distance",
+  "menu.mode": "Mode de jeu",
+  "mode.Survival": "Survie",
+  "mode.Peaceful": "Paisible",
+  "mode.Creative": "Créatif",
+  "mode.about.Survival": "Le requin, la faim et la soif. Tout se gagne.",
+  "mode.about.Peaceful": "Rien n'attaque et rien ne vole. Il faut quand même boire et manger.",
+  "mode.about.Creative": "Tout est gratuit et connu, aucun besoin. Deux appuis rapides sur [<Up>] pour voler.",
+  "mode.now.Survival": "Mode survie : le requin a faim, et toi aussi",
+  "mode.now.Peaceful": "Mode paisible : plus rien n'attaque",
+  "mode.now.Creative": "Mode créatif : tout est gratuit. Deux appuis rapides sur [<Up>] pour voler, [<Dive>] pour descendre",
+  "craft.free": "gratuit"
 }

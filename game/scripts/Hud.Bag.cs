@@ -462,7 +462,7 @@ public partial class Hud
     {
         foreach (var (r, (pick, state)) in _recipes)
         {
-            bool known = w.Knows(r), can = known && w.Inventory.Has(Recipes.Cost(r));
+            bool known = w.Knows(r), can = known && w.Affords(Recipes.Cost(r));
             state.Text = !known ? "?" : can ? "●" : "";
             state.Modulate = can ? Saffron : Colors.White;
             pick.Modulate = known ? Colors.White : new Color(1, 1, 1, 0.45f);
@@ -472,14 +472,14 @@ public partial class Hud
         {
             var (_, _, _, count) = _needs[i];
             int have = w.Inventory[cost[i].item];
-            count.Text = $"{have} / {cost[i].n}";
-            count.Modulate = have >= cost[i].n ? Leaf : Coral;
+            count.Text = w.Free ? T("craft.free") : $"{have} / {cost[i].n}";
+            count.Modulate = w.Free || have >= cost[i].n ? Leaf : Coral;
         }
         bool knows = w.Knows(_picked);
         _bigAbout.Text = knows ? T("make." + _picked) : T("craft.locked", string.Join(", ", Recipes.Study(_picked).Where(i => !w.Studied.Contains(i)).Select(i => T("item." + i).ToLowerInvariant())));
         bool dish = Recipes.Page(_picked) == Craftbook.Cooking, pot = !dish || w.FreePot != null;
         _make.Text = T(!knows ? "craft.unknown" : Recipes.Places(_picked) != Station.None ? "craft.place" : !dish ? "craft.make" : pot ? "craft.cook" : "craft.nopot");
-        _make.Disabled = !knows || !pot || !w.Inventory.Has(cost);
+        _make.Disabled = !knows || !pot || !w.Affords(cost);
     }
 
     void RefreshStudy(World w)

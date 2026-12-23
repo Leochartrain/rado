@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using Godot;
+using Rado.Sim;
 using static Rado.Client.Txt;
 
 namespace Rado.Client;
@@ -8,6 +10,9 @@ namespace Rado.Client;
 public partial class PauseMenu(Settings settings) : CanvasLayer
 {
     public event Action? Resumed, NewGame, Quit, Changed;
+    public event Action<Mode>? ModeChosen;
+    OptionButton _mode = null!;
+    Label _aboutMode = null!;
     Button _new = null!;
     VBoxContainer _main = null!, _page = null!;
     CenterContainer _center = null!;
@@ -30,6 +35,11 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
         Title(_main, T("title"), 72);
         Button(_main, "menu.resume", () => Resumed?.Invoke());
         Button(_main, "menu.settings", () => ShowSettings(true));
+        _mode = Choice(_main, "menu.mode", [.. Enum.GetNames<Mode>().Select(m => "mode." + m)], 0, i => { TellMode((Mode)i); ModeChosen?.Invoke((Mode)i); });
+        _mode.CustomMinimumSize = new Vector2(230, 46);
+        _aboutMode = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(460, 48), Modulate = new Color(1, 1, 1, 0.7f) };
+        _aboutMode.AddThemeFontSizeOverride("font_size", 17);
+        _main.AddChild(_aboutMode);
         _new = Button(_main, "menu.new", () =>
         {
             if (!_confirm) { _confirm = true; _new.Text = T("menu.new.confirm"); return; }
@@ -161,9 +171,13 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
         if (!on) settings.Save();
     }
 
-    public void Open(bool open)
+    void TellMode(Mode mode) => _aboutMode.Text = T("mode.about." + mode);
+
+    public void Open(bool open, Mode mode)
     {
         Visible = open;
+        _mode.Selected = (int)mode;
+        TellMode(mode);
         _confirm = false;
         _new.Text = T("menu.new");
         ShowSettings(false);
@@ -211,13 +225,14 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
         Row(parent, key, out _).AddChild(c);
     }
 
-    static void Choice(Control parent, string key, string[] names, int value, Action<int> set)
+    static OptionButton Choice(Control parent, string key, string[] names, int value, Action<int> set)
     {
         var o = new OptionButton { CustomMinimumSize = new Vector2(170, 0), FocusMode = Control.FocusModeEnum.None };
         foreach (var n in names) o.AddItem(T(n));
         o.Selected = value;
         o.ItemSelected += i => set((int)i);
         Row(parent, key, out _).AddChild(o);
+        return o;
     }
 
     static void Slider(Control parent, string key, float value, float min, float max, float shown, string unit, Action<float> set)

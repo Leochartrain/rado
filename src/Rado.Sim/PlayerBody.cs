@@ -28,10 +28,14 @@ public sealed class PlayerBody(World world)
     /// <summary>On foot on the island, or wading. Then Head is the eye position, and Velocity the walking speed.</summary>
     public bool Ashore { get; internal set; }
     public bool Aboard => !Swimming && !Ashore;
+    /// <summary>In creative play. Head leads, and Feet follow in the frame of the raft: one builds from the air.</summary>
+    public bool Flying { get; private set; }
+    /// <summary>The raft carries the body along.</summary>
+    public bool Carried => Aboard && !Flying;
     /// <summary>Under the feet of someone ashore, world.</summary>
     public Vector3 Ground => Head - Vector3.UnitY * EyeHeight;
     /// <summary>Eye position in the world, on deck or not.</summary>
-    public Vector3 Eyes => !Aboard ? Head : world.Raft.LocalToWorld(Feet) + Vector3.UnitY * EyeHeight;
+    public Vector3 Eyes => !Carried ? Head : world.Raft.LocalToWorld(Feet) + Vector3.UnitY * EyeHeight;
     /// <summary>Position in the raft plane, for everything that happens on deck.</summary>
     public Vector2 OnRaft
     {
@@ -51,7 +55,62 @@ public sealed class PlayerBody(World world)
         var view = i.ViewDirection;
         if (view.LengthSquared() < 1e-6f) view = Vector2.UnitX;
         view = Vector2.Normalize(view);
+        bool again = i.Up && !_up && _sinceUp < 0.32f;
+        _sinceUp = i.Up && !_up ? 0 : _sinceUp + dt;
+        _up = i.Up;
+        if (Flying ? again || !world.Free : again && world.Free && Submersion < 0.6f) { TakeWing(!Flying); _sinceUp = 9; }
+        if (Flying) { Fly(dt, i, view); return; }
         if (Swimming) Swim(dt, i, view); else if (Ashore) Stroll(dt, i, view); else Walk(dt, i, view);
+    }
+
+    // --- Air ------------------------------------------------------------------------------------
+
+    bool _up;
+    float _sinceUp = 9;
+
+    void TakeWing(bool on)
+    {
+        if (on)
+        {
+            Head = Eyes + Vector3.UnitY * (Swimming ? 0.6f : 0);
+            (Flying, Swimming, Ashore, Rungs, InWater, FallSpeed, Velocity) = (true, false, false, null, 0, 0, Vector3.Zero);
+            return;
+        }
+        (Flying, FallSpeed, Velocity) = (false, 0, Vector3.Zero);
+        Feet = world.Raft.WorldToLocal(Head - Vector3.UnitY * EyeHeight);
+        // Falling on an island is walking on it, from high up.
+        if (world.Island.HeightAt(Head.X, Head.Z) > -WadeIn && world.Raft.GroundAt(Feet.X, Feet.Z, Feet.Y, 0.05f) == null) Ashore = true;
+    }
+
+    internal void StageWing(Vector3 at) { TakeWing(true); Head = at; }
+
+    /// <summary>Slow and along with the raft when close to it, fast far from it. Coming down on something ends the flight.</summary>
+    void Fly(float dt, in Intents i, Vector2 view)
+    {
+        var raft = world.Raft;
+        float away = Vector2.Distance(new(Head.X, Head.Z), new(raft.Position.X, raft.Position.Z)) - raft.Radius, far = Math.Clamp((away - 8) / 30, 0, 1);
+        var wish = new Vector3(view.X, 0, view.Y) * i.Move.Y + new Vector3(-view.Y, 0, view.X) * i.Move.X;
+        if (wish.LengthSquared() > 1) wish = Vector3.Normalize(wish);
+        wish *= float.Lerp(4.5f, 16, far);
+        wish.Y = (i.Up ? 1 : 0) - (i.Down ? 1 : 0);
+        wish.Y *= float.Lerp(3.2f, 9, far);
+        Velocity = Vector3.Lerp(Velocity, wish, MathF.Min(1, dt * 7));
+        Head += (Velocity + new Vector3(raft.Velocity.X, 0, raft.Velocity.Y) * (1 - far)) * dt;
+        var before = Feet;
+        Feet = raft.WorldToLocal(Head - Vector3.UnitY * EyeHeight);
+        if (raft.GroundAt(Feet.X, Feet.Z, before.Y, 0.05f) is { } floor && Feet.Y <= floor && before.Y >= floor - 0.3f && OnDeck(Feet.X, Feet.Z) && Velocity.Y < 0)
+        {
+            (Flying, FallSpeed, Feet) = (false, 0, Feet with { Y = floor });
+            return;
+        }
+        float land = world.Island.HeightAt(Head.X, Head.Z), sea = world.Waves.HeightAt(Head.X, Head.Z, world.WaveTime);
+        if (land > -WadeIn)
+        {
+            if (Ground.Y > land) return;
+            Flying = false;
+            Land(new Vector3(Head.X, land, Head.Z));
+        }
+        else if (Head.Y < sea + 0.1f) (Flying, Swimming, InWater, Head) = (false, true, 0, Head with { Y = sea + 0.05f });
     }
 
     // --- Deck -----------------------------------------------------------------------------------
@@ -332,7 +391,7 @@ public sealed class PlayerBody(World world)
 
     public void PutOnDeck(Vector2 p)
     {
-        (Swimming, Ashore, InWater, FallSpeed, Velocity, Rungs) = (false, false, 0, 0, Vector3.Zero, null);
+        (Swimming, Ashore, Flying, InWater, FallSpeed, Velocity, Rungs) = (false, false, false, 0, 0, Vector3.Zero, null);
         Feet = new Vector3(p.X, 0, p.Y);
     }
 

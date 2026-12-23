@@ -94,6 +94,7 @@ public partial class Main : Node3D
         if (_args.ContainsKey("selftest")) _store?.Archive(); // its own file, never the player's
         var loaded = _store?.Read();
         _world = loaded ?? new World(seed, ArgF("hour", 8f));
+        if (_args.TryGetValue("mode", out var mode)) _world.Play(Enum.Parse<Mode>(mode));
         // Looking where the raft goes: that is where everything comes from.
         var way = _world.Raft.Velocity.LengthSquared() > 0.01f ? _world.Raft.Velocity : _world.Wind.Direction;
         _yaw = _args.ContainsKey("yaw") ? Mathf.DegToRad(ArgF("yaw", 60)) : Mathf.Atan2(-way.X, -way.Y) - (_world.Player.Aboard ? _world.Raft.Yaw : 0);
@@ -117,6 +118,7 @@ public partial class Main : Node3D
             if (_args.ContainsKey("stand")) { var on = _args["stand"].Split(':'); _world.StagePlayer(new N.Vector3(on[0].ToFloat() * Square.Side, 0, on[1].ToFloat() * Square.Side)); }
         }
 
+        if (_args.TryGetValue("fly", out var air)) { var p = air.Split(':'); _world.StageFlight(new N.Vector3(p[0].ToFloat(), p[1].ToFloat(), p[2].ToFloat())); }
         BuildSky();
         BuildSea();
         AddChild(_seabed = new SeabedView());
@@ -148,6 +150,7 @@ public partial class Main : Node3D
         _menu.Resumed += () => Pause(false);
         _menu.Quit += Leave;
         _menu.Changed += Apply;
+        _menu.ModeChosen += m => { _world.Play(m); _hud.Say(T("mode.now." + m), 6); };
         _menu.NewGame += () => { _store?.Archive(); _store = null; _settings.Save(); GetTree().ReloadCurrentScene(); };
         GetTree().AutoAcceptQuit = false;
         if (loaded != null) { _hud.Say(T("save.loaded")); _hud.ToggleHelp(); }
@@ -184,7 +187,7 @@ public partial class Main : Node3D
         _cam.AddChild(_ropeLeft = new ArmModel(-1, new Vector3(0.40f, -0.85f, -0.40f), 0.0075f));
         BuildParticles();
         _cam.MakeCurrent();
-        _wasOff = !_world.Player.Aboard;
+        _wasOff = !_world.Player.Carried;
 
         _ghostMat = Mats.Std(new Color(0.95f, 0.65f, 0.2f), 0.8f, 0, 0.45f);
         if (_args.TryGetValue("piece", out var piece)) _piece = Enum.Parse<Piece>(piece);
@@ -199,13 +202,13 @@ public partial class Main : Node3D
             case "paddle": _world.Craft(Recipe.Paddle); Hold(Item.Paddle); break;
             case "study": _world.Craft(Recipe.Desk); _hud.InventoryOpen = true; _hud.Studying = true; break;
             case "rod": _world.Craft(Recipe.Rod); Hold(Item.Rod); _world.Fishing.Cast((-_cam.GlobalBasis.Z).S(), 0.3f); break;
-            case "keys": _menu.Open(true); _menu.OpenTab(2); break;
+            case "keys": _menu.Open(true, _world.Mode); _menu.OpenTab(2); break;
             case "spear": _world.Craft(Recipe.Spear); Hold(Item.Spear); break;
             case "dip": _world.Inventory.Add(Item.Bottle, 2); Hold(Item.Bottle); break;
             case "chest": _world.Craft(Recipe.Chest); if (_world.Raft.Fixtures.First(f => f.Store != null).Store is { } full) { foreach (var i in Items.Loose.Take(12)) full.Add(i, 7 + (int)i); _hud.OpenChest(full, T("recipe.Chest")); } break;
             case "bundle": _world.StageBundle(4); break;
-            case "pause": _menu.Open(true); break;
-            case "settings": _menu.Open(true); _menu.ShowSettings(true); break;
+            case "pause": _menu.Open(true, _world.Mode); break;
+            case "settings": _menu.Open(true, _world.Mode); _menu.ShowSettings(true); break;
         }
         if (_args.TryGetValue("placing", out var inHand)) (_placing, _spin) = (Enum.Parse<Recipe>(inHand.Split(':')[0]), inHand.Contains(':') ? Mathf.DegToRad(inHand.Split(':')[1].ToFloat()) : 0);
         if (Automated && _args.ContainsKey("nohelp")) _hud.ToggleHelp();
@@ -373,7 +376,7 @@ public partial class Main : Node3D
         _paused = on;
         _hud.InventoryOpen = _hud.PiecesOpen = _hud.Chart.Visible = false;
         _placing = null;
-        _menu.Open(on);
+        _menu.Open(on, _world.Mode);
         _waitRelease = true;
         if (on) SaveNow(); else _settings.Save();
         FreeMouse(on);
@@ -520,7 +523,7 @@ public partial class Main : Node3D
             strides = true;
             if ((int)was != (int)_step) _sounds.Play(player.Ground.Y < 0.05f ? "wade" : _world.Island.Inland(player.Ground.X, player.Ground.Z) > 9 ? "leaves" : "sand", -20);
         }
-        else if (player.Aboard && player.FallSpeed == 0 && move != Vector2.Zero && (player.Rungs != null ? Mathf.Abs(player.Feet.Y - high) : N.Vector2.Distance(before, player.OnRaft)) > 0.01f)
+        else if (player.Carried && player.FallSpeed == 0 && move != Vector2.Zero && (player.Rungs != null ? Mathf.Abs(player.Feet.Y - high) : N.Vector2.Distance(before, player.OnRaft)) > 0.01f)
         {
             float was = _step;
             _step += player.Rungs != null ? Mathf.Abs(player.Feet.Y - high) / 0.52f : N.Vector2.Distance(before, player.OnRaft) / 1.25f; // a rung at a time
@@ -535,7 +538,7 @@ public partial class Main : Node3D
         _shark.Sync(_world.Shark, (float)delta);
         Bleed(false);
         _animals.Sync(_world, (float)delta);
-        if (player.Aboard == _wasOff) ChangeElement();
+        if (player.Carried == _wasOff) ChangeElement();
         LandSounds((float)delta);
     }
 
@@ -597,7 +600,7 @@ public partial class Main : Node3D
     /// <summary>Deck to water, to land, or back: the view keeps its direction, and the eyes glide to their new place.</summary>
     void ChangeElement()
     {
-        _wasOff = !_world.Player.Aboard;
+        _wasOff = !_world.Player.Carried;
         _yaw += _wasOff ? RaftYaw : -RaftYaw;
         _eyeShift = _cam.GlobalPosition - _world.Player.Eyes.G();
         if (_eyeShift.Length() > 4) _eyeShift = Vector3.Zero;
@@ -767,7 +770,7 @@ public partial class Main : Node3D
             _body.GlobalTransform = new Transform3D(new Basis(Vector3.Up, _yaw) * new Basis(Vector3.Back, sway), player.Head.G() + _eyeShift);
             _cam.Position = Vector3.Zero;
         }
-        else if (player.Ashore)
+        else if (!player.Carried)
         {
             _body.GlobalTransform = new Transform3D(new Basis(Vector3.Up, _yaw), player.Head.G() + _eyeShift);
             _cam.Position = gait;
@@ -986,12 +989,12 @@ public partial class Main : Node3D
         {
             _ghost.Position = _place.G();
             _ghost.Rotation = new Vector3(0, station switch { Station.Streamer or Station.Flag => 0, Station.Sail => -_world.Raft.SailTurnFor(_world.Wind.Direction), _ => -Facing }, 0);
-            ok = _fits && _world.Inventory.Has(Recipes.Cost(_placing!.Value));
+            ok = _fits && _world.Affords(Recipes.Cost(_placing!.Value));
         }
         else
         {
             _ghost.Transform = RaftView.Place(_aimSpot!.Value);
-            ok = _world.Inventory.Has(Recipes.Cost(_piece));
+            ok = _world.Affords(Recipes.Cost(_piece));
         }
         _ghostMat.AlbedoColor = ok ? new Color(0.95f, 0.68f, 0.2f, 0.5f) : new Color(0.85f, 0.25f, 0.2f, 0.4f);
     }

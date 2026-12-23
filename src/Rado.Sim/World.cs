@@ -23,6 +23,9 @@ public sealed class Debris
 }
 
 /// <summary>Player intents for one step. The client only sends these; it decides no rule.</summary>
+/// <summary>How hard the sea is. Peaceful: nothing attacks or steals. Creative: no needs either, everything is known and free, and one can fly.</summary>
+public enum Mode { Survival, Peaceful, Creative }
+
 public readonly record struct Intents(
     bool Reel,
     /// <summary>World XZ heading.</summary>
@@ -138,7 +141,17 @@ public sealed class World
     public bool HasPaddle => HasTool(Recipe.Paddle);
     /// <summary>Studied at the desk.</summary>
     public IReadOnlySet<Item> Studied => _studied;
-    public bool Knows(Recipe r) => Recipes.Study(r).All(_studied.Contains);
+    public bool Knows(Recipe r) => Free || Recipes.Study(r).All(_studied.Contains);
+
+    public Mode Mode { get; private set; }
+    /// <summary>Nothing attacks.</summary>
+    public bool Calm => Mode != Mode.Survival;
+    /// <summary>Nothing to eat, nothing to pay, everything known.</summary>
+    public bool Free => Mode == Mode.Creative;
+    /// <summary>It can change at any time.</summary>
+    public void Play(Mode mode) => Mode = mode;
+    public bool Affords(IReadOnlyList<(Item item, int n)> cost) => Free || Inventory.Has(cost);
+
     /// <summary>Seconds before the next thrust.</summary>
     public float StrikeCooldown { get; private set; }
     internal Rng Random => _rng;
@@ -192,8 +205,11 @@ public sealed class World
         if (Weather.Now != weather) { Wind.Swing(_rng); Events.Enqueue(new(GameEventKind.WindTurns)); }
         Wind.Step(Dt, Weather.Look.Wind);
         Waves.Amplitude = Weather.Look.Amplitude;
-        Survival.Thirst = MathF.Max(0, Survival.Thirst - Survival.ThirstPerSecond * Survival.Appetite * Dt);
-        Survival.Hunger = MathF.Max(0, Survival.Hunger - Survival.HungerPerSecond * Survival.Appetite * Dt);
+        if (!Free)
+        {
+            Survival.Thirst = MathF.Max(0, Survival.Thirst - Survival.ThirstPerSecond * Survival.Appetite * Dt);
+            Survival.Hunger = MathF.Max(0, Survival.Hunger - Survival.HungerPerSecond * Survival.Appetite * Dt);
+        }
         Survival.PerkLeft = MathF.Max(0, Survival.PerkLeft - Dt);
         if (Survival.PerkLeft <= 0) Survival.Perk = Perk.None;
 
@@ -224,7 +240,7 @@ public sealed class World
 
     public SaveData Save() => new()
     {
-        Version = SaveData.CurrentVersion, Rng = _rng.State, Time = Time, StartHour = _startHour, NextId = _nextId,
+        Version = SaveData.CurrentVersion, Mode = Mode, Rng = _rng.State, Time = Time, StartHour = _startHour, NextId = _nextId,
         StingIn = _stingIn, Fainted = Fainted, Thirst = Survival.Thirst, Hunger = Survival.Hunger,
         Health = Survival.Health, Breath = Survival.Breath, Perk = Survival.Perk, PerkLeft = Survival.PerkLeft, Studied = [.. _studied.Order()], StrikeCooldown = StrikeCooldown,
         Player = Player.Save(), Shark = Shark.Save(),
@@ -243,6 +259,7 @@ public sealed class World
     public World(SaveData s)
     {
         _rng = new Rng(s.Rng);
+        Mode = s.Mode;
         _startHour = s.StartHour;
         _nextId = s.NextId;
         _stingIn = s.StingIn;
@@ -296,7 +313,7 @@ public sealed class World
     public Vector2? LandAt => HasTool(Recipe.Compass) && !Player.Ashore ? Island.Centre : null;
 
     static Vector2 Flat(Vector3 v) => new(v.X, v.Z);
-    Vector2 Here => Flat(Player.Aboard ? Raft.Position : Player.Head);
+    Vector2 Here => Flat(Player.Carried ? Raft.Position : Player.Head);
 
     /// <summary>The solid ground, sea floor or island.</summary>
     public float GroundAt(float x, float z) => Sea.GroundAt(x, z);
@@ -328,7 +345,7 @@ public sealed class World
             (_beached, _clear) = (0, 999);
         }
         else if (far > RenewedAt) Island.Renew();
-        Reef.Renew(Player.Head is var head && Player.Aboard ? Raft.Position : head);
+        Reef.Renew(Player.Head is var head && Player.Carried ? Raft.Position : head);
         foreach (var l in Sea.Near(at, SightedAt))
         {
             if (_sighted.Contains(l.Id)) continue;
@@ -684,7 +701,7 @@ public sealed class World
 
     internal void WearOut(Item tool)
     {
-        if (Inventory.WearOut(tool)) Events.Enqueue(new(GameEventKind.ToolBroke, tool));
+        if (!Free && Inventory.WearOut(tool)) Events.Enqueue(new(GameEventKind.ToolBroke, tool));
     }
 
     /// <summary>The shark has eaten through: a square goes, with whatever stood on it.</summary>
@@ -730,7 +747,7 @@ public sealed class World
             var (item, n) = Recipes.Makes(r)!.Value;
             // Room once the price is paid.
             var after = Inventory.Copy();
-            if (after.TryTake(Recipes.Cost(r)) && (Items.WornAt(item) < 0 || Worn[item] > 0) && after.Add(item, n) > 0) { Events.Enqueue(new(GameEventKind.BagFull)); return false; }
+            if ((Free || after.TryTake(Recipes.Cost(r))) && (Items.WornAt(item) < 0 || Worn[item] > 0) && after.Add(item, n) > 0) { Events.Enqueue(new(GameEventKind.BagFull)); return false; }
             if (!Pay(Recipes.Cost(r))) return false;
             if (Items.WornAt(item) < 0 || Worn.Add(item) > 0) Inventory.Add(item, n);
         }
@@ -747,7 +764,7 @@ public sealed class World
         if (FreePot is not { } pot) { Events.Enqueue(new(GameEventKind.NoPot)); return false; }
         var cost = Recipes.Cost(dish);
         if (!Pay(cost)) return false;
-        foreach (var (item, n) in cost) if (item == Item.Water) Give(Item.Bottle, n);
+        if (!Free) foreach (var (item, n) in cost) if (item == Item.Water) Give(Item.Bottle, n);
         pot.Jobs[0].Start(Recipes.Makes(dish)!.Value.item, Seconds(Station.Pot));
         Events.Enqueue(new(GameEventKind.CookStarted));
         return true;
@@ -777,7 +794,7 @@ public sealed class World
 
     bool Pay(IReadOnlyList<(Item item, int n)> cost)
     {
-        if (Inventory.TryTake(cost)) return true;
+        if (Free || Inventory.TryTake(cost)) return true;
         Events.Enqueue(new(GameEventKind.CannotAfford));
         return false;
     }
@@ -808,7 +825,7 @@ public sealed class World
         foreach (var f in gone)
         {
             if (f.Store is { } store) foreach (var p in store.Save().OfType<Pile>()) Give(p.Item, p.Count);
-            foreach (var (item, n) in Recipes.Cost(Recipes.Of(f.Station))) Give(item, n);
+            if (!Free) foreach (var (item, n) in Recipes.Cost(Recipes.Of(f.Station))) Give(item, n);
         }
     }
 
@@ -816,7 +833,7 @@ public sealed class World
     {
         foreach (var (item, n) in cost)
         {
-            if (n < 2) continue;
+            if (n < 2 || Free) continue;
             Give(item, n / 2);
         }
     }
@@ -864,7 +881,8 @@ public sealed class World
         }
         if (tile.Jobs.FirstOrDefault(j => j.What == null) is not { } free) return false;
         if (tile.Station == Station.Pot) { Events.Enqueue(new(GameEventKind.PotOpened)); return true; }
-        if (NextFor(tile.Station) is not { } raw || !Inventory.TryTake([(raw, 1), (Feeds(tile.Station), 1)])) { Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
+        if (NextFor(tile.Station) is not { } raw) { Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
+        if (!Pay([(raw, 1), (Feeds(tile.Station), 1)])) return false;
         free.Start(raw, Seconds(tile.Station));
         if (Feeds(tile.Station) == Item.Water) Give(Item.Bottle, 1);
         Events.Enqueue(new(tile.Station switch { Station.Grill or Station.Purifier => GameEventKind.CookStarted, Station.Planter or Station.Plot => GameEventKind.Planted, _ => GameEventKind.MeltStarted }));
@@ -1234,7 +1252,7 @@ public sealed class World
     public bool Repair(Square h)
     {
         if (!Raft.Tiles.TryGetValue(h, out var tile) || tile.Health >= 99) return false;
-        if (!Inventory.TryTake([(Item.Plank, 1)])) { Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
+        if (!Pay([(Item.Plank, 1)])) return false;
         tile.Health = 100;
         Events.Enqueue(new(GameEventKind.Repaired));
         return true;
@@ -1246,7 +1264,8 @@ public sealed class World
     {
         StrikeCooldown = MathF.Max(0, StrikeCooldown - Dt);
         _stingIn = MathF.Max(0, _stingIn - Dt);
-        if (Player.Underwater && _stingIn <= 0 && Jellies.Touching(Player.Head - Vector3.UnitY * 0.4f, Time, Sea) != null)
+        if (Free) { (Survival.Thirst, Survival.Hunger, Survival.Health, Survival.Breath) = (100, 100, 100, 100); return; }
+        if (!Calm && Player.Underwater && _stingIn <= 0 && Jellies.Touching(Player.Head - Vector3.UnitY * 0.4f, Time, Sea) != null)
         {
             _stingIn = 2.5f;
             Survival.Health = MathF.Max(0, Survival.Health - Jellies.Sting);
@@ -1407,6 +1426,9 @@ public sealed class World
         SetSea(new Archipelago(_reefSalt, new Landfall(home.Id, home.Centre, home.Turn, -(Math.Abs(home.Seed) + 1), kind)));
         Island = Sea.Home.Isle; // another one may be nearer to the raft
     }
+
+    /// <summary>In the air, from this place in the frame of the raft.</summary>
+    public void StageFlight(Vector3 at) { Play(Mode.Creative); Player.StageWing(Raft.LocalToWorld(at)); }
 
     public void StageFire() => Island.Burning = FireMost;
 

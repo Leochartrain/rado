@@ -100,7 +100,13 @@ public sealed class Shark(World world)
             return;
         }
         float surface = world.Waves.HeightAt(Position.X, Position.Z, world.WaveTime);
-        bool prey = body.Swimming && body.InWater > Grace && !body.Hidden && !Lagoon(body.Head);
+        // Peaceful waters: it goes round, and that is all.
+        if (world.Calm)
+        {
+            RaftIn = MathF.Max(RaftIn, 60);
+            if (State is SharkState.Approach or SharkState.Bite or SharkState.Stalk or SharkState.Lunge) Leave();
+        }
+        bool prey = !world.Calm && body.Swimming && body.InWater > Grace && !body.Hidden && !Lagoon(body.Head);
         // Too shallow for it: the raft is safe on the beach.
         if (Lagoon(raft)) RaftIn = MathF.Max(RaftIn, 45);
         Timer -= dt;

@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 15;
+    public const int CurrentVersion = 16;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -31,6 +31,9 @@ public sealed record SaveData
     public required SharkData Shark { get; init; }
     public required WeatherData Weather { get; init; }
     public required List<AnimalData> Animals { get; init; }
+
+    // Version 16: how hard the sea is.
+    public required Mode Mode { get; init; }
 
     // Version 15: what a good meal does, and machines with several places.
     public required Perk Perk { get; init; }
@@ -309,6 +312,7 @@ public sealed record SaveData
                 f.AsObject().Remove("MeltLeft");
             }
         },
+        [15] = save => save["Mode"] = "Survival",
     };
 
     static readonly JsonSerializerOptions Options = new()

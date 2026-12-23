@@ -205,4 +205,24 @@ Celles du brief, inchangées (1 à 8), avec un seul ajustement : la phase 1 repr
 
 **Mesure** 1080p : 121 img/s dans la partie de Léo, 102 sur une grande base meublée.
 
-**Reste à faire pour se rapprocher du genre** : échelle, toits en pente, fondations et planchers triangulaires, coffres de rangement, meubles à poser à plusieurs sur une plaque, accrochage aux murs, une vraie table haute, rangement du menu de construction par familles.
+### Se rapprocher de Raft, sans le copier (2026-12-23, même branche)
+
+Demande de Léo (appel vocal) : s'inspirer fortement de Raft, avec la direction artistique de Rado, et continuer seul. Mécaniques et habitudes du genre reprises, modèles, textes et valeurs à nous.
+
+| Fait | Où |
+|---|---|
+| Grappin précis, cercle sur l'eau, plusieurs prises ; filets posés sur l'eau, dix objets | ADR 0013 |
+| Sac à cases, barre de 10, vêtements portés, trois coffres, outils qui s'usent | ADR 0014 |
+| Bouteilles à remplir, purificateur au bois | `World.Dip`, `Station.Purifier` |
+| Requin qu'on peut tuer, dépecer, griller, accrocher en trophée ; lance en fer | `Shark.cs` |
+| Haches et arbres à abattre, souches qui repoussent | `Island.Trees` |
+| Meubles et machines posés n'importe où, dans tous les sens, repris entiers | `Fixtures.cs` |
+| Échelle, toit de palmes en pente qui se raccorde tout seul | `Structure.cs`, `Props.Slope` |
+| Grand bac, épouvantail, mouettes pillardes, marmite et cinq plats à effet | `Fixture.Jobs`, `Recipes.PerkOf` |
+| Trois modes de jeu dans le menu pause : survie, paisible, créatif (gratuit, vol en appuyant deux fois sur saut) | `World.Mode`, `PlayerBody.Fly` |
+
+Sauvegarde version 16, versions 1 à 15 encore lues.
+
+**Outils de mise en scène ajoutés** : `--mode=Creative`, `--fly=x:y:z`, `--deck=5x3`, `--place=Pot@2:0:90`, `--placing=Chair:45`, `--stand=1:0`, `--hut`, `--busy=FishStew`, `--eat=SharkRoast`, `--eye=x:y:z --eyeto=x:y:z`.
+
+**Reste à faire** : moteur et barre, sangliers et arc, élevage à bord, radeaux abandonnés, récepteur radio, fondations triangulaires, peinture, objets accrochés aux murs.
