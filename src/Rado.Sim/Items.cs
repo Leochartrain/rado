@@ -19,14 +19,17 @@ public enum Item
     // From the island
     Coconut, Banana, Milk, Crab, GrilledCrab,
     Water,
+    // Gear, one to a square: Items.IsGear relies on the first and the last.
+    Hook, IronHook, Hammer, Spear, Paddle, Rod, Compass, Spyglass, DiveLamp, Backpack, AirFlask, Flippers,
 }
 
-public enum DebrisKind { Plank, Plastic, Leaf, Barrel, SunkBarrel }
+/// <summary>Bundle: what fell overboard for want of room, or was thrown away.</summary>
+public enum DebrisKind { Plank, Plastic, Leaf, Barrel, SunkBarrel, Bundle }
 
 public static class DebrisInfo
 {
     /// <summary>Mass in "pull units": heavier debris strains the rope faster.</summary>
-    public static float Mass(DebrisKind k) => k switch { DebrisKind.Barrel => 3.4f, DebrisKind.Plank => 1.1f, DebrisKind.Leaf => 0.7f, _ => 0.5f };
+    public static float Mass(DebrisKind k) => k switch { DebrisKind.Barrel => 3.4f, DebrisKind.Plank => 1.1f, DebrisKind.Leaf => 0.7f, DebrisKind.Bundle => 1.5f, _ => 0.5f };
 
     /// <summary>How deep the object sits below the surface (m). Positive = submerged.</summary>
     public static float Draft(DebrisKind k) => k switch { DebrisKind.Barrel => 0.10f, DebrisKind.Plank => 0.02f, _ => 0f };
@@ -38,36 +41,19 @@ public static class DebrisInfo
     };
 }
 
-public sealed class Inventory
-{
-    readonly Dictionary<Item, int> _counts = [];
-    public IReadOnlyDictionary<Item, int> Counts => _counts;
-    public int this[Item i] => _counts.GetValueOrDefault(i);
-    public void Add(Item i, int n = 1) => _counts[i] = this[i] + n;
-
-    public bool Has(IReadOnlyList<(Item item, int n)> cost) => cost.All(c => this[c.item] >= c.n);
-
-    public bool TryTake(IReadOnlyList<(Item item, int n)> cost)
-    {
-        if (!Has(cost)) return false;
-        foreach (var (item, n) in cost) _counts[item] -= n;
-        return true;
-    }
-}
-
 public enum Recipe
 {
     Rope, SeaweedRope, Nail, Brick,
-    Spear, Paddle, ReinforcedHook, Rod, Bait,
+    Hammer, Hook, Spear, Paddle, ReinforcedHook, Rod, Bait,
     Still, Streamer, Sail, Anchor, Smelter, Lantern,
-    Desk, Grill, Planter,
-    Flippers, AirFlask, DiveLamp,
+    Desk, Grill, Planter, Crate, Chest, Trunk,
+    Backpack, Flippers, AirFlask, DiveLamp,
     Hammock, Compass, Spyglass,
     Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp,
 }
 
 /// <summary>Tabs of the crafting window.</summary>
-public enum Craftbook { Materials, Tools, Living, Sailing, Diving, Decor }
+public enum Craftbook { Tools, Materials, Living, Storage, Sailing, Gear, Decor }
 
 public static class Recipes
 {
@@ -77,6 +63,12 @@ public static class Recipes
         Recipe.SeaweedRope => [(Item.Seaweed, 3)],
         Recipe.Nail => [(Item.Scrap, 1)],
         Recipe.Brick => [(Item.Clay, 2), (Item.Sand, 2)],
+        Recipe.Hammer => [(Item.Plank, 4), (Item.Rope, 2)],
+        Recipe.Hook => [(Item.Plank, 3), (Item.Plastic, 2), (Item.Rope, 2)],
+        Recipe.Crate => [(Item.Plank, 6), (Item.Rope, 1)],
+        Recipe.Chest => [(Item.Plank, 12), (Item.Nail, 4), (Item.Rope, 2)],
+        Recipe.Trunk => [(Item.Plank, 20), (Item.Nail, 8), (Item.MetalIngot, 2)],
+        Recipe.Backpack => [(Item.Leaf, 12), (Item.Rope, 6), (Item.Plastic, 4)],
         Recipe.Spear => [(Item.Plank, 6), (Item.Rope, 3)],
         Recipe.Paddle => [(Item.Plank, 5), (Item.Rope, 2)],
         Recipe.ReinforcedHook => [(Item.MetalIngot, 2), (Item.Rope, 4)],
@@ -113,13 +105,16 @@ public static class Recipes
         _ => throw new ArgumentOutOfRangeException(nameof(r)),
     };
 
-    /// <summary>What goes in the bag. Null for tools and things placed on the raft.</summary>
+    /// <summary>What goes in the bag. Null for what is placed on the raft.</summary>
     public static (Item item, int n)? Makes(Recipe r) => r switch
     {
         Recipe.Rope or Recipe.SeaweedRope => (Item.Rope, 1),
         Recipe.Nail => (Item.Nail, 3),
         Recipe.Brick => (Item.Brick, 1),
         Recipe.Bait => (Item.Bait, 1),
+        Recipe.Hammer => (Item.Hammer, 1), Recipe.Hook => (Item.Hook, 1), Recipe.ReinforcedHook => (Item.IronHook, 1), Recipe.Spear => (Item.Spear, 1),
+        Recipe.Paddle => (Item.Paddle, 1), Recipe.Rod => (Item.Rod, 1), Recipe.Compass => (Item.Compass, 1), Recipe.Spyglass => (Item.Spyglass, 1),
+        Recipe.Backpack => (Item.Backpack, 1), Recipe.Flippers => (Item.Flippers, 1), Recipe.AirFlask => (Item.AirFlask, 1), Recipe.DiveLamp => (Item.DiveLamp, 1),
         _ => null,
     };
 
@@ -129,15 +124,17 @@ public static class Recipes
         Recipe.Still => Station.SolarStill, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
         Recipe.Anchor => Station.Anchor, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern,
         Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, Recipe.Hammock => Station.Hammock,
+        Recipe.Crate => Station.Crate, Recipe.Chest => Station.Chest, Recipe.Trunk => Station.Trunk,
         >= Recipe.Table and <= Recipe.OilLamp => Station.Table + (r - Recipe.Table), _ => Station.None,
     };
 
     public static Craftbook Page(Recipe r) => r switch
     {
         Recipe.Rope or Recipe.SeaweedRope or Recipe.Nail or Recipe.Brick => Craftbook.Materials,
-        Recipe.Spear or Recipe.Paddle or Recipe.ReinforcedHook or Recipe.Rod or Recipe.Bait => Craftbook.Tools,
+        >= Recipe.Hammer and <= Recipe.Bait => Craftbook.Tools,
+        Recipe.Crate or Recipe.Chest or Recipe.Trunk => Craftbook.Storage,
         Recipe.Streamer or Recipe.Sail or Recipe.Anchor or Recipe.Lantern or Recipe.Compass or Recipe.Spyglass => Craftbook.Sailing,
-        Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Craftbook.Diving,
+        Recipe.Backpack or Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Craftbook.Gear,
         >= Recipe.Table and <= Recipe.OilLamp => Craftbook.Decor,
         _ => Craftbook.Living,
     };
@@ -145,7 +142,7 @@ public static class Recipes
     /// <summary>What must have been studied at the desk before this can be made. Empty: known from the start.</summary>
     public static IReadOnlyList<Item> Study(Recipe r) => r switch
     {
-        Recipe.ReinforcedHook => [Item.MetalIngot],
+        Recipe.ReinforcedHook or Recipe.Trunk => [Item.MetalIngot],
         Recipe.Bait => [Item.Fish],
         Recipe.Smelter => [Item.Brick, Item.Nail],
         Recipe.Lantern => [Item.CopperIngot, Item.Glass],
@@ -159,6 +156,9 @@ public static class Recipes
 
     /// <summary>Everything the desk can teach something about.</summary>
     public static readonly IReadOnlyList<Item> Studies = [.. Enum.GetValues<Recipe>().SelectMany(Study).Distinct()];
+
+    /// <summary>Squares in a chest, 0 for everything else.</summary>
+    public static int Room(Station s) => s switch { Station.Crate => 10, Station.Chest => 20, Station.Trunk => 40, _ => 0 };
 
     public static Recipe Of(Station s) => Enum.GetValues<Recipe>().First(r => Places(r) == s);
 

@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 11;
+    public const int CurrentVersion = 12;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -35,8 +35,7 @@ public sealed record SaveData
     // Version 3: Raft-like resources, wind, sea floor, storeys.
     // Version 4: jellyfish, turtle, whale.
     public required float StingIn { get; init; }
-    // Version 5: study desk, fishing, cooking, diving gear. Replaces HasSpear and HasPaddle.
-    public required List<Recipe> Tools { get; init; }
+    // Version 5: study desk.
     public required List<Item> Studied { get; init; }
     // Version 6: the island.
     public required IslandData Island { get; init; }
@@ -50,14 +49,17 @@ public sealed record SaveData
     public required List<TakenData> ReefTaken { get; init; }
     public int Gathered { get; init; }
 
-    public required Dictionary<Item, int> Items { get; init; }
+    // Version 12: a bag with squares, null for an empty one, and what is worn.
+    public required List<Pile?> Bag { get; init; }
+    public required List<Pile?> Worn { get; init; }
+    public required int Hand { get; init; }
     public required RaftData Raft { get; init; }
     public required HookData Hook { get; init; }
     public required List<DebrisData> Debris { get; init; }
 
     public sealed record RaftData(Vector3 Position, Quaternion Rotation, float Yaw, Vector2 Velocity,
         Vector3 Normal, List<TileData> Tiles, List<PieceData> Pieces);
-    public sealed record TileData(int Q, int R, int Level, Station Station, float StillWater, float Health, bool Armored, bool Open, float Turn, Item? Melting, float MeltLeft, bool Net, List<DebrisKind> Caught);
+    public sealed record TileData(int Q, int R, int Level, Station Station, float StillWater, float Health, bool Armored, bool Open, float Turn, Item? Melting, float MeltLeft, bool Net, List<DebrisKind> Caught, List<Pile?>? Store);
     public sealed record PieceData(Piece Piece, int Q, int R, int Level, int Side);
     public sealed record PlayerData(bool Swimming, bool Ashore, Vector3 Feet, float FallSpeed, Vector3 Head, Vector3 Velocity, float InWater);
     /// <summary>Beached: seconds left on the beach. Clear: seconds since the raft last touched it.</summary>
@@ -71,7 +73,7 @@ public sealed record SaveData
     public sealed record AnimalData(int Id, AnimalKind Kind, AnimalState State, Vector3 Position, Vector3 Velocity, float Angle,
         float Timer, int? Crate, Vector3 Perch, int Fed, Vector3? Goal, WhaleKind Whale);
     public sealed record HookData(HookState State, Vector3 Position, Vector3 Velocity, List<int> Caught, bool Reinforced);
-    public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth, float Rise);
+    public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth, float Rise, List<Pile>? Content);
 
     /// <summary>Migrations[v] turns a version v file into version v + 1.</summary>
     static readonly Dictionary<int, Action<JsonObject>> Migrations = new()
@@ -227,6 +229,45 @@ public sealed record SaveData
             foreach (var d in save["Debris"]!.AsArray()) (d!["Hooked"], d["Rise"]) = (false, 0f);
             save["Hook"] = JsonSerializer.SerializeToNode(new HookData(HookState.Idle, default, default, [], (bool)save["Hook"]!["Reinforced"]!), Options);
         },
+        [11] = save =>
+        {
+            // Tools become things of the bag, which now has squares. What finds no room goes into chests on the free squares of the deck,
+            // then into a bundle beside the raft.
+            var worn = new Inventory(4, accepts: (i, square) => Items.WornAt(i) == square);
+            var bag = World.Bag(() => false);
+            bag.Add((bool)save["Hook"]!["Reinforced"]! ? Item.IronHook : Item.Hook);
+            bag.Add(Item.Hammer);
+            foreach (var tool in save["Tools"]!.AsArray())
+                if (Recipes.Makes(Enum.Parse<Recipe>((string)tool!)) is var (gear, _) && worn.Add(gear) > 0) bag.Add(gear);
+            var chests = new List<Inventory>();
+            var rest = new List<Pile>();
+            var free = new Queue<JsonNode>(save["Raft"]!["Tiles"]!.AsArray().Where(t => (string)t!["Station"]! == "None" && !(bool)t["Net"]! && (int)t["Level"]! == 0 && ((int)t["Q"]! != 0 || (int)t["R"]! != 0)).Select(t => t!));
+            foreach (var (name, count) in save["Items"]!.AsObject().OrderByDescending(i => Items.Handy(Enum.Parse<Item>(i.Key))))
+            {
+                var item = Enum.Parse<Item>(name);
+                int left = bag.Add(item, (int)count!);
+                foreach (var chest in chests) left = chest.Add(item, left);
+                while (left > 0 && free.TryDequeue(out var tile))
+                {
+                    tile["Station"] = "Chest";
+                    chests.Add(new Inventory(Recipes.Room(Station.Chest)));
+                    left = chests[^1].Add(item, left);
+                    tile["Store"] = chests.Count - 1; // filled in below
+                }
+                if (left > 0) rest.Add(new(item, left));
+            }
+            foreach (var t in save["Raft"]!["Tiles"]!.AsArray())
+                if (t!["Store"] is { } index) t["Store"] = JsonSerializer.SerializeToNode(chests[(int)index].Save(), Options);
+            if (rest.Count > 0)
+            {
+                var at = save["Raft"]!["Position"].Deserialize<Vector3>(Options) + new Vector3(8, 0, 0);
+                save["Debris"]!.AsArray().Add(JsonSerializer.SerializeToNode(new DebrisData((int)save["NextId"]!, DebrisKind.Bundle, at, default, 0, 0, false, 0, 0, rest), Options));
+                save["NextId"] = (int)save["NextId"]! + 1;
+            }
+            (save["Bag"], save["Worn"], save["Hand"]) = (JsonSerializer.SerializeToNode(bag.Save(), Options), JsonSerializer.SerializeToNode(worn.Save(), Options), 0);
+            save.Remove("Items");
+            save.Remove("Tools");
+        },
     };
 
     static readonly JsonSerializerOptions Options = new()
@@ -252,7 +293,7 @@ public sealed record SaveData
                 node["Version"] = version + 1;
             }
             var data = node.Deserialize<SaveData>(Options) ?? throw new SaveException("empty");
-            if (data.Raft?.Tiles is null or { Count: 0 } || data.Raft.Pieces is null || data.ReefTaken is null || data.Hook is null || data.Debris is null || data.Items is null || data.Weather is null || data.Animals is null
+            if (data.Raft?.Tiles is null or { Count: 0 } || data.Raft.Pieces is null || data.ReefTaken is null || data.Hook is null || data.Debris is null || data.Bag is null || data.Worn is null || data.Weather is null || data.Animals is null
                 || data.Player is null || data.Island?.Taken is null || data.Sea?.Sighted is null || data.Sea.Visited is null || data.Sea.Emptied is null || data.Shark is null || data.Raft.Tiles.All(t => t is not { Q: 0, R: 0, Level: 0 }))
                 throw new SaveException("missing part");
             return data;

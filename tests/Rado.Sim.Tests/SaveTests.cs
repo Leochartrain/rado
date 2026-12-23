@@ -23,7 +23,7 @@ public class SaveTests
     internal static World Busy(int seed)
     {
         var w = new World(seed);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 90);
+        w.StageRiches(90);
         w.LearnAll();
         w.Craft(Recipe.Still); w.Craft(Recipe.ReinforcedHook);
         w.Craft(Recipe.Spear); w.Craft(Recipe.Paddle); w.Craft(Recipe.Sail); w.Craft(Recipe.Flippers);
@@ -41,9 +41,10 @@ public class SaveTests
     public void Version_10_save_gets_the_price_of_its_net_back()
     {
         var w = Open("save-v10.json");
-        Assert.Equal((52, 77, 82), (w.Inventory[Item.Plank], w.Inventory[Item.Rope], w.Inventory[Item.Nail]));
+        int All(Item i) => w.Inventory[i] + w.Raft.AllTiles().Sum(t => t.tile.Store?[i] ?? 0);
+        Assert.Equal((52, 77, 82), (All(Item.Plank), All(Item.Rope), All(Item.Nail)));
         Assert.DoesNotContain(w.Raft.AllTiles(), t => t.tile.Net);
-        Assert.Equal(3, w.Raft.AllTiles().Count(t => t.tile.Station != Station.None));
+        Assert.Equal(3, w.Raft.AllTiles().Count(t => t.tile.Station is not (Station.None or Station.Chest)));
         Assert.Equal(HookState.Idle, w.Hook.State);
         Assert.True(w.Hook.Reinforced);
         Assert.DoesNotContain(w.Debris, d => d.Hooked);
@@ -120,7 +121,7 @@ public class SaveTests
     {
         string json = Busy(1).Save().ToJson();
         for (int cut = 0; cut < json.Length; cut += 97) Assert.Throws<SaveException>(() => SaveData.FromJson(json[..cut]));
-        foreach (var part in new[] { "Raft", "Hook", "Debris", "Items", "Weather", "Animals", "Player", "Shark" })
+        foreach (var part in new[] { "Raft", "Hook", "Debris", "Bag", "Worn", "Weather", "Animals", "Player", "Shark" })
         {
             var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
             node[part] = null;

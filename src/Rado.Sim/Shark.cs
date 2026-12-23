@@ -126,7 +126,7 @@ public sealed class Shark(World world)
                 tile.Health -= Traits.Gnaw * dt;
                 if (Timer <= 0) { Timer = 0.8f; world.Events.Enqueue(new(GameEventKind.SharkBites)); }
                 if (tile.Health > 0) break;
-                world.Raft.Remove(new Spot(Piece.Foundation, square));
+                world.Lose(square);
                 world.Events.Enqueue(new(GameEventKind.TileLost));
                 Leave();
                 break;

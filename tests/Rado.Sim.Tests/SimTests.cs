@@ -68,6 +68,7 @@ public class SimTests
     {
         var w = new World(3);
         int caught = 0;
+        w.Inventory.Add(Item.Hook); // a spare
         // Bot: aims at the nearest piece in range, throws, reels with pauses.
         for (int i = 0; i < 60 * 600; i++)
         {
@@ -125,7 +126,7 @@ public class StationTests
     public void Solar_still_makes_drinkable_water()
     {
         var w = new World(1);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 10); w.LearnAll();
+        w.StageRiches(10); w.LearnAll();
         Assert.True(w.Craft(Recipe.Still, new Cell(default, 0)));
         for (int i = 0; i < 60 * 90; i++) w.Step(Idle);
         int before = w.Inventory[Item.Water];

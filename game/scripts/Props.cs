@@ -20,7 +20,7 @@ public static class Props
         CopperRock = Grain(new Color(0.42f, 0.52f, 0.46f), 0.1f, 0.8f), Copper = Mats.Std(new Color(0.86f, 0.44f, 0.24f), 0.32f, 0.9f),
         Rust = Grain(new Color(0.62f, 0.34f, 0.20f), 0.5f, 0.75f), Steel = Mats.Std(new Color(0.58f, 0.60f, 0.62f), 0.38f, 0.9f),
         Skin = Grain(new Color(0.95f, 0.72f, 0.42f)), Beetroot = Grain(new Color(0.62f, 0.10f, 0.24f)), Straw = Grain(new Color(1.0f, 0.82f, 0.46f)),
-        Roast = Grain(new Color(0.55f, 0.32f, 0.14f)), Soil = Grain(new Color(0.30f, 0.21f, 0.14f)), Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
+        Sack = Grain(new Color(0.92f, 0.78f, 0.55f), scale: 5), Roast = Grain(new Color(0.55f, 0.32f, 0.14f)), Soil = Grain(new Color(0.30f, 0.21f, 0.14f)), Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
         Hammock = TwoSided(new Color(0.72f, 0.42f, 0.24f)), Husk = Grain(new Color(0.50f, 0.34f, 0.20f), scale: 6), Weed = TwoSided(new Color(0.62f, 0.60f, 0.12f)), Ember = new() { AlbedoColor = new Color(1, 0.5f, 0.15f), EmissionEnabled = true, Emission = new Color(1, 0.35f, 0.08f), EmissionEnergyMultiplier = 3 };
     static StandardMaterial3D TwoSided(Color c) => new() { AlbedoColor = c, Roughness = 0.75f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
@@ -71,6 +71,14 @@ public static class Props
             case DebrisKind.Barrel:
                 Models.Add(n, "wine_barrel_01", 0.95f, default, new Vector3(0, 0, 84));
                 break;
+            case DebrisKind.Bundle:
+                // What fell overboard, knotted in a piece of canvas, on two corks.
+                Scaled(n, Bulb, Sack, new Vector3(0.31f, 0.25f, 0.29f), new Vector3(0, 0.06f, 0), new Vector3(0, id * 40, 0));
+                Scaled(n, Pebble, Sack, new Vector3(0.09f, 0.12f, 0.09f), new Vector3(0, 0.33f, 0));
+                Mats.Part(n, Mats.Cyl(0.075f, 0.045f, 12), Mats.Rope, new Vector3(0, 0.28f, 0));
+                foreach (int turn in new[] { 0, 90 }) Scaled(n, Ring, Mats.Rope, new Vector3(1.42f, 1, 1.16f), new Vector3(0, 0.06f, 0), new Vector3(90, turn + id * 40, 0));
+                foreach (float x in new[] { -0.29f, 0.29f }) Mats.Part(n, Mats.Cyl(0.06f, 0.34f, 10), CorkBark, new Vector3(x, 0.01f, 0), new Vector3(90, 0, 0));
+                break;
             case DebrisKind.SunkBarrel:
                 Models.Add(n, "wine_barrel_01", 0.85f);
                 Mats.Part(n, Mats.Cyl(0.012f, 1, 6), Mats.Rope).Name = "Line";
@@ -81,6 +89,41 @@ public static class Props
                 break;
         }
         return n;
+    }
+
+    /// <summary>A small box for the first days: slats on two battens, a lid tied with rope.</summary>
+    static void Crate(Node3D n)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            foreach (float z in new[] { -0.21f, 0.21f }) Mats.Part(n, Mats.Box(0.64f, 0.105f, 0.028f), Wood[(k + (z > 0 ? 1 : 0)) % 3], new Vector3(0, 0.075f + k * 0.118f, z));
+            foreach (float x in new[] { -0.31f, 0.31f }) Mats.Part(n, Mats.Box(0.028f, 0.105f, 0.40f), Wood[(k + 2) % 3], new Vector3(x, 0.075f + k * 0.118f, 0));
+        }
+        foreach (float x in new[] { -0.28f, 0.28f }) foreach (float z in new[] { -0.18f, 0.18f }) Mats.Part(n, Mats.Box(0.05f, 0.37f, 0.05f), Wood[1], new Vector3(x, 0.19f, z));
+        Mats.Part(n, Mats.Box(0.58f, 0.03f, 0.38f), Wood[0], new Vector3(0, 0.03f, 0));
+        var lid = Child(n, "Lid");
+        lid.Position = new Vector3(0, 0.375f, -0.22f);
+        for (int k = 0; k < 4; k++) Mats.Part(lid, Mats.Box(0.68f, 0.026f, 0.108f), Wood[(k * 2) % 3], new Vector3(0, 0.013f, 0.055f + k * 0.112f));
+        foreach (float x in new[] { -0.22f, 0.22f }) Mats.Part(lid, Mats.Box(0.045f, 0.02f, 0.44f), Wood[2], new Vector3(x, 0.036f, 0.22f));
+        foreach (float x in new[] { -1f, 1f }) Mats.Part(n, Shapes.Tube([new(x * 0.325f, 0.27f, -0.09f), new(x * 0.37f, 0.19f, -0.05f), new(x * 0.37f, 0.19f, 0.05f), new(x * 0.325f, 0.27f, 0.09f)], [0.011f, 0.011f, 0.011f, 0.011f], 8, 5), Mats.Rope);
+    }
+
+    /// <summary>The big one: a flat lid, iron straps, corners of iron.</summary>
+    static void Trunk(Node3D n)
+    {
+        for (int k = 0; k < 4; k++) Mats.Part(n, Mats.Box(1.16f, 0.128f, 0.62f), Wood[k % 3], new Vector3(0, 0.104f + k * 0.131f, 0));
+        Mats.Part(n, Mats.Box(1.20f, 0.04f, 0.66f), Wood[1], new Vector3(0, 0.02f, 0));
+        var lid = Child(n, "Lid");
+        lid.Position = new Vector3(0, 0.56f, -0.32f);
+        for (int k = 0; k < 5; k++) Mats.Part(lid, Mats.Box(1.22f, 0.055f, 0.126f), Wood[(k + 1) % 3], new Vector3(0, 0.028f + (k is 0 or 4 ? 0 : 0.008f), 0.064f + k * 0.13f));
+        foreach (float x in new[] { -0.40f, 0.40f })
+        {
+            Mats.Part(n, Mats.Box(0.07f, 0.55f, 0.64f), Mats.Iron, new Vector3(x, 0.283f, 0));
+            Mats.Part(lid, Mats.Box(0.07f, 0.075f, 0.668f), Mats.Iron, new Vector3(x, 0.034f, 0.324f));
+        }
+        foreach (float x in new[] { -0.585f, 0.585f }) foreach (float z in new[] { -0.31f, 0.31f }) foreach (float y in new[] { 0.07f, 0.52f }) Mats.Part(n, Mats.Box(0.07f, 0.09f, 0.07f), Mats.Iron, new Vector3(x, y, z));
+        Mats.Part(lid, Mats.Box(0.15f, 0.15f, 0.03f), Mats.Brass, new Vector3(0, -0.02f, 0.665f));
+        foreach (float x in new[] { -1f, 1f }) Scaled(n, Ring, Mats.Iron, 0.42f, new Vector3(x * 0.60f, 0.34f, 0), new Vector3(0, 0, 90));
     }
 
     /// <summary>A sailor's chest: planks, brass bands, a rounded lid. Returns the lid, hinged at the back.</summary>
@@ -156,6 +199,17 @@ public static class Props
                 Mats.Part(n, new PrismMesh { Size = new Vector3(0.022f, 0.078f, 0.004f) }, Grain(new Color(0.75f, 0.16f, 0.10f)), new Vector3(0.022f, 0.031f, -0.032f), new Vector3(-90, -35, 0));
                 Mats.Part(n, new PrismMesh { Size = new Vector3(0.022f, 0.078f, 0.004f) }, Mats.Iron, new Vector3(-0.022f, 0.031f, 0.032f), new Vector3(-90, 145, 0));
                 Mats.Part(n, Mats.Cyl(0.008f, 0.012f, 10), Mats.Brass, new Vector3(0, 0.032f, 0));
+                break;
+            case Recipe.Backpack:
+                // Woven palm, a leather flap, a blanket rolled on top.
+                Mats.Part(n, Shapes.Tube([new(0, -0.24f, 0), new(0, -0.20f, 0), new(0, 0.05f, 0.012f), new(0, 0.21f, 0), new(0, 0.25f, -0.01f)], [0.13f, 0.185f, 0.20f, 0.175f, 0.10f], 20, 5, (_, a) => Mathf.Lerp(1, 0.62f, Mathf.Abs(Mathf.Sin(a)))), Sack);
+                for (int k = 0; k < 6; k++) Mats.Part(n, new TorusMesh { InnerRadius = 0.183f, OuterRadius = 0.203f, Rings = 24, RingSegments = 5 }, k % 2 == 0 ? Straw : Mats.Rope, new Vector3(0, -0.17f + k * 0.062f, 0.006f)).Scale = new Vector3(0.98f, 0.7f, 0.63f);
+                Mats.Part(n, Mats.Box(0.27f, 0.17f, 0.022f), ArmModel.Leather, new Vector3(0, 0.145f, 0.122f), new Vector3(-10, 0, 0));
+                Mats.Part(n, Mats.Box(0.28f, 0.02f, 0.20f), ArmModel.Leather, new Vector3(0, 0.235f, 0.02f), new Vector3(14, 0, 0));
+                Mats.Part(n, Mats.Box(0.034f, 0.16f, 0.014f), Mats.Brass, new Vector3(0, 0.03f, 0.145f), new Vector3(-6, 0, 0));
+                Mats.Part(n, Mats.Cyl(0.058f, 0.40f, 14), Mats.Canvas, new Vector3(0, 0.305f, 0), new Vector3(0, 0, 90));
+                foreach (float x in new[] { -0.11f, 0.11f }) Mats.Part(n, Mats.Cyl(0.062f, 0.026f, 14), ArmModel.Leather, new Vector3(x, 0.305f, 0), new Vector3(0, 0, 90));
+                foreach (float x in new[] { -0.1f, 0.1f }) Mats.Part(n, Shapes.Tube([new(x, 0.19f, -0.09f), new(x * 1.25f, 0.10f, -0.20f), new(x * 1.3f, -0.08f, -0.20f), new(x * 1.1f, -0.19f, -0.10f)], [0.016f, 0.018f, 0.018f, 0.014f], 8, 6, (_, a) => Mathf.Lerp(1, 0.45f, Mathf.Abs(Mathf.Sin(a)))), ArmModel.Leather);
                 break;
             case Recipe.DiveLamp:
                 Mats.Part(n, Mats.Cyl(0.075f, 0.16f, 18, 0.095f), Mats.Brass, default, new Vector3(90, 0, 0));
@@ -446,6 +500,14 @@ public static class Props
                 Mats.Part(n, Mats.Cyl(0.22f, 0.3f, 18, 0.02f), Mats.Glass, new Vector3(-0.05f, 0.72f, 0));
                 Mats.Part(n, Mats.Cyl(0.015f, 0.35f, 8), Mats.Brass, new Vector3(0.20f, 0.52f, 0), new Vector3(0, 0, 50));
                 Models.Add(n, "wooden_bucket_02", 0.26f, new Vector3(0.42f, 0.10f, 0.05f));
+                break;
+            // Whoever puts a chest down has its front before them: the front is -X.
+            case Sim.Station.Crate or Sim.Station.Chest or Sim.Station.Trunk:
+                var box = Child(n, "Box");
+                box.RotationDegrees = new Vector3(0, -90, 0);
+                if (s == Sim.Station.Crate) Crate(box);
+                else if (s == Sim.Station.Trunk) Trunk(box);
+                else { box.Scale = new Vector3(1.12f, 1.15f, 1.15f); Chest(box).Name = "Lid"; }
                 break;
             case Sim.Station.Streamer:
                 Mats.Part(n, Mats.Cyl(0.035f, 2.1f, 10, 0.022f), Wood[1], new Vector3(0, 1.05f, 0));

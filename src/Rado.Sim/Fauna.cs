@@ -244,8 +244,7 @@ public sealed class Fauna(World world)
                 {
                     Item[] gifts = [Item.Leaf, Item.Plastic, Item.Scrap, Item.Seaweed];
                     var gift = gifts[rng.Int(0, gifts.Length)];
-                    world.Inventory.Add(gift);
-                    world.Events.Enqueue(new(GameEventKind.GullGift, gift, 1));
+                    if (world.Inventory.Add(gift) == 0) world.Events.Enqueue(new(GameEventKind.GullGift, gift, 1));
                 }
                 else if (near > 1.6f && world.Inventory.TryTake([(Item.Potato, 1)]))
                     world.Events.Enqueue(new(GameEventKind.GullStole));

@@ -128,7 +128,7 @@ Sept carnets de gardiens (un par Feu), des lieux qui racontent par leur état, t
 ### 5.11 Interface
 Diégétique d'abord :
 - **Carte des courants** : sur la table de la chambre de veille, on la dessine soi-même. Une veine apparaît quand on l'a suivie ou qu'on l'a lue dans un carnet.
-- **Besace** : on l'ouvre, et les objets y sont rangés en vrai, avec un volume.
+- **Sac** : des cases, une barre toujours visible, ce qu'on porte sur soi, et des coffres sur le pont (ADR 0014). Tout se déplace à la souris.
 - **Carnet** : on le feuillette, on y retrouve ses notes, ses recettes et son état.
 - Ce qui reste hors du monde : sous-titres, aide aux commandes (désactivable), menus.
 

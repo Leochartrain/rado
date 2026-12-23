@@ -110,7 +110,8 @@ public partial class RaftView : Node3D
     readonly Dictionary<Edge, (Piece piece, Node3D node)> _edges = [];
     readonly Dictionary<Cell, Node3D> _stairs = [], _roofs = [];
 
-    public void Sync(World w, float time)
+    /// <summary>open: the chest whose lid is up.</summary>
+    public void Sync(World w, float time, Inventory? open = null)
     {
         var raft = w.Raft;
         Square? bitten = w.Shark.State == SharkState.Bite ? w.Shark.Target : null;
@@ -152,6 +153,10 @@ public partial class RaftView : Node3D
                     Open(s, tile.Open);
                     break;
                 case Station.Anchor: Open(s, tile.Open); break;
+                case Station.Crate or Station.Chest or Station.Trunk:
+                    var lid = s.GetNode<Node3D>("Box/Lid");
+                    lid.Rotation = new Vector3(Mathf.MoveToward(lid.Rotation.X, tile.Store == open ? -1.75f : 0, 0.10f), 0, 0);
+                    break;
                 case Station.Smelter: s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0; break;
                 case Station.Grill:
                     s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0;
@@ -221,7 +226,7 @@ public partial class RaftView : Node3D
 /// <summary>One node per floating debris, created and freed as the sim list changes.</summary>
 public partial class DebrisView : Node3D
 {
-    readonly Dictionary<int, Node3D> _nodes = [];
+    readonly Dictionary<int, (DebrisKind kind, Node3D node)> _nodes = [];
 
     public void Sync(World w)
     {
@@ -229,12 +234,12 @@ public partial class DebrisView : Node3D
         foreach (var d in w.Debris)
         {
             alive.Add(d.Id);
-            if (!_nodes.TryGetValue(d.Id, out var n))
+            if (!_nodes.TryGetValue(d.Id, out var had) || had.kind != d.Kind)
             {
-                n = Props.Debris(d.Kind, d.Id);
-                AddChild(n);
-                _nodes[d.Id] = n;
+                had.node?.QueueFree(); // a barrel that did not fit in the bag is a bundle now
+                AddChild((_nodes[d.Id] = had = (d.Kind, Props.Debris(d.Kind, d.Id))).node);
             }
+            var n = had.node;
             if (d.Depth > 0)
             {
                 // Hanging barrel: the cork float above rides the surface, the line links them.
@@ -252,11 +257,10 @@ public partial class DebrisView : Node3D
         }
         foreach (int id in _nodes.Keys.Where(k => !alive.Contains(k)).ToList())
         {
-            _nodes[id].QueueFree();
+            _nodes[id].node.QueueFree();
             _nodes.Remove(id);
         }
     }
-
 }
 
 /// <summary>A ring on the water where the hook would fall. It closes around what the throw would catch.</summary>
@@ -283,22 +287,28 @@ public partial class ThrowMark : MeshInstance3D
     }
 }
 
-/// <summary>Four forged claws on a shaft. Used in hand and in flight.</summary>
+/// <summary>Four forged claws on a shaft. Used in hand and in flight. Bright: the reinforced one, in polished steel.</summary>
 public partial class HookModel : Node3D
 {
+    static readonly StandardMaterial3D Steel = Mats.Std(new Color(0.70f, 0.72f, 0.74f), 0.28f, 0.95f);
+    readonly List<MeshInstance3D> _metal = [];
+    bool _bright;
+    public bool Bright { get => _bright; set { _bright = value; foreach (var m in _metal) m.MaterialOverride = value ? Steel : Mats.Iron; } }
+
     public override void _Ready()
     {
-        Mats.Part(this, Mats.Cyl(0.022f, 0.34f, 10), Mats.Iron);
-        Mats.Part(this, new TorusMesh { InnerRadius = 0.02f, OuterRadius = 0.04f, Rings = 14, RingSegments = 8 }, Mats.Iron, new Vector3(0, -0.2f, 0), new Vector3(90, 0, 0));
+        _metal.Add(Mats.Part(this, Mats.Cyl(0.022f, 0.34f, 10), Mats.Iron));
+        _metal.Add(Mats.Part(this, new TorusMesh { InnerRadius = 0.02f, OuterRadius = 0.04f, Rings = 14, RingSegments = 8 }, Mats.Iron, new Vector3(0, -0.2f, 0), new Vector3(90, 0, 0)));
         Mats.Part(this, Mats.Cyl(0.03f, 0.05f, 10), Mats.Rope, new Vector3(0, -0.13f, 0));
         for (int i = 0; i < 4; i++)
         {
             var arm = new Node3D { RotationDegrees = new Vector3(0, i * 90, 0) };
             AddChild(arm);
-            Mats.Part(arm, Shapes.Tube(
+            _metal.Add(Mats.Part(arm, Shapes.Tube(
                 [new(0, 0.13f, 0), new(0.035f, 0.195f, 0), new(0.095f, 0.205f, 0), new(0.140f, 0.150f, 0), new(0.150f, 0.075f, 0)],
-                [0.016f, 0.0155f, 0.014f, 0.0105f, 0.002f]), Mats.Iron);
+                [0.016f, 0.0155f, 0.014f, 0.0105f, 0.002f]), Mats.Iron));
         }
+        Bright = _bright;
     }
 }
 

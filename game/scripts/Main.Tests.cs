@@ -53,7 +53,8 @@ public partial class Main
         if (_args.ContainsKey("lagoon")) { var c = _world.Island.Centre; _world.StageDive(c.X, c.Y, ArgF("lagoon", 1.5f)); }
         if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
         if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];
-        if (_args.ContainsKey("gear")) { foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass, Recipe.Spyglass }) _world.Craft(r); }
+        if (_args.ContainsKey("bag")) StageBag();
+        if (_args.ContainsKey("gear")) { _world.StageRiches(40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass, Recipe.Spyglass }) _world.Craft(r); foreach (var i in new[] { Item.Flippers, Item.AirFlask, Item.DiveLamp }) _world.Worn.Add(i); }
         if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, ArgF("up", 1.5f), -13), new N.Vector3(2.4f, 0, 0.1f), Enum.TryParse<WhaleKind>(_args["whale"], out var big) ? big : default);
         if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
         if (_args.TryGetValue("portrait", out var who)) GetTree().CreateTimer(ArgF("at", 3) - 0.35).Timeout += () => _world.StagePortrait(Enum.Parse<SharkKind>(who), (_cam.GlobalTransform * (_args.ContainsKey("below") ? new Vector3(-0.5f, -0.5f, -2.6f) : new Vector3(-0.6f, 0.1f, -3.4f))).S(), (_cam.GlobalBasis * (_args.ContainsKey("face") ? new Vector3(0.45f, -0.25f, 0.86f) : new Vector3(0.94f, 0, 0.34f))).S());
@@ -64,7 +65,7 @@ public partial class Main
     /// <summary>A two-storey raft with everything on it, for captures and benchmarks.</summary>
     void StageBase()
     {
-        foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 900);
+        _world.StageRiches(900);
         void B(Piece p, int q, int r, int level = 0, int side = 0) => _world.Build(new Spot(p, new Square(q, r), level, side));
         for (int ring = 0; ring < 8; ring++) for (int q = -2; q <= 4; q++) for (int r = -2; r <= 2; r++) B(Piece.Foundation, q, r);
         // A cabin on the far side, its upper floor with a railing, a roofed corner and stairs outside.
@@ -97,6 +98,16 @@ public partial class Main
         if (_world.Raft.TileAt(new Cell(new Square(0, 0), 0)) is { Station: Station.Sail } sail) sail.Open = true;
         if (_args.ContainsKey("anchored") && _world.Raft.TileAt(new Cell(new Square(-2, 2), 0)) is { } anchor) anchor.Open = true;
         if (_args.ContainsKey("q")) { var at = new Square((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }
+    }
+
+    /// <summary>For captures: a bag after two days at sea.</summary>
+    void StageBag()
+    {
+        var bag = _world.Inventory;
+        foreach (var (item, n, wear) in new[] { (Item.Spear, 1, 0.45f), (Item.Rod, 1, 0.8f), (Item.Paddle, 1, 0), (Item.Water, 3, 0), (Item.GrilledFish, 2, 0), (Item.Compass, 1, 0), (Item.Plank, 34, 0), (Item.Plastic, 17, 0), (Item.Leaf, 26, 0), (Item.Rope, 12, 0), (Item.Scrap, 9, 0), (Item.Nail, 14, 0), (Item.Clay, 7, 0), (Item.Sand, 11, 0), (Item.MetalOre, 4, 0), (Item.Beet, 2, 0) }) bag.Add(item, n, wear);
+        if (!_args.ContainsKey("pack")) return;
+        _world.Worn.Add(Item.Backpack); _world.Worn.Add(Item.Flippers);
+        foreach (var (item, n) in new[] { (Item.Glass, 5), (Item.CopperIngot, 3), (Item.Gear, 1), (Item.Seaweed, 13) }) bag.Add(item, n);
     }
 
     /// <summary>For captures: the arm drawn back, by as much as --draw says, at the nearest thing afloat with --at.</summary>
@@ -193,6 +204,12 @@ public partial class Main
     /// <summary>Plays with real input events, so the control path itself is checked (needs --give).</summary>
     async void SelfTest()
     {
+        try { await PlayAll(); }
+        catch (Exception e) { GD.PrintErr($"SELFTEST FAIL {e}"); GetTree().Quit(3); }
+    }
+
+    async System.Threading.Tasks.Task PlayAll()
+    {
         int failures = 0;
         async System.Threading.Tasks.Task Wait(double s) => await ToSignal(GetTree().CreateTimer(s), SceneTreeTimer.SignalName.Timeout);
         void Check(string name, bool ok) { GD.Print($"SELFTEST {(ok ? "ok  " : "FAIL")} {name}"); if (!ok) failures++; }
@@ -207,6 +224,28 @@ public partial class Main
             await Wait(0.05);
             ClickAt(MouseButton.Left, true, at); await Wait(0.05); ClickAt(MouseButton.Left, false, at); await Wait(0.1);
         }
+        // The bag: the bar by its keys, squares by the mouse.
+        var bag = _world.Inventory;
+        async System.Threading.Tasks.Task Take(Item i) => await Tap(Key.Key1 + Enumerable.Range(0, Inventory.BarRoom).First(s => bag.At(s) is { Empty: false } p && p.Item == i));
+        async System.Threading.Tasks.Task Over(Vector2 on)
+        {
+            var at = GetViewport().GetFinalTransform() * on;
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at, ButtonMask = Input.GetMouseButtonMask() });
+            await Wait(0.05);
+        }
+        Vector2 Middle(Control c) => c.GetGlobalTransformWithCanvas() * (c.Size / 2);
+        async System.Threading.Tasks.Task Drag(Control from, Vector2 to, MouseButton with = MouseButton.Left, bool shift = false)
+        {
+            foreach (bool down in new[] { true, false })
+            {
+                var on = down ? Middle(from) : to;
+                await Over(on);
+                var at = GetViewport().GetFinalTransform() * on;
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = with, Pressed = down, Position = at, GlobalPosition = at, ShiftPressed = shift });
+                await Wait(0.05);
+            }
+        }
+        int Room(Func<Pile, bool> of) => Enumerable.Range(Inventory.BarRoom, Inventory.PocketRoom).First(s => of(bag.At(s)));
 
         await Wait(0.5);
         _pitch = 0.1f;
@@ -231,13 +270,15 @@ public partial class Main
 
         float thirst = _world.Survival.Thirst;
         int tiles = _world.Raft.Tiles.Count;
-        await Tap(Key.Key6);
-        Check("[6] drinks", _world.Survival.Thirst > thirst);
-        await Tap(Key.Key3);
+        await Take(Item.Water);
+        Check("a key of the bar takes the water in hand", _tool == Tool.None && bag.InHand.Item == Item.Water && _morsel != null);
+        Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
+        Check("clicking drinks it", _world.Survival.Thirst > thirst && bag.InHand.Empty);
+        await Take(Item.Hammer);
         _pitch = -0.75f;
         for (int i = 0; i < 40 && _aimSpot == null; i++) { _yaw += 0.16f; await Wait(0.03); }
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
-        Check("[3] then click places a tile", _world.Raft.Tiles.Count == tiles + 1);
+        Check("the hammer then click places a tile", _world.Raft.Tiles.Count == tiles + 1);
 
         await Tap(Key.Tab);
         await Wait(0.2);
@@ -245,28 +286,61 @@ public partial class Main
         await Press(_hud.ButtonOf(Recipe.Spear));
         Check("clicking makes the spear", _world.HasSpear);
         await Press(_hud.ButtonOf(Recipe.ReinforcedHook));
-        Check("a recipe not studied yet cannot be made", !_world.Hook.Reinforced);
+        Check("a recipe not studied yet cannot be made", !_world.Has(Item.IronHook));
         await Press(_hud.ButtonOf(Recipe.Rod));
         Check("clicking makes the rod", _world.HasTool(Recipe.Rod));
         float hunger = _world.Survival.Hunger;
-        await Press(_hud.ButtonOf(Item.Potato));
-        Check("clicking a potato eats it", _world.Survival.Hunger > hunger);
+        await Over(Middle(_hud.SlotOf(Item.Potato, bag)));
+        await Tap(Key.E);
+        Check("[E] over a potato eats it", _world.Survival.Hunger > hunger);
+        // Moving things about.
+        await Press(_hud.ButtonOf(Recipe.Rope)); await Press(_hud.ButtonOf(Recipe.Rope)); await Press(_hud.ButtonOf(Recipe.Rope));
+        int ropeAt = Room(p => p.Item == Item.Rope && !p.Empty), free = Room(p => p.Empty), ropes = bag.At(ropeAt).Count;
+        await Drag(_hud.SlotAt(bag, ropeAt), Middle(_hud.SlotAt(bag, free)));
+        Check("dragging moves a pile", bag.At(free) is { Item: Item.Rope } p1 && p1.Count == ropes && bag.At(ropeAt).Empty);
+        await Drag(_hud.SlotAt(bag, free), Middle(_hud.SlotAt(bag, free)), MouseButton.Right);
+        await Press(_hud.SlotAt(bag, ropeAt));
+        Check("right click then click moves half of it", ropes == 3 && bag.At(ropeAt).Count == 2 && bag.At(free).Count == 1);
+        await Drag(_hud.SlotAt(bag, ropeAt), Middle(_hud.SlotAt(bag, ropeAt)), shift: true);
+        Check("[Maj] and click sends it to the bar", bag.At(ropeAt).Empty && Enumerable.Range(0, Inventory.BarRoom).Any(s => bag.At(s) is { Item: Item.Rope, Count: 2 }));
+        int adrift = _world.Debris.Count(d => d.Kind == DebrisKind.Bundle);
+        await Drag(_hud.SlotAt(bag, free), new Vector2(GetViewport().GetVisibleRect().Size.X / 2 + 60, 60));
+        Check("letting go outside throws it overboard", bag.At(free).Empty && _world.Debris.Count(d => d.Kind == DebrisKind.Bundle) == adrift + 1);
+        await Press(_hud.ButtonOf(Recipe.Backpack));
+        Check("a new backpack goes straight on the back", _world.Wears(Item.Backpack) && bag.IsOpen(Inventory.BarRoom + Inventory.PocketRoom));
+        await Over(Middle(_hud.SlotOf(Item.Backpack)));
+        await Tap(Key.E);
+        Check("[E] takes it off", !_world.Wears(Item.Backpack) && bag[Item.Backpack] == 1);
+        await Over(Middle(_hud.SlotOf(Item.Backpack, bag)));
+        await Tap(Key.E);
+        Check("[E] again puts it back on", _world.Wears(Item.Backpack));
         await Tap(Key.Escape);
         Check("[Esc] closes the bag without pausing", !_hud.InventoryOpen && !_paused);
 
         // The desk, then fishing.
         _world.Craft(Recipe.Desk);
         if (_world.Raft.AllTiles().First(t => t.tile.Station == Station.Desk) is var desk) player.PutOnDeck(desk.cell.Square.ToLocal());
-        await Tap(Key.Key1); await Tap(Key.E); await Wait(0.2);
+        await Take(Item.Hook); await Tap(Key.E); await Wait(0.2);
         Check("[E] at the desk opens the studies", _hud.InventoryOpen && _hud.Studying);
         await Press(_hud.StudyButton(Item.MetalIngot));
         Check("clicking studies the ingot", _world.Knows(Recipe.ReinforcedHook));
         await Tap(Key.Escape);
+        // A chest.
+        _world.Craft(Recipe.Chest);
+        var chest = _world.Raft.AllTiles().First(t => t.tile.Station == Station.Chest);
+        player.PutOnDeck(chest.cell.Square.ToLocal());
+        await Tap(Key.E); await Wait(0.2);
+        Check("[E] opens the chest", _hud.InventoryOpen && _hud.Store == chest.tile.Store);
+        int toStore = Enumerable.Range(0, Inventory.BarRoom).First(s => bag.At(s) is { Item: Item.Rope, Empty: false });
+        await Drag(_hud.SlotAt(bag, toStore), Middle(_hud.SlotAt(bag, toStore)), shift: true);
+        Check("[Maj] and click puts things in it", chest.tile.Store![Item.Rope] == 2 && bag.At(toStore).Empty);
+        await Tap(Key.E);
+        Check("[E] again closes it", !_hud.InventoryOpen && _hud.Store == null);
         _world.Craft(Recipe.ReinforcedHook);
-        await Tap(Key.Key5);
+        await Take(Item.Rod);
         _pitch = -0.1f;
         Click(MouseButton.Left, true); await Wait(0.4); Click(MouseButton.Left, false); await Wait(0.2);
-        Check("[5] then holding and releasing casts the line", _world.Fishing.State != LineState.In);
+        Check("the rod: holding and releasing casts the line", _world.Fishing.State != LineState.In);
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
         Check("clicking again brings it back", _world.Fishing.State == LineState.In);
 
@@ -289,7 +363,7 @@ public partial class Main
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
         var sail = _world.Raft.AllTiles().FirstOrDefault(t => t.tile.Station == Station.Sail);
         Check("clicking puts the sail up", sail.tile != null && _placing == null);
-        await Tap(Key.Key1);
+        await Take(Item.Hook);
         if (sail.tile != null)
         {
             var at = sail.cell.Square.ToLocal();
@@ -301,12 +375,12 @@ public partial class Main
             _yaw += 1.3f;
             Hold(Key.R, true); await Wait(0.2); Hold(Key.R, false);
             Check("[R] turns the sail with the view", Mathf.Abs(Mathf.AngleDifference(turn, sail.tile.Turn)) > 0.3f);
-            await Tap(Key.Key3);
+            await Take(Item.Hammer);
             _pitch = -1.5f; await Wait(0.1);
             Hold(Key.X, true); await Wait(1.0); Hold(Key.X, false);
             Check("holding [X] takes the sail down", sail.tile.Station == Station.None);
         }
-        await Tap(Key.Key3);
+        await Take(Item.Hammer);
         Click(MouseButton.Right, true); Click(MouseButton.Right, false); await Wait(0.2);
         Check("right click with the hammer opens the pieces", _hud.PiecesOpen && !Playing);
         await Press(_hud.ButtonOf(Piece.Wall));
@@ -318,14 +392,14 @@ public partial class Main
         foreach (var e in _world.Raft.Edges.Keys.ToList()) _world.Dismantle(new Spot(Piece.Wall, e.Square, e.Level, e.Side)); // the way to the sea must be free
         _world.Inventory.Add(Item.Plank, 10); // the desk and the rod used most of them
         Check("the paddle can be made", _world.Craft(Recipe.Paddle));
-        await Tap(Key.Key4);
+        await Take(Item.Paddle);
         Click(MouseButton.Left, true); await Wait(0.1); Click(MouseButton.Left, false);
-        Check("[4] then click paddles", _tool == Tool.Paddle && _world.StrikeCooldown > 0.5f);
+        Check("the paddle: click paddles", _tool == Tool.Paddle && _world.StrikeCooldown > 0.5f);
         await Wait(1);
 
-        await Tap(Key.Key2);
+        await Take(Item.Spear);
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false);
-        Check("[2] then click thrusts the spear", _tool == Tool.Spear && _world.StrikeCooldown > 0);
+        Check("the spear: click thrusts it", _tool == Tool.Spear && _world.StrikeCooldown > 0);
 
         // Overboard: run and jump, dive, come back.
         _pitch = 0;
@@ -376,6 +450,7 @@ public partial class Main
         Check("[E] opens the journal on a page", isle.Page == 1 && _hud.Reading);
         Hold(Key.S, true); await Wait(0.6); Hold(Key.S, false);
         Check("walking away closes it", !_hud.Reading);
+        await Take(Item.Hook);
         Click(MouseButton.Left, true); await Wait(0.3); Click(MouseButton.Left, false); await Wait(0.1);
         Check("the hook stays in the bag ashore", _world.Hook.State == HookState.Idle);
         player.PutOnDeck(default);

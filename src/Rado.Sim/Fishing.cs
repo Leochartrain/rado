@@ -58,6 +58,7 @@ public sealed class Fishing(World world)
         if (!caught) { world.Events.Enqueue(new(GameEventKind.LineIn)); return true; }
         world.Events.Enqueue(new(GameEventKind.FishCaught));
         world.Give(world.Random.Unit() < 0.12f ? Item.Seaweed : Item.Fish, 1);
+        world.WearOut(Item.Rod);
         return true;
     }
 

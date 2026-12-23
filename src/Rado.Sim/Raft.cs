@@ -33,11 +33,20 @@ public readonly record struct Square(int Q, int R)
 
 public enum Station { None, SolarStill, Streamer, Sail, Anchor, Smelter, Lantern, Desk, Grill, Planter, Hammock,
     // Furniture and decoration: nothing but comfort (the bed is slept in, the lamp shines).
-    Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp }
+    Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp,
+    // Things are put away in these.
+    Crate, Chest, Trunk }
 
 public sealed class Tile
 {
-    public Station Station { get; set; }
+    public Station Station
+    {
+        get => _station;
+        set => (_station, Store) = (value, Recipes.Room(value) is var room and > 0 ? new Inventory(room) : null);
+    }
+    Station _station;
+    /// <summary>What a chest holds. Null for everything else.</summary>
+    public Inventory? Store { get; private set; }
     /// <summary>Water stored in a solar still (whole units are drinkable).</summary>
     public float StillWater { get; set; }
     /// <summary>0..100. The shark eats it; one plank repairs it.</summary>
@@ -58,11 +67,12 @@ public sealed class Tile
     public Item? Melting { get; set; }
     public float MeltLeft { get; set; }
 
-    internal SaveData.TileData Save(Cell c) => new(c.Square.Q, c.Square.R, c.Level, Station, StillWater, Health, Armored, Open, Turn, Melting, MeltLeft, Net, [.. Caught]);
+    internal SaveData.TileData Save(Cell c) => new(c.Square.Q, c.Square.R, c.Level, Station, StillWater, Health, Armored, Open, Turn, Melting, MeltLeft, Net, [.. Caught], Store?.Save());
     internal static Tile Load(SaveData.TileData t)
     {
         var tile = Bare(t);
         tile.Caught.AddRange(t.Caught);
+        if (t.Store != null) tile.Store?.Load(t.Store);
         return tile;
     }
     static Tile Bare(SaveData.TileData t) => new()

@@ -8,6 +8,9 @@ using N = System.Numerics;
 
 namespace Rado.Client;
 
+/// <summary>What the hands can do. None: food, materials, or nothing at all.</summary>
+public enum Tool { None, Hook, Spear, Hammer, Paddle, Rod }
+
 /// <summary>
 /// Client: owns the sim, sends intents, draws the state. No game rule lives here.
 /// User args (after --): --seed=N --hour=H --capture=file.png --at=SECONDS --yaw=DEG --pitch=DEG --weather=Storm
@@ -33,7 +36,7 @@ public partial class Main : Node3D
     RopeView _line = null!;
     SpotLight3D _lamp = null!;
     Camera3D _cam = null!;
-    HookModel _hookWorld = null!;
+    HookModel _hookWorld = null!, _claws = null!;
     ThrowMark _mark = null!;
     RopeView _rope = null!;
     Node3D? _ghost;
@@ -47,6 +50,7 @@ public partial class Main : Node3D
     float _pull;
     bool _paused, _reeling;
 
+    /// <summary>What the thing in hand is for.</summary>
     Tool _tool = Tool.Hook;
     Vector3 _eyeShift; // smooths the jump between deck and water
     float _yaw, _pitch, _charge, _kick, _thrust, _step;
@@ -58,6 +62,7 @@ public partial class Main : Node3D
     /// <summary>Which way a thing is put down: away from the player, then a quarter turn at each press of [R].</summary>
     float Facing => Raft.Normal((_ahead + _turn) % 4) is var n ? Mathf.Atan2(n.Y, n.X) : 0;
     int? _landedOn;
+    double _fullTold;
     float _removing;
     Cell? _aimTile;
     Spot? _aimSpot, _aimBuilt;
@@ -89,13 +94,14 @@ public partial class Main : Node3D
         SetUpScene();
         if (_args.ContainsKey("give"))
         {
-            foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40);
+            _world.StageRiches(150);
             if (!_args.ContainsKey("selftest")) _world.LearnAll();
             _world.Craft(Recipe.Still, new Cell(new Square(1, 1), 0));
             _world.Build(new Spot(Piece.Net, new Square(2, 0)));
             _world.Build(new Spot(Piece.Foundation, new Square(-1, 0)));
-            _world.Build(new Spot(Piece.Foundation, new Square(-1, 1)));
+            foreach (var square in new Square[] { new(-1, 1), new(0, 2), new(1, 2) }) _world.Build(new Spot(Piece.Foundation, square));
             if (_args.ContainsKey("base")) StageBase();
+            if (_args.TryGetValue("place", out var all)) foreach (var name in all.Split(',')) _world.Craft(Enum.Parse<Recipe>(name));
         }
 
         BuildSky();
@@ -114,16 +120,15 @@ public partial class Main : Node3D
         AddChild(_mark = new ThrowMark { Visible = false });
         AddChild(_rope = new RopeView());
         AddChild(_sounds = new Sounds());
-        AddChild(_hud = new Hud());
+        AddChild(_hud = new Hud { World = _world });
         _hud.CraftAsked += r =>
         {
             if (Recipes.Places(r) == Station.None) { _world.Craft(r); return; }
             Bag(false);
-            Select(Tool.Hammer);
             _placing = r;
         };
         _hud.PieceChosen += p => { _piece = p; Pieces(false); };
-        _hud.ItemUsed += i => { if (i == Item.Water) _world.Drink(); else if (i == Item.Bait) _world.ThrowBait(); else _world.Eat(i); };
+        _hud.Handled += sound => _sounds.Play(sound == "drop" ? "wood" : sound == "pick" ? "leaves" : sound, sound == "splash" ? -8 : -18);
         _hud.StudyAsked += i => _world.Study(i);
         _hud.Chart.Closed += () => OpenChart(false);
         AddChild(_menu = new PauseMenu(_settings));
@@ -139,7 +144,7 @@ public partial class Main : Node3D
         _body.AddChild(_cam = new Camera3D { Position = new Vector3(0, EyeHeight, 0), Fov = _settings.Fov, Near = 0.05f, Far = 4000 });
         _cam.AddChild(_hands = new Node3D());
         _hands.AddChild(_held = new Node3D());
-        _held.AddChild(new HookModel { Scale = Vector3.One * 0.62f });
+        _held.AddChild(_claws = new HookModel { Scale = Vector3.One * 0.62f });
         _held.AddChild(new ArmModel(1, new Vector3(0.22f, -0.62f, 0.75f)) { Position = new Vector3(0, -0.055f, 0) });
         _hands.AddChild(_spear = new Node3D { Visible = false });
         _spear.AddChild(new SpearModel());
@@ -172,13 +177,16 @@ public partial class Main : Node3D
         {
             case "map": _hud.Chart.Open(_world); if (_args.ContainsKey("course")) _world.Course = _world.Sea.Near(default, 900).Last().Centre; break;
             case "bag": _hud.InventoryOpen = true; if (_args.TryGetValue("recipe", out var shown)) _hud.ButtonOf(Enum.Parse<Recipe>(shown)); break;
-            case "build": _tool = Tool.Hammer; break;
-            case "pieces": _tool = Tool.Hammer; _hud.PiecesOpen = true; break;
-            case "paddle": _world.Craft(Recipe.Paddle); _tool = Tool.Paddle; break;
+            case "build": Hold(Item.Hammer); break;
+            case "held": var thing = Enum.Parse<Item>(_args["held"]); if (_world.Inventory[thing] == 0 || !_world.Inventory.Grab(thing)) _world.Inventory.Add(thing); Hold(thing); break;
+            case "pieces": Hold(Item.Hammer); _hud.PiecesOpen = true; break;
+            case "paddle": _world.Craft(Recipe.Paddle); Hold(Item.Paddle); break;
             case "study": _world.Craft(Recipe.Desk); _hud.InventoryOpen = true; _hud.Studying = true; break;
-            case "rod": _world.Craft(Recipe.Rod); _tool = Tool.Rod; _world.Fishing.Cast((-_cam.GlobalBasis.Z).S(), 0.3f); break;
+            case "rod": _world.Craft(Recipe.Rod); Hold(Item.Rod); _world.Fishing.Cast((-_cam.GlobalBasis.Z).S(), 0.3f); break;
             case "keys": _menu.Open(true); _menu.OpenTab(2); break;
-            case "spear": _world.Craft(Recipe.Spear); _tool = Tool.Spear; break;
+            case "spear": _world.Craft(Recipe.Spear); Hold(Item.Spear); break;
+            case "chest": _world.Craft(Recipe.Chest); if (_world.Raft.AllTiles().First(t => t.tile.Store != null).tile.Store is { } full) { foreach (var i in Items.Loose.Take(12)) full.Add(i, 7 + (int)i); _hud.OpenChest(full, T("recipe.Chest")); } break;
+            case "bundle": _world.StageBundle(4); break;
             case "pause": _menu.Open(true); break;
             case "settings": _menu.Open(true); _menu.ShowSettings(true); break;
         }
@@ -242,41 +250,41 @@ public partial class Main : Node3D
         if (Keys.Pressed(e) is { } act) OnAct(act);
     }
 
+    /// <summary>Along the bar, or through the pieces with the hammer.</summary>
     void Wheel(int way)
     {
-        if (_tool == Tool.Hammer) (_piece, _placing) = ((Piece)Mathf.PosMod((int)_piece + way, Enum.GetValues<Piece>().Length), null);
-        else Select((Tool)Mathf.PosMod((int)_tool + way, Enum.GetValues<Tool>().Length));
+        if (_tool == Tool.Hammer && _placing == null) _piece = (Piece)Mathf.PosMod((int)_piece + way, Enum.GetValues<Piece>().Length);
+        else Hold(Mathf.PosMod(_world.Inventory.Hand + way, Inventory.BarRoom));
     }
 
     /// <summary>Left click for the tools that act at once; the hook charges in _PhysicsProcess.</summary>
     void Click()
     {
-        if (_tool == Tool.Hammer)
+        if (_placing is { } r)
         {
-            if (_placing is { } r)
-            {
-                if (_aimTile is { } spot && _world.Craft(r, spot, Facing)) (_thrust, _placing) = (1, null);
-            }
-            else if (_aimSpot is { } s) { if (_world.Build(s)) _thrust = 1; }
+            if (_aimTile is { } spot && _world.Craft(r, spot, Facing)) (_thrust, _placing) = (1, null);
+            _waitRelease = true;
+        }
+        else if (_tool == Tool.Hammer)
+        {
+            if (_aimSpot is { } s) { if (_world.Build(s)) _thrust = 1; }
             else if (_aimTile is { Level: 0 } tile && _world.Repair(tile.Square)) _thrust = 1;
             _waitRelease = true;
         }
-        else if (_tool == Tool.Spear)
-        {
-            if (!_world.HasSpear) _hud.Say(T("spear.missing"));
-            else Strike(true);
-        }
-        else if (_tool == Tool.Paddle)
-        {
-            if (!_world.HasPaddle) _hud.Say(T("paddle.missing"));
-        }
+        else if (_tool == Tool.Spear) Strike(true);
         else if (_tool == Tool.Rod)
         {
-            if (!_world.HasTool(Recipe.Rod)) _hud.Say(T("rod.missing"));
-            else if (_world.Fishing.State != LineState.In) { _world.Fishing.Pull(); (_kick, _waitRelease) = (1, true); }
+            if (_world.Fishing.State != LineState.In) { _world.Fishing.Pull(); (_kick, _waitRelease) = (1, true); }
         }
-        else if (_world.Hook.State == HookState.Idle && (_world.Player.Swimming || _world.Shark.InReach)) Strike(false);
-        else if (_world.Player.Ashore) _hud.Say(T("hook.ashore"));
+        else if (_tool == Tool.None)
+        {
+            if (_world.Consume(_world.Inventory, _world.Inventory.Hand)) (_bite, _waitRelease) = (1, true);
+        }
+        else if (_tool == Tool.Hook)
+        {
+            if (_world.Hook.State == HookState.Idle && (_world.Player.Swimming || _world.Shark.InReach)) Strike(false);
+            else if (_world.Player.Ashore) _hud.Say(T("hook.ashore"));
+        }
     }
 
     void Strike(bool spear)
@@ -288,15 +296,28 @@ public partial class Main : Node3D
         _world.Strike((-_cam.GlobalBasis.Z).S(), spear);
     }
 
-    void Select(Tool t)
+    static Tool ToolOf(Pile p) => p.Empty ? Tool.None : p.Item switch
     {
-        _placing = null;
-        if (t == _tool) return;
-        _tool = t;
+        Item.Hook or Item.IronHook => Tool.Hook, Item.Spear => Tool.Spear, Item.Hammer => Tool.Hammer, Item.Paddle => Tool.Paddle, Item.Rod => Tool.Rod, _ => Tool.None,
+    };
+
+    void Hold(int square) { (_world.Inventory.Hand, _placing) = (square, null); TakeInHand(); }
+    void Hold(Item item) { if (_world.Inventory.Grab(item)) Hold(_world.Inventory.Hand); }
+
+    /// <summary>The bar decides what the hands do: after a key, a move in the bag, a broken tool.</summary>
+    void TakeInHand()
+    {
+        var held = _world.Inventory.InHand;
+        if (_inHand is { } was && held.Item == was.Item && held.Empty == was.Empty) return;
+        // A hook or a line in the water comes back with the hands. Not at the start: a saved throw goes on.
+        if (_inHand != null) { _world.Hook.Recall(); _world.Fishing.Pull(); }
+        _inHand = held;
         _waitRelease = true;
-        _world.Hook.Recall();
-        _world.Fishing.Pull();
+        var tool = _tool = ToolOf(held);
+        if (tool == Tool.Hook) _claws.Bright = _hookWorld.Bright = held.Item == Item.IronHook;
+        ShowHeld(tool == Tool.None && !held.Empty ? held.Item : null);
     }
+    Pile? _inHand;
 
     void Pause(bool on)
     {
@@ -374,6 +395,7 @@ public partial class Main : Node3D
         if (_hud.Chart.Visible) return;
         if (a == Act.Bag) { Bag(!_hud.InventoryOpen); return; }
         if (a == Act.Second && _hud.PiecesOpen) { Pieces(false); return; }
+        if (a == Act.Use && _hud.InventoryOpen) { if (!_hud.UseHovered()) Bag(false); return; }
         if (!Playing) return;
         switch (a)
         {
@@ -381,15 +403,9 @@ public partial class Main : Node3D
             case Act.Second:
                 if (_placing != null) _placing = null;
                 else if (_tool == Tool.Hammer) Pieces(true);
-                else _world.Hook.Recall();
+                else if (_tool == Tool.Hook) _world.Hook.Recall();
                 break;
-            case Act.Hook: Select(Tool.Hook); break;
-            case Act.Spear: Select(Tool.Spear); break;
-            case Act.Hammer: Select(Tool.Hammer); break;
-            case Act.Paddle: Select(Tool.Paddle); break;
-            case Act.Rod: Select(Tool.Rod); break;
-            case Act.Drink: _world.Drink(); break;
-            case Act.Eat: _world.Eat(); break;
+            case >= Act.Slot1 and <= Act.Slot10: Hold(a - Act.Slot1); break;
             case Act.Help: _hud.ToggleHelp(); break;
             case Act.Use: if (_world.Touch()) _grab = 1; break;
             case Act.Turn: _turn++; break;
@@ -403,10 +419,11 @@ public partial class Main : Node3D
         if (_paused) { _sounds.Reel(false, 0); return; }
         if ((_saveIn -= delta) <= 0) SaveNow();
         bool held = Keys.Held(Act.Main) && Playing;
-        bool rod = _tool == Tool.Rod && _world.HasTool(Recipe.Rod) && _world.Fishing.State == LineState.In;
-        if (_tool != Tool.Hook && !rod || !Playing || _world.Player.Swimming) { _charging = false; _charge = 0; }
+        TakeInHand();
+        bool rod = _tool == Tool.Rod && _world.Fishing.State == LineState.In;
+        if (_tool != Tool.Hook && !rod || !Playing || _world.Player.Swimming || _placing != null) { _charging = false; _charge = 0; }
         if (!held) _waitRelease = false;
-        bool press = held && !_waitRelease && (_tool == Tool.Hook && _world.Player.Aboard || rod && !_world.Player.Swimming);
+        bool press = held && !_waitRelease && _placing == null && (_tool == Tool.Hook && _world.Player.Aboard || rod && !_world.Player.Swimming);
         bool reel = false;
         if (_args.ContainsKey("demo")) reel = Bot();
         else if (_world.Hook.State == HookState.Idle)
@@ -430,7 +447,7 @@ public partial class Main : Node3D
         }
         var fwd = -_cam.GlobalBasis.Z;
         var flat = new N.Vector2(fwd.X, fwd.Z);
-        if (Playing && _tool != Tool.Hammer && Keys.Held(Act.Turn)) _world.TurnSail(flat);
+        if (Playing && _tool != Tool.Hammer && _placing == null && Keys.Held(Act.Turn)) _world.TurnSail(flat);
         if (held && !_waitRelease && _tool == Tool.Paddle && _world.Paddle(flat)) _thrust = 1;
         Dismantle((float)delta);
         if (Automated && _args.ContainsKey("go")) move = new Vector2(0, 1);
@@ -464,7 +481,7 @@ public partial class Main : Node3D
         _striding = strides;
         _reeling = reel;
         _sounds.Reel(reel, Mathf.Min(1, _world.Hook.Caught.Count * 0.2f));
-        _raft.Sync(_world, (float)_elapsed);
+        _raft.Sync(_world, (float)_elapsed, _hud.Store);
         _debris.Sync(_world);
         _shark.Sync(_world.Shark, (float)delta);
         _animals.Sync(_world, (float)delta);
@@ -497,7 +514,7 @@ public partial class Main : Node3D
     /// <summary>Hold the key to take a piece apart: a slip must not cost a wall.</summary>
     void Dismantle(float dt)
     {
-        bool on = Playing && _tool == Tool.Hammer && _aimBuilt != null && Keys.Held(Act.Remove);
+        bool on = Playing && _tool == Tool.Hammer && _placing == null && _aimBuilt != null && Keys.Held(Act.Remove);
         _removing = on ? _removing + dt / 0.7f : 0;
         if (_removing < 1) return;
         _removing = -0.6f; // breath between two pieces
@@ -599,6 +616,15 @@ public partial class Main : Node3D
             case GameEventKind.FishGone: break;
             case GameEventKind.FishCaught: _sounds.Play("catch", -4); return;
             case GameEventKind.DeskOpened: Bag(true); _hud.Studying = true; return;
+            case GameEventKind.ChestUsed:
+                if (_world.InReach().Station is not { } at || _world.Raft.TileAt(at) is not { Store: { } store } chest) return;
+                Bag(true);
+                _hud.OpenChest(store, T("recipe." + Recipes.Of(chest.Station)));
+                _sounds.Play("wood", -4);
+                return;
+            case GameEventKind.Thrown: _sounds.Play("splash", -8); return;
+            case GameEventKind.ToolBroke: _sounds.Play("snap", -2); _hud.Say(T("ev.ToolBroke", T("item." + e.Item!.Value))); return;
+            case GameEventKind.BagFull: if (_elapsed < _fullTold) return; _fullTold = _elapsed + 2.5; _sounds.Play("wood", -10); break;
             case GameEventKind.Studied: _sounds.Play("wood", -8); return;
             case GameEventKind.Learned: _sounds.Play("gain", -4); _hud.Say(T("ev.Learned", T("recipe." + e.Recipe)), 6); return;
             case GameEventKind.BaitThrown: _sounds.Play("throw", -2); break;
@@ -637,7 +663,7 @@ public partial class Main : Node3D
         _hintAt = null;
         string hint = _hud.AnyOpen ? "" : Hint();
         Vector2? thing = _hintAt is { } seen && !_cam.IsPositionBehind(seen.G()) ? _cam.UnprojectPosition(seen.G()) : null;
-        _hud.Refresh(_world, _tool, hint, thing, _charging ? _charge : Mathf.Max(0, _removing), _sure, delta);
+        _hud.Refresh(_world, hint, thing, _charging ? _charge : Mathf.Max(0, _removing), _sure, delta);
         var ahead = -_cam.GlobalBasis.Z;
         _hud.Compass.Refresh(_world, new(ahead.X, ahead.Z));
         _lastScript = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
@@ -742,24 +768,48 @@ public partial class Main : Node3D
     {
         _thrust = Mathf.MoveToward(_thrust, 0, dt / 0.42f);
         float go = Mathf.Sin(Mathf.Pow(1 - _thrust, 0.6f) * Mathf.Pi) * (_thrust > 0 ? 1 : 0);
-        _spear.Visible = _tool == Tool.Spear && _world.HasSpear;
+        _spear.Visible = _tool == Tool.Spear;
         _spear.Position = new Vector3(0.26f - go * 0.10f, -0.22f + go * 0.03f, -0.30f - go * 0.55f);
         _spear.RotationDegrees = new Vector3(-84, 8 - go * 6, 0);
         _hammer.Visible = _tool == Tool.Hammer && !BareHands;
         _hammer.Position = new Vector3(0.27f - go * 0.08f, -0.24f, -0.50f - go * 0.10f);
         _hammer.RotationDegrees = new Vector3(-12 - go * 62, 0, 10);
         // The stroke: reach forward, pull back beside the hip.
-        _paddle.Visible = _tool == Tool.Paddle && _world.HasPaddle && !BareHands;
+        _paddle.Visible = _tool == Tool.Paddle && !BareHands;
         float pull = _thrust > 0 ? Mathf.Sin((1 - _thrust) * Mathf.Tau) : 0;
         _paddle.Position = new Vector3(0.30f, -0.16f - go * 0.16f, -0.52f - pull * 0.16f);
         _paddle.RotationDegrees = new Vector3(18 + pull * 38, 0, 24 - go * 18);
         DrawRod(dt);
         DrawSwim(dt, go);
         if (_tool == Tool.Hook && go > 0) _held.Position += new Vector3(-0.05f, 0.02f, -0.30f) * go;
+        // To the mouth and back.
+        _bite = Mathf.MoveToward(_bite, 0, dt / 0.5f);
+        float up = Mathf.Sin(_bite * Mathf.Pi);
+        if (_morsel == null) return;
+        _morsel.Visible = !BareHands;
+        _morsel.Position = new Vector3(0.24f - up * 0.20f, -0.23f + up * 0.10f, -0.46f + up * 0.14f);
+        _morsel.RotationDegrees = new Vector3(up * 25, 0, 6);
+    }
+
+    float _bite;
+    Node3D? _morsel;
+    /// <summary>Food, drink or material held in the fist.</summary>
+    void ShowHeld(Item? item)
+    {
+        _morsel?.QueueFree();
+        _morsel = null;
+        if (item is not { } i) return;
+        _hands.AddChild(_morsel = new Node3D());
+        var model = Hud.ItemModel(i);
+        _morsel.AddChild(model);
+        var box = Hud.Bounds(model, Transform3D.Identity) ?? new Aabb(Vector3.Zero, Vector3.One);
+        float k = 0.15f / box.GetLongestAxisSize();
+        (model.Scale, model.Position) = (model.Scale * k, new Vector3(0, 0.012f, -0.012f) - (box.GetCenter() - model.Position - Vector3.Up * box.Size.Y / 2) * k);
+        _morsel.AddChild(new ArmModel(1, new Vector3(0.22f, -0.62f, 0.75f), 0.022f) { Position = new Vector3(0, -0.02f, 0) });
     }
 
     /// <summary>In the water, only the spear is of use: the hands swim.</summary>
-    bool BareHands => _world.Player.Swimming && !(_tool == Tool.Spear && _world.HasSpear);
+    bool BareHands => _world.Player.Swimming && _tool != Tool.Spear;
     readonly Node3D[] _swimmers = new Node3D[2];
     float _strokes, _effort;
 
@@ -797,7 +847,7 @@ public partial class Main : Node3D
     void DrawRod(float dt)
     {
         var fish = _world.Fishing;
-        bool have = _tool == Tool.Rod && _world.HasTool(Recipe.Rod), outside = have && fish.State != LineState.In;
+        bool have = _tool == Tool.Rod, outside = have && fish.State != LineState.In;
         _rod.Visible = have && !_world.Player.Swimming;
         float bite = fish.State == LineState.Biting ? 1 : 0, lift = _tool == Tool.Rod ? _charge : 0;
         _rod.Position = new Vector3(0.27f, -0.26f + Mathf.Max(0, _kick) * 0.06f, -0.46f);
@@ -818,7 +868,7 @@ public partial class Main : Node3D
         var o = inv * _cam.GlobalPosition;
         var d = (inv.Basis * -_cam.GlobalBasis.Z).Normalized();
         var raft = _world.Raft;
-        if (_tool == Tool.Hammer && _world.Player.Aboard && !_hud.AnyOpen)
+        if ((_tool == Tool.Hammer || _placing != null) && _world.Player.Aboard && !_hud.AnyOpen)
         {
             int level = Mathf.RoundToInt(_world.Player.Feet.Y / Raft.Storey);
             float floor = level * Raft.Storey;
@@ -872,12 +922,9 @@ public partial class Main : Node3D
     string Hint()
     {
         if (_world.Player.CanClimb) return T("hint.climb");
-        if (_tool == Tool.Hammer && _world.Player.Aboard) return HammerHint();
-        if (_tool == Tool.Spear && !_world.HasSpear) return T("spear.missing");
-        if (_tool == Tool.Paddle && !_world.HasPaddle) return T("paddle.missing");
+        if ((_tool == Tool.Hammer || _placing != null) && _world.Player.Aboard) return HammerHint();
         if (_tool == Tool.Rod && !_world.Player.Swimming)
         {
-            if (!_world.HasTool(Recipe.Rod)) return T("rod.missing");
             if (_world.Fishing.State == LineState.Biting) return T("rod.bite");
             if (_world.Fishing.State == LineState.Waiting) return T("rod.wait");
         }
@@ -924,6 +971,7 @@ public partial class Main : Node3D
                 return tile.StillWater >= 1 ? T("still.ready", (int)tile.StillWater) : _world.IsDaylight ? T("still.wait", (int)(tile.StillWater * 100)) : T("still.night");
             case Station.Anchor: return T(tile.Open ? "anchor.up" : "anchor.down");
             case Station.Desk: return T("desk.open");
+            case Station.Crate or Station.Chest or Station.Trunk: return T("chest.open", T("recipe." + Recipes.Of(tile.Station)).ToLowerInvariant());
             case Station.Hammock or Station.Bed: return T(_world.IsBedtime ? "bed.sleep" : "bed.early");
             case Station.Smelter or Station.Grill or Station.Planter:
                 string kind = tile.Station.ToString().ToLowerInvariant();

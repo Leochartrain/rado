@@ -13,7 +13,7 @@ public class CraftTests
         var w = new World(seed);
         w.Weather.Left = 9999;
         (w.Shark.State, w.Shark.Timer, w.Shark.RaftIn) = (SharkState.Flee, 9999, 9999);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, n);
+        w.StageRiches(n);
         return w;
     }
 
@@ -44,7 +44,6 @@ public class CraftTests
         Assert.Contains(w.Events, e => e is { Kind: GameEventKind.Learned, Recipe: Recipe.DiveLamp });
         Assert.True(w.Craft(Recipe.DiveLamp));
         Assert.True(w.HasTool(Recipe.DiveLamp));
-        Assert.False(w.Craft(Recipe.DiveLamp)); // once
     }
 
     [Fact]
@@ -197,7 +196,7 @@ public class GoalTests
         var w = new World(3);
         var idle = new Intents(false, Vector2.UnitX);
         Assert.Equal(Goal.Planks, w.Goals.Next);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 30);
+        w.StageRiches(30);
         Assert.True(w.Craft(Recipe.Grill, new Cell(new Square(1, 0), 0)));
         for (int k = 0; k < 60; k++) w.Step(idle);
         Assert.Equal([Goal.Planks, Goal.Grill], w.Goals.Done.Order());
@@ -218,7 +217,7 @@ public class CompassTests
     {
         var w = new World(3);
         Assert.Null(w.LandAt);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 30);
+        w.StageRiches(30);
         Assert.False(w.Craft(Recipe.Compass)); // to be studied first
         w.LearnAll();
         Assert.True(w.Craft(Recipe.Compass));

@@ -107,7 +107,7 @@ public class HookTests
         foreach (var (reinforced, kind, most) in new[] { (false, DebrisKind.Plank, 3.4f), (false, DebrisKind.Barrel, 4.2f), (true, DebrisKind.Plank, 2.6f) })
         {
             var w = Empty(1);
-            if (reinforced) w.Craft(Recipe.ReinforcedHook);
+            if (reinforced) { w.Craft(Recipe.ReinforcedHook); Assert.True(w.Inventory.Grab(Item.IronHook)); }
             var d = Float(w, 18, 0, kind);
             w.Hook.Throw(Hand(w), Look(w, d.Position), 1);
             Land(w);
@@ -127,6 +127,7 @@ public class HookTests
         Assert.InRange(Far(0.5f), 10, 14);
         Assert.InRange(Far(1), 18, 20.5f);
         w.Craft(Recipe.ReinforcedHook);
+        Assert.True(w.Inventory.Grab(Item.IronHook));
         Assert.InRange(Far(1), 28, 30.5f);
     }
 

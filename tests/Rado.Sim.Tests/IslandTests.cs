@@ -298,7 +298,7 @@ public class NightTests
     public void Sleeping_in_the_hammock_brings_the_morning_and_finishes_the_cooking()
     {
         var w = Night(3);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 30);
+        w.StageRiches(30);
         var bed = new Cell(new Square(1, 0), 0);
         Assert.True(w.Craft(Recipe.Hammock, bed));
         Assert.True(w.Craft(Recipe.Grill, new Cell(new Square(0, 0), 0)));

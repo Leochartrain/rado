@@ -23,6 +23,6 @@ public static partial class Txt
         Map.TryGetValue(key, out var s) ? Binding().Replace(args.Length > 0 ? string.Format(s, args) : s, m => Keys.Name(System.Enum.Parse<Act>(m.Groups[1].Value))) : key;
     public static bool Has(string key) => Map.ContainsKey(key);
 
-    [System.Text.RegularExpressions.GeneratedRegex("<([A-Z][a-z]+)>")]
+    [System.Text.RegularExpressions.GeneratedRegex("<([A-Z][a-z]+\\d*)>")]
     private static partial System.Text.RegularExpressions.Regex Binding();
 }

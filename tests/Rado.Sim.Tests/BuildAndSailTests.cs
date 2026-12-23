@@ -10,7 +10,7 @@ static class Rich
     public static World Player(int seed)
     {
         var w = new World(seed);
-        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 500); w.LearnAll();
+        w.StageRiches(500); w.LearnAll();
         w.Shark.RaftIn = 99999;
         w.Weather.Left = 99999;
         return w;
@@ -341,7 +341,7 @@ public class RandomBuildingTests
         for (int game = 0; game < 12; game++)
         {
             var w = Rich.Player(game);
-            foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 100000); w.LearnAll();
+            w.StageRiches(100000); w.LearnAll();
             for (int k = 0; k < 900; k++)
             {
                 var s = new Spot((Piece)rng.Int(0, Enum.GetValues<Piece>().Length), new(rng.Int(-3, 4), rng.Int(-3, 4)), rng.Int(0, 4), rng.Int(0, 4));

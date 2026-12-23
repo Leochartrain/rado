@@ -18,7 +18,12 @@ public sealed class Hook(World world)
     public HookState State { get; private set; }
     public Vector3 Position { get; private set; }
     public Vector3 Velocity { get; private set; }
-    public bool Reinforced { get; internal set; }
+    /// <summary>The one in the water, or the one a throw would use.</summary>
+    public bool Reinforced => State == HookState.Idle ? Best == Item.IronHook : _iron;
+    bool _iron;
+    /// <summary>The one in hand, or the best of the bag.</summary>
+    Item? Best => world.Inventory.InHand is { Empty: false, Item: Item.Hook or Item.IronHook } held ? held.Item
+        : new[] { Item.IronHook, Item.Hook }.Where(i => world.Inventory[i] > 0).Select(i => (Item?)i).FirstOrDefault();
     readonly List<int> _caught = [];
     /// <summary>What hangs on the claws, in the order it was met.</summary>
     public IReadOnlyList<int> Caught => _caught;
@@ -81,8 +86,9 @@ public sealed class Hook(World world)
 
     public bool Throw(Vector3 hand, Vector3 look, float charge)
     {
-        if (State != HookState.Idle || !world.Player.Aboard) return false;
-        (State, Position, Velocity) = (HookState.Flying, hand, Aim(hand, look, charge).Velocity);
+        if (State != HookState.Idle || !world.Player.Aboard || Best is not { } hook) return false;
+        var start = Aim(hand, look, charge).Velocity;
+        (State, Position, Velocity, _iron) = (HookState.Flying, hand, start, hook == Item.IronHook);
         return true;
     }
 
@@ -90,8 +96,16 @@ public sealed class Hook(World world)
     public void Recall()
     {
         foreach (var d in Catches()) d.Hooked = false;
+        Back();
+    }
+
+    /// <summary>In the hand again. The sea wears it a little each time.</summary>
+    void Back()
+    {
         _caught.Clear();
+        bool wet = State == HookState.InWater;
         State = HookState.Idle;
+        if (wet) world.WearOut(_iron ? Item.IronHook : Item.Hook);
     }
 
     IEnumerable<Debris> Catches() => _caught.Select(id => world.Debris.FirstOrDefault(d => d.Id == id)).OfType<Debris>();
@@ -158,9 +172,8 @@ public sealed class Hook(World world)
 
         var l = world.Raft.WorldToLocal(Position);
         if (!reel || far > 1.3f && world.Raft.DistanceTo(new(l.X, l.Z)) > 0.45f) return;
-        foreach (var d in Catches().ToList()) world.Collect(d, GameEventKind.Collected);
-        _caught.Clear();
-        State = HookState.Idle;
+        foreach (var d in Catches().ToList()) world.Collect(d);
+        Back();
     }
 
     void Catch(float reach)
@@ -174,10 +187,10 @@ public sealed class Hook(World world)
         }
     }
 
-    internal SaveData.HookData Save() => new(State, Position, Velocity, [.. _caught], Reinforced);
+    internal SaveData.HookData Save() => new(State, Position, Velocity, [.. _caught], _iron);
     internal void Load(SaveData.HookData s)
     {
-        (State, Position, Velocity, Reinforced) = (s.State, s.Position, s.Velocity, s.Reinforced);
+        (State, Position, Velocity, _iron) = (s.State, s.Position, s.Velocity, s.Reinforced);
         _caught.Clear();
         _caught.AddRange(s.Caught);
     }
