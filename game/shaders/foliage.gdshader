@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, skip_vertex_transform;
 // Leaves of the island. Light goes through them, and the wind moves what is far from the root.
 #include "water.gdshaderinc"
 uniform sampler2D diff : source_color, hint_default_white, filter_linear_mipmap_anisotropic;
@@ -22,7 +22,12 @@ void vertex() {
 	float amp = sway * far * (0.35 + gust * 1.3);
 	wpos += vec3(sin(ph) + 0.4 * sin(ph * 2.7 + wpos.x), 0.35 * sin(ph * 1.7 + wpos.z * 2.0 + far), 0.8 * cos(ph * 0.83)) * amp;
 	if (reach > 0.0) wpos = mix(base, wpos, smoothstep(reach, reach * 0.8, distance(base.xz, CAMERA_POSITION_WORLD.xz)));
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
+	// Straight to the view: no matrix to invert for each vertex.
+	mat3 turn = mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX);
+	VERTEX = (VIEW_MATRIX * vec4(wpos, 1.0)).xyz;
+	NORMAL = normalize(turn * NORMAL);
+	TANGENT = normalize(turn * TANGENT);
+	BINORMAL = normalize(turn * BINORMAL);
 }
 
 void fragment() {

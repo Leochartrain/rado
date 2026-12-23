@@ -47,9 +47,9 @@ public partial class Main
 
     void BuildSea()
     {
-        // One grid, dense near the player (0.45 m) and stretching to the horizon.
-        const int n = 256;
-        const float reach = 3200, inner = 58;
+        // One grid, dense near the player (half a metre) and stretching to the horizon.
+        const int n = 200;
+        const float reach = 3200, inner = 50;
         static float Warp(float u) => inner * u + (reach - inner) * MathF.Pow(u, 5);
         var verts = new Vector3[(n + 1) * (n + 1)];
         for (int j = 0; j <= n; j++)

@@ -26,7 +26,7 @@ public partial class Main : Node3D
     AnimalsView _animals = null!;
     WreckView _wrecks = null!;
     ShoalsView _shoals = null!;
-    IslandView _island = null!;
+    IslandsView _island = null!;
     Hud _hud = null!;
     Sounds _sounds = null!;
     Node3D _body = null!, _hands = null!, _held = null!, _spear = null!, _hammer = null!, _paddle = null!, _rod = null!, _float = null!;
@@ -100,7 +100,7 @@ public partial class Main : Node3D
         AddChild(_reef = new ReefView());
         AddChild(_wrecks = new WreckView());
         AddChild(_shoals = new ShoalsView());
-        AddChild(_island = new IslandView());
+        AddChild(_island = new IslandsView());
         AddChild(_raft = new RaftView());
         AddChild(_debris = new DebrisView());
         AddChild(_shark = new SharkView());
@@ -604,6 +604,7 @@ public partial class Main : Node3D
     {
         _elapsed += delta;
         float dt = (float)delta;
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
         MoveCamera(dt);
         DrawHook(_world.Hook.Strain / _world.Hook.StrainMax, dt);
         DrawTools(dt);
@@ -615,6 +616,7 @@ public partial class Main : Node3D
         _hud.Refresh(_world, _tool, hint, thing, _charging ? _charge : Mathf.Max(0, _removing), delta);
         var ahead = -_cam.GlobalBasis.Z;
         _hud.Compass.Refresh(_world, new(ahead.X, ahead.Z));
+        if (_frames.Count > 0) _scripts += System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
         Automation(delta);
         if (_args.ContainsKey("selftest") && !_testing) { _testing = true; SelfTest(); }
     }

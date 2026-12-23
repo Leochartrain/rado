@@ -48,7 +48,7 @@ public partial class Main
             _world.StageDive(at.X, at.Z, at.Y - Rado.Sim.Sea.Seabed.HeightAt(at.X, at.Z));
             _yaw = Mathf.Atan2(at.X - to.X, at.Z - to.Z);
         }
-        if (_args.ContainsKey("wild")) _world.StageWild();
+        if (_args.ContainsKey("wild")) _world.StageWild(Enum.TryParse<IslandKind>(_args["wild"], out var land) ? land : default);
         if (_args.ContainsKey("island")) { var d = F("island"); _world.StageIsland(d[0], d[1]); }
         if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
         if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];
@@ -110,8 +110,36 @@ public partial class Main
         if (_args.ContainsKey("lit")) _world.StageFire();
     }
 
+    double _scripts;
+    int _probe = -1;
+    double _probeIn, _probeSum;
+    int _probeCount;
+    /// <summary>--probe: hides each thing in turn and prints what the graphics card saves.</summary>
+    void Probe(double delta)
+    {
+        var view = GetViewport();
+        Action<bool> With(params Material[] mats) => v => { foreach (var n in _island.FindChildren("*", "GeometryInstance3D", true, false).Cast<GeometryInstance3D>().Where(n => mats.Contains(n.MaterialOverride))) n.Transparency = v ? 0 : 1; };
+        (string name, Action<bool> show)[] parts =
+        [
+            ("all", _ => { }), ("sea", v => _sea.Visible = v), ("seabed", v => _seabed.Visible = v), ("reef", v => _reef.Visible = v), ("wrecks", v => _wrecks.Visible = v), ("islands", v => _island.Visible = v),
+            ("grass", With(Plants.Grass)), ("palms", With(Plants.PalmLeaves)), ("ferns", With(Plants.Fern, Plants.Calathea, Plants.Sorrel, Plants.Arum)), ("canopy", With(Plants.Canopy)), ("bananas", With(Plants.BananaLeaves)),
+            ("raft", v => _raft.Visible = v), ("debris", v => _debris.Visible = v), ("life", v => _shoals.Visible = _animals.Visible = _shark.Visible = v), ("hands", v => _hands.Visible = v), ("hud", v => _hud.Visible = v),
+            ("shadow", v => _sun.ShadowEnabled = v), ("glow", v => _env.GlowEnabled = v), ("msaa", v => view.Msaa3D = v ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled), ("sky", v => _env.BackgroundMode = v ? Godot.Environment.BGMode.Sky : Godot.Environment.BGMode.Color),
+            ("halfres", v => view.Scaling3DScale = v ? 1 : 0.5f), ("all", _ => { }),
+        ];
+        if (_probe < 0) { _probe = 0; parts[0].show(false); }
+        _probeIn += delta;
+        if (_probeIn > 0.7) { _probeSum += RenderingServer.ViewportGetMeasuredRenderTimeGpu(view.GetViewportRid()); _probeCount++; }
+        if (_probeIn < 1.7) return;
+        GD.Print($"PROBE without {parts[_probe].name}: {_probeSum / _probeCount:F2} ms");
+        parts[_probe].show(true);
+        (_probeIn, _probeSum, _probeCount) = (0, 0, 0);
+        if (++_probe == parts.Length) GetTree().Quit(); else parts[_probe].show(false);
+    }
+
     void Automation(double delta)
     {
+        if (_args.ContainsKey("probe") && _elapsed > 4) { Probe(delta); return; }
         if (_stageBeast != null && _elapsed > ArgF("at", 3) - 1.2f) StageBeast();
         if (_args.TryGetValue("bench", out _) && _elapsed > 4)
         {
@@ -119,7 +147,7 @@ public partial class Main
             if (_elapsed > 4 + ArgF("bench", 15))
             {
                 var f = _frames.Order().ToArray();
-                GD.Print($"BENCH gpu_ms={RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()):F2} fps_avg={1000 / f.Average():F1} p99_ms={f[(int)(f.Length * 0.99)]:F2} max_ms={f[^1]:F2} " +
+                GD.Print($"BENCH cpu_ms={RenderingServer.GetFrameSetupTimeCpu() + RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid()):F2} script_ms={_scripts / f.Length:F2} gpu_ms={RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()):F2} fps_avg={1000 / f.Average():F1} p99_ms={f[(int)(f.Length * 0.99)]:F2} max_ms={f[^1]:F2} " +
                     $"process_ms={Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:F2} physics_ms={Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:F2} nodes={Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} vram_mb={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:F0} ram_mb={OS.GetStaticMemoryUsage() / 1048576} " +
                     $"items={string.Join(",", _world.Inventory.Counts.Select(c => $"{c.Key}:{c.Value}"))}");
                 GetTree().Quit();

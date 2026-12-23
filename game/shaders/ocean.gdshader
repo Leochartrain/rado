@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, depth_draw_always, shadows_disabled;
+render_mode cull_disabled, depth_draw_always, shadows_disabled, skip_vertex_transform;
 
 // Same Gerstner sum as src/Rado.Sim/Sea/Waves.cs. Keep in sync (ADR 0003).
 uniform vec4 waves[8]; // dir.x, dir.z, steepness, wavelength
@@ -82,10 +82,11 @@ void vertex() {
 	}
 	crest = s * fade;
 	wpos = p;
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(p, 1.0)).xyz;
-	NORMAL = normalize(mix(vec3(0.0, 1.0, 0.0), n, fade));
-	TANGENT = vec3(1.0, 0.0, 0.0);
-	BINORMAL = vec3(0.0, 0.0, 1.0);
+	mat3 view = mat3(VIEW_MATRIX);
+	VERTEX = (VIEW_MATRIX * vec4(p, 1.0)).xyz;
+	NORMAL = view * normalize(mix(vec3(0.0, 1.0, 0.0), n, fade));
+	TANGENT = view[0];
+	BINORMAL = view[2];
 }
 
 void fragment() {

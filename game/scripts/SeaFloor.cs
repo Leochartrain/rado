@@ -88,13 +88,13 @@ public partial class SeabedView : Node3D
 
         for (int cx = Mathf.FloorToInt(k.X * Chunk / Crags.Cell); cx * Crags.Cell < (k.X + 1) * Chunk; cx++)
             for (int cz = Mathf.FloorToInt(k.Y * Chunk / Crags.Cell); cz * Crags.Cell < (k.Y + 1) * Chunk; cz++)
-                if (w.Crags.InCell(cx, cz) is { } c && !w.Island.Covers(c.Position.X, c.Position.Z) && Mathf.FloorToInt(c.Position.X / Chunk) == k.X && Mathf.FloorToInt(c.Position.Z / Chunk) == k.Y)
+                if (w.Crags.InCell(cx, cz) is { } c && !w.Sea.Covers(c.Position.X, c.Position.Z) && Mathf.FloorToInt(c.Position.X / Chunk) == k.X && Mathf.FloorToInt(c.Position.Z / Chunk) == k.Y)
                     crags[Math.Abs(cx + cz) % 3].Add((new Transform3D(new Basis(Vector3.Up, c.Turn).Scaled(Vector3.One * c.Radius), c.Position.G() - node.Position), Colors.White * (0.75f + U() * 0.35f)));
         for (int i = 0; i < 26; i++)
         {
             var (x, z, h) = Spot();
             if (h > shallow) continue;
-            float slope = w.Island.Covers(x, z) && h > Seabed.HeightAt(x, z) + 0.1f ? 0.1f : Seabed.SlopeAt(x, z);
+            float slope = w.Sea.Covers(x, z) && h > Seabed.HeightAt(x, z) + 0.1f ? 0.1f : Seabed.SlopeAt(x, z);
             if (U() < 0.25f + slope) pebbles.Add((Put(x, h, z, Vector3.One * (0.12f + U() * U() * 0.6f)), Colors.White * (0.7f + U() * 0.4f)));
             if (slope < 0.6f && U() < 0.5f && h > -24) { float s = 0.6f + U() * 1.5f; weeds.Add((Put(x + U(), h - 0.05f, z + U(), new Vector3(1.4f / Mathf.Sqrt(s), 1, 1.4f / Mathf.Sqrt(s)) * s), Colors.White * (0.8f + U() * 0.4f))); }
         }
@@ -111,7 +111,7 @@ public partial class SeabedView : Node3D
         for (int i = 0; i < 5; i++)
             for (int j = 0; j < 5; j++)
             {
-                float x = (k.X + (i + U()) / 5) * Chunk, z = (k.Y + (j + U()) / 5) * Chunk, d = w.Island.Covers(x, z) ? 0 : Seabed.KelpAt(x, z);
+                float x = (k.X + (i + U()) / 5) * Chunk, z = (k.Y + (j + U()) / 5) * Chunk, d = w.Sea.Covers(x, z) ? 0 : Seabed.KelpAt(x, z);
                 if (d <= 0 || U() > d) continue;
                 int stems = U() < 0.45f ? 3 : 2;
                 for (int s = 0; s < stems; s++)

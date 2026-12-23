@@ -9,6 +9,7 @@ public static class Conv
 {
     public static Vector3 G(this N.Vector3 v) => new(v.X, v.Y, v.Z);
     public static Quaternion G(this N.Quaternion q) => new(q.X, q.Y, q.Z, q.W);
+    public static Vector2 G(this N.Vector2 v) => new(v.X, v.Y);
     public static N.Vector2 S(this Vector2 v) => new(v.X, v.Y);
     public static N.Vector3 S(this Vector3 v) => new(v.X, v.Y, v.Z);
 }

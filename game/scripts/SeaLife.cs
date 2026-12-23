@@ -169,7 +169,7 @@ public partial class ShoalsView : Node3D
         int n = 0, cx = Mathf.FloorToInt(cam.X / Jellies.Cell), cz = Mathf.FloorToInt(cam.Z / Jellies.Cell);
         for (int x = cx - 2; x <= cx + 2; x++)
             for (int z = cz - 2; z <= cz + 2; z++)
-                if (Jellies.InCell(x, z, w.Time) is { } j && !w.Island.Covers(j.Position.X, j.Position.Z))
+                if (Jellies.InCell(x, z, w.Time) is { } j && !w.Sea.Covers(j.Position.X, j.Position.Z))
                 {
                     float lean = Mathf.Sin((float)(w.Time * 0.4 % Mathf.Tau) + j.Id) * 0.18f;
                     _jellies.SetInstanceTransform(n, new Transform3D(new Basis(Vector3.Right, lean).Scaled(Vector3.One * j.Size), j.Position.G()));

@@ -11,9 +11,11 @@ public sealed class Landfall(long id, Vector2 centre, float turn, int seed, Isla
     public float Turn => turn;
     public int Seed => seed;
     public IslandKind Kind => kind;
-    Island? _isle;
-    public Island Isle => _isle ??= new Island(centre, turn, seed, kind) { Id = id };
-    public static Landfall Of(Island i) => new(i.Id, i.Centre, i.Turn, i.Seed, i.Kind) { _isle = i };
+    // The view asks for it from another thread, so that the game never waits.
+    readonly Lazy<Island> _isle = new(() => new Island(centre, turn, seed, kind) { Id = id });
+    public Island Isle => _isle.Value;
+    public static Landfall Of(Island i) => new(i);
+    Landfall(Island i) : this(i.Id, i.Centre, i.Turn, i.Seed, i.Kind) => _isle = new(i);
 }
 
 /// <summary>
@@ -88,7 +90,8 @@ public sealed class Archipelago
         if (_only) return null;
         var (cx, cz) = CellOf(x, z);
         if (InCell(cx, cz) is { } here && Vector2.DistanceSquared(here.Centre, p) < reach * reach) return here.Isle;
-        // An island reaches out of its square only when this place is close to the border.
+        // Kept to the middle of its square, an island only reaches the next one with a margin.
+        if (reach <= 0.3f * Cell) return null;
         for (int i = cx - 1; i <= cx + 1; i++)
             for (int j = cz - 1; j <= cz + 1; j++)
                 if ((i != cx || j != cz) && InCell(i, j) is { } l && Vector2.DistanceSquared(l.Centre, p) < reach * reach) return l.Isle;

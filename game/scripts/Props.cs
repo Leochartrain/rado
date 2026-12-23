@@ -453,7 +453,7 @@ public static class Props
                 foreach (float x in new[] { -0.41f, 0.41f }) for (int k = 0; k < 2; k++) Mats.Part(n, Mats.Box(0.04f, 0.14f, 0.54f), Wood[2 - k], new Vector3(x, 0.08f + k * 0.145f, 0));
                 Mats.Part(n, Mats.Box(0.78f, 0.22f, 0.54f), Soil, new Vector3(0, 0.13f, 0));
                 var crop = Child(n, "Content");
-                foreach (bool banana in new[] { false, true }) { var young = IslandView.Sapling(banana); (young.Name, young.Visible) = (banana ? "Banana" : "Coconut", false); crop.AddChild(young); }
+                foreach (bool banana in new[] { false, true }) { var young = Plants.Sapling(banana); (young.Name, young.Visible) = (banana ? "Banana" : "Coconut", false); crop.AddChild(young); }
                 foreach (bool beet in new[] { false, true })
                 {
                     var row = Child(crop, beet ? "Beet" : "Potato");
