@@ -300,3 +300,67 @@ public class IslandVisitTests
         Assert.True(w.Player.Aboard, "could not come back on board");
     }
 }
+
+public class NightTests
+{
+    static World Night(int seed) { var w = new World(seed, 21); w.Weather.Left = 99999; return w; }
+
+    [Fact]
+    public void Sleeping_in_the_hammock_brings_the_morning_and_finishes_the_cooking()
+    {
+        var w = Night(3);
+        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 30);
+        var bed = new Cell(new Hex(1, 0), 0);
+        Assert.True(w.Craft(Recipe.Hammock, bed));
+        Assert.True(w.Craft(Recipe.Grill, new Cell(new Hex(0, 0), 0)));
+        var grill = w.Raft.TileAt(new Cell(new Hex(0, 0), 0))!;
+        (grill.Melting, grill.MeltLeft) = (Item.Fish, 25);
+        w.Fauna.Animals.Clear();
+        w.Player.PutOnDeck(new Hex(1, 0).ToLocal() + new Vector2(0.4f, 0));
+        w.Survival.Health = 40;
+        float thirst = w.Survival.Thirst;
+        Assert.Equal(bed, w.InReach().Station);
+        Assert.True(w.Use());
+        Assert.InRange(w.Hour, 6.9f, 7.1f);
+        Assert.True(w.IsDaylight && w.Survival.Health > 90);
+        Assert.InRange(w.Survival.Thirst, thirst - 25, thirst - 10);
+        IslandTests.Run(w, 1);
+        Assert.InRange(grill.MeltLeft, -0.1f, 0);
+        Assert.False(w.Use()); // it is day
+        Assert.InRange(w.Hour, 6.9f, 7.2f);
+    }
+
+    [Fact]
+    public void Nobody_dies_in_their_sleep()
+    {
+        var w = Night(3);
+        w.StageIsland(0, 4);
+        w.StageAt(new Vector2(w.Island.Bed.X, w.Island.Bed.Z) + Vector2.Normalize(IslandTests.Flat(w.Island.Fire - w.Island.Bed)) * 0.8f);
+        (w.Survival.Thirst, w.Survival.Hunger) = (6, 20);
+        Assert.Equal(IslandPlace.Bed, w.InReach().Place);
+        Assert.True(w.Use());
+        Assert.Equal(6, w.Survival.Thirst);
+        Assert.InRange(w.Survival.Hunger, 6, 20);
+        Assert.True(w.Player.Ashore);
+    }
+
+    [Fact]
+    public void The_hearth_is_lit_cooks_and_goes_out()
+    {
+        var w = Night(4);
+        w.StageIsland(0, 4);
+        w.StageAt(IslandTests.Flat(w.Island.Fire) + new Vector2(1.1f, 0));
+        w.Fauna.Animals.Clear();
+        w.Inventory.TryTake([(Item.Plank, w.Inventory[Item.Plank])]);
+        Assert.False(w.Use());
+        w.Inventory.Add(Item.Plank, 3);
+        Assert.True(w.Use());
+        Assert.Equal(1, w.Inventory[Item.Plank]);
+        w.Inventory.Add(Item.Crab, 1);
+        Assert.True(w.Use());
+        Assert.Equal(1, w.Inventory[Item.GrilledCrab]);
+        Assert.Equal(new World(SaveData.FromJson(w.Save().ToJson())).Island.Burning, w.Island.Burning);
+        IslandTests.Run(w, 300);
+        Assert.Equal(0, w.Island.Burning);
+    }
+}

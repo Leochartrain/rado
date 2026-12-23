@@ -37,7 +37,7 @@ public readonly record struct Hex(int Q, int R)
     }
 }
 
-public enum Station { None, SolarStill, Net, Streamer, Sail, Anchor, Smelter, Lantern, Desk, Grill, Planter }
+public enum Station { None, SolarStill, Net, Streamer, Sail, Anchor, Smelter, Lantern, Desk, Grill, Planter, Hammock }
 
 public sealed class Tile
 {

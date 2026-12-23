@@ -93,7 +93,7 @@ public partial class Main
     {
         N.Vector3 at = _stageBeast switch
         {
-            "Hut" => _world.Island.Fire, "Spring" => _world.Island.Spring, "Ship" => _world.Island.Ship.Position,
+            "Hut" => _world.Island.Fire, "Chest" => _world.Island.Chest, "Journal" => _world.Island.Journal, "Spring" => _world.Island.Spring, "Ship" => _world.Island.Ship.Position,
             _ => _world.Fauna.Animals.FirstOrDefault(a => a.Kind.ToString() == _stageBeast)?.Position ?? default,
         };
         if (at == default) return;
@@ -102,6 +102,8 @@ public partial class Main
         var p = _world.Island.Collide(new N.Vector2(at.X + Mathf.Cos(a) * d, at.Z + Mathf.Sin(a) * d), 0.3f);
         _world.StageAt(p);
         _yaw = Mathf.Atan2(p.X - at.X, p.Y - at.Z);
+        if (_args.ContainsKey("use")) _world.Use();
+        if (_args.ContainsKey("lit")) _world.StageFire();
     }
 
     void Automation(double delta)
@@ -278,6 +280,33 @@ public partial class Main
         }
         Hold(Key.W, false); Hold(Key.Space, false);
         Check("[Space] against the raft climbs aboard", !player.Swimming);
+
+        // Ashore: walk, open the chest, read, and come back.
+        var isle = _world.Island;
+        void Beside(N.Vector3 at, float d)
+        {
+            var p = new N.Vector2(at.X, at.Z) + N.Vector2.Normalize(new N.Vector2(isle.Fire.X - at.X, isle.Fire.Z - at.Z)) * d;
+            _world.StageAt(p);
+            _yaw = Mathf.Atan2(p.X - at.X, p.Y - at.Z);
+        }
+        _world.StageIsland(0, 3);
+        await Wait(0.3);
+        var from = player.Ground;
+        Hold(Key.W, true); await Wait(0.8); Hold(Key.W, false);
+        Check("walking on the island follows the ground", player.Ashore && N.Vector3.Distance(from, player.Ground) > 1 && Mathf.Abs(player.Ground.Y - isle.HeightAt(player.Ground.X, player.Ground.Z)) < 0.05f);
+        Beside(isle.Chest, 1.2f); await Wait(0.2);
+        Check("a hint shows the castaway's chest", Hint() == T("hint.Chest"));
+        await Tap(Key.E);
+        Check("[E] opens it", isle.ChestOpen);
+        Beside(isle.Journal, 0.9f); await Wait(0.2);
+        await Tap(Key.E); await Wait(0.2);
+        Check("[E] opens the journal on a page", isle.Page == 1 && _hud.Reading);
+        Hold(Key.S, true); await Wait(0.6); Hold(Key.S, false);
+        Check("walking away closes it", !_hud.Reading);
+        Click(MouseButton.Left, true); await Wait(0.3); Click(MouseButton.Left, false); await Wait(0.1);
+        Check("the hook stays in the bag ashore", _world.Hook.State == HookState.Idle);
+        player.PutOnDeck(default);
+        await Wait(0.3);
 
         await Tap(Key.Escape);
         double frozen = _world.Time;

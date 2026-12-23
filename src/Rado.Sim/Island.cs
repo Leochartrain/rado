@@ -9,7 +9,7 @@ public readonly record struct Growth(Vector3 Foot, float Size, float Turn, int K
 public enum FindKind { Coconut, Bananas, Driftwood, Leaves, Stones, Clay, Seaweed }
 /// <summary>Something to pick up. It is there again after Regrow seconds.</summary>
 public readonly record struct Find(int Id, FindKind Kind, Item Item, int Count, Vector3 Position, float Turn, float Regrow);
-public enum IslandPlace { None, Spring, Chest, Journal }
+public enum IslandPlace { None, Spring, Chest, Journal, Fire, Bed }
 
 /// <summary>
 /// The desert island: a bay, a beach, palms, a jungle with a spring, a hill, and what a castaway left behind (ADR 0010).
@@ -38,6 +38,9 @@ public sealed class Island
     public Vector3 Chest { get; }
     public Vector3 Journal { get; }
     public Vector3 Fire { get; }
+    public Vector3 Bed { get; }
+    /// <summary>Seconds before the hearth goes out.</summary>
+    public float Burning { get; internal set; }
     /// <summary>Direction the hut opens to, radians in XZ.</summary>
     public float HutTurn => Turn;
     /// <summary>The castaway's ship, broken on the edge of the lagoon.</summary>
@@ -63,6 +66,7 @@ public sealed class Island
         Hut = At(Camp + new Vector2(-2.4f, 0));
         Chest = At(Camp + new Vector2(-3.2f, 0.9f));
         Journal = At(Camp + new Vector2(-1.2f, -1.9f));
+        Bed = At(Camp + new Vector2(-3.3f, -1.7f));
         Fire = At(Camp + new Vector2(2.6f, 0.6f));
 
         var taken = new List<(Vector2 p, float r)> { (Camp, 6.2f), (Pond, 5.2f), (Camp + new Vector2(7, 0), 3) };
@@ -224,7 +228,7 @@ public sealed class Island
     public bool IsThere(int id, double time) => !_taken.TryGetValue(id, out double back) || time >= back;
     public bool ChestOpen => _taken.ContainsKey(ChestId);
     internal void Take(int id, double back) => _taken[id] = back;
-    internal void Load(IReadOnlyDictionary<int, double> taken, int page) { foreach (var (k, v) in taken) _taken[k] = v; Page = page; }
+    internal void Load(IReadOnlyDictionary<int, double> taken, int page, float burning) { Burning = burning; foreach (var (k, v) in taken) _taken[k] = v; Page = page; }
 
     // --- The ship -------------------------------------------------------------------------------
 

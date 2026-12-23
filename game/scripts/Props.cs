@@ -21,7 +21,7 @@ public static class Props
         Rust = Grain(new Color(0.62f, 0.34f, 0.20f), 0.5f, 0.75f), Steel = Mats.Std(new Color(0.58f, 0.60f, 0.62f), 0.38f, 0.9f),
         Skin = Grain(new Color(0.95f, 0.72f, 0.42f)), Beetroot = Grain(new Color(0.62f, 0.10f, 0.24f)), Straw = Grain(new Color(1.0f, 0.82f, 0.46f)),
         Roast = Grain(new Color(0.55f, 0.32f, 0.14f)), Soil = Grain(new Color(0.30f, 0.21f, 0.14f)), Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
-        Husk = Grain(new Color(0.50f, 0.34f, 0.20f), scale: 6), Weed = TwoSided(new Color(0.62f, 0.60f, 0.12f)), Ember = new() { AlbedoColor = new Color(1, 0.5f, 0.15f), EmissionEnabled = true, Emission = new Color(1, 0.35f, 0.08f), EmissionEnergyMultiplier = 3 };
+        Hammock = TwoSided(new Color(0.72f, 0.42f, 0.24f)), Husk = Grain(new Color(0.50f, 0.34f, 0.20f), scale: 6), Weed = TwoSided(new Color(0.62f, 0.60f, 0.12f)), Ember = new() { AlbedoColor = new Color(1, 0.5f, 0.15f), EmissionEnabled = true, Emission = new Color(1, 0.35f, 0.08f), EmissionEnergyMultiplier = 3 };
     static StandardMaterial3D TwoSided(Color c) => new() { AlbedoColor = c, Roughness = 0.75f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
     static readonly Mesh Leaf = Shapes.PalmLeaf(), Pebble = Shapes.Lump(4, 0.75f, new Vector3(1, 0.7f, 0.85f)), Heap = Shapes.Lump(9, 0.35f, new Vector3(1, 0.42f, 0.9f)),
@@ -429,6 +429,21 @@ public static class Props
                             Scaled(row, Leaf, beet && k % 2 == 0 ? Beetroot : Green, 0.36f - k % 3 * 0.05f, new Vector3(p * 0.25f - 0.25f + Mathf.Cos(k * 1.05f) * 0.07f, 0.36f, Mathf.Sin(k * 1.05f) * 0.07f), new Vector3(0, -k * 60, 48));
                     if (beet) for (int p = 0; p < 3; p++) Scaled(row, Bulb, Beetroot, 0.06f, new Vector3(p * 0.25f - 0.25f, 0.25f, 0));
                 }
+                break;
+            case Sim.Station.Hammock:
+                foreach (float end in new[] { -1f, 1f })
+                {
+                    Mats.Part(n, Mats.Cyl(0.045f, 1.35f, 10), Wood[1], new Vector3(end * 0.88f, 0.62f, 0), new Vector3(0, 0, end * -9));
+                    Mats.Part(n, Mats.Cyl(0.035f, 0.8f, 8), Wood[2], new Vector3(end * 0.72f, 0.05f, 0), new Vector3(90, 0, 0));
+                    foreach (float z in new[] { -0.22f, 0, 0.22f }) Mats.Part(n, Shapes.Tube([new(end * 0.94f, 1.12f, 0), new(end * 0.66f, 0.80f, z)], [0.008f, 0.008f], 5, 1), Mats.Rope);
+                }
+                var cloth = new SurfaceTool();
+                cloth.Begin(Mesh.PrimitiveType.Triangles);
+                Vector3 Bed(int i, int j) { float x = i / 12f * 2 - 1, z = j / 6f * 2 - 1; return new Vector3(x * 0.66f, 0.80f - 0.34f * (1 - x * x) + z * z * 0.13f, z * (0.24f + 0.10f * (1 - x * x))); }
+                for (int i = 0; i < 12; i++) for (int j = 0; j < 6; j++) foreach (var v in new[] { Bed(i, j), Bed(i + 1, j), Bed(i, j + 1), Bed(i, j + 1), Bed(i + 1, j), Bed(i + 1, j + 1) }) cloth.AddVertex(v);
+                cloth.Index();
+                cloth.GenerateNormals();
+                Mats.Part(n, cloth.Commit(), Hammock);
                 break;
             case Sim.Station.Lantern:
                 Mats.Part(n, Mats.Cyl(0.04f, 1.5f, 10), Wood[1], new Vector3(-0.1f, 0.75f, 0));

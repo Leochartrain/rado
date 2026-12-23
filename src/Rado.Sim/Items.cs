@@ -62,6 +62,7 @@ public enum Recipe
     Still, Net, Streamer, Sail, Anchor, Smelter, Lantern,
     Desk, Grill, Planter,
     Flippers, AirFlask, DiveLamp,
+    Hammock,
 }
 
 /// <summary>Tabs of the crafting window.</summary>
@@ -93,6 +94,7 @@ public static class Recipes
         Recipe.Flippers => [(Item.Plastic, 6), (Item.Seaweed, 4), (Item.Rope, 2)],
         Recipe.AirFlask => [(Item.Gear, 2), (Item.CopperIngot, 2), (Item.Plastic, 4), (Item.Rope, 2)],
         Recipe.DiveLamp => [(Item.Gear, 1), (Item.Glass, 2), (Item.CopperIngot, 1)],
+        Recipe.Hammock => [(Item.Plank, 4), (Item.Rope, 6), (Item.Leaf, 6)],
         _ => throw new ArgumentOutOfRangeException(nameof(r)),
     };
 
@@ -111,7 +113,7 @@ public static class Recipes
     {
         Recipe.Still => Station.SolarStill, Recipe.Net => Station.Net, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
         Recipe.Anchor => Station.Anchor, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern,
-        Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, _ => Station.None,
+        Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, Recipe.Hammock => Station.Hammock, _ => Station.None,
     };
 
     public static Craftbook Page(Recipe r) => r switch

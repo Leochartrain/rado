@@ -320,5 +320,17 @@
   "journal.2": "Jour 19.\n\nIl y a une source derrière le camp, à l'ombre des grands arbres. L'eau est douce. J'ai pleuré comme un enfant.\n\nLes crabes sortent le soir. Il faut courir plus vite qu'eux, ou les prendre par le côté.",
   "journal.3": "Jour 64.\n\nLa chèvre brune accepte enfin que je l'approche. Le secret : ne pas courir. Rester immobile, une feuille à la main, et attendre. Elle finit toujours par venir.\n\nNous avons du lait.",
   "journal.4": "Jour 212.\n\nJe monte chaque matin au drapeau. Le vent souffle toujours du même côté, et tout ce que la mer emporte passe devant l'île sans s'arrêter. Tout, sauf ce qui flotte bas et lentement.\n\nJ'ai commencé à assembler des planches.",
-  "journal.5": "Dernier jour.\n\nLe radeau tient. Je laisse ici ce que je ne peux pas emporter. Si tu lis ceci, prends-le : ouvre le coffre, bois à la source, laisse des feuilles aux chèvres.\n\nEt ne reste pas trop longtemps. La mer, elle, n'attend pas."
+  "journal.5": "Dernier jour.\n\nLe radeau tient. Je laisse ici ce que je ne peux pas emporter. Si tu lis ceci, prends-le : ouvre le coffre, bois à la source, laisse des feuilles aux chèvres.\n\nEt ne reste pas trop longtemps. La mer, elle, n'attend pas.",
+  "recipe.Hammock": "Hamac",
+  "make.Hammock": "Pour dormir jusqu'au matin, dès 19 h. On se réveille reposé, avec un peu soif.",
+  "bed.sleep": "[<Use>] Dormir jusqu'au matin",
+  "bed.early": "On ne dort qu'à partir de 19 h",
+  "fire.light": "[<Use>] Rallumer le feu (2 planches)",
+  "fire.cook": "[<Use>] Faire griller : {0}",
+  "fire.feed": "[<Use>] Remettre une planche (encore {0} min)",
+  "ev.FireLit": "Le feu reprend",
+  "ev.FireFed": "Le feu repart de plus belle",
+  "ev.Slept": "Le jour se lève. Tu as bien dormi.",
+  "ev.NotTired": "Il fait encore trop jour pour dormir",
+  "ev.NotNow": "Impossible de dormir, le requin attaque !"
 }

@@ -507,6 +507,8 @@ public partial class Main : Node3D
             case GameEventKind.LandAhead: _sounds.Play("gull", -8); _hud.Say(T("ev.LandAhead"), 6); return;
             case GameEventKind.SpringDrunk: _sounds.Play("drink"); break;
             case GameEventKind.ChestOpened: _sounds.Play("wood", 0); break;
+            case GameEventKind.Slept: _hud.Blackout(); break;
+            case GameEventKind.FireLit or GameEventKind.FireFed: _sounds.Play("throw", -4); break;
             case GameEventKind.GoatMilked: _sounds.Play("goat", -8); break;
             case GameEventKind.JournalRead: _sounds.Play("leaves", -6); _hud.Read(T("journal." + e.Count), T("journal.page", e.Count, Island.Pages)); return;
             case GameEventKind.HookSplash: _sounds.Play("splash", -10); return;
@@ -728,6 +730,8 @@ public partial class Main : Node3D
         }
         var r = _world.InReach();
         if (r.Beast is { } beast) return beast.Kind == AnimalKind.Goat ? T("hint.goat", T("item." + _world.LandLife.GoatFood).ToLowerInvariant()) : T("hint.crab");
+        if (r.Place == IslandPlace.Fire) return FireHint();
+        if (r.Place == IslandPlace.Bed) return T(_world.IsBedtime ? "bed.sleep" : "bed.early");
         if (r.Place != IslandPlace.None) return T("hint." + r.Place);
         if (r.Find is { } find) return T("hint.grab", T("item." + find.Item).ToLowerInvariant());
         if (r.Gull != null) return T("hint.gull", r.Gull.Fed);
@@ -750,6 +754,12 @@ public partial class Main : Node3D
         return text + "\n" + T("build.remove", T(what).ToLowerInvariant());
     }
 
+    string FireHint()
+    {
+        if (_world.Island.Burning <= 0) return T("fire.light");
+        return _world.NextFor(Station.Grill) is { } raw ? T("fire.cook", T("item." + raw).ToLowerInvariant()) : T("fire.feed", Mathf.CeilToInt(_world.Island.Burning / 60));
+    }
+
     string StationHint(Tile tile)
     {
         switch (tile.Station)
@@ -758,6 +768,7 @@ public partial class Main : Node3D
                 return tile.StillWater >= 1 ? T("still.ready", (int)tile.StillWater) : _world.IsDaylight ? T("still.wait", (int)(tile.StillWater * 100)) : T("still.night");
             case Station.Anchor: return T(tile.Open ? "anchor.up" : "anchor.down");
             case Station.Desk: return T("desk.open");
+            case Station.Hammock: return T(_world.IsBedtime ? "bed.sleep" : "bed.early");
             case Station.Smelter or Station.Grill or Station.Planter:
                 string kind = tile.Station.ToString().ToLowerInvariant();
                 if (tile.MeltLeft > 0) return T(kind + ".wait", Mathf.CeilToInt(tile.MeltLeft));

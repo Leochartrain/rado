@@ -57,7 +57,7 @@ public sealed record SaveData
     public sealed record PieceData(Piece Piece, int Q, int R, int Level, int Side);
     public sealed record PlayerData(bool Swimming, bool Ashore, Vector3 Feet, float FallSpeed, Vector3 Head, Vector3 Velocity, float InWater);
     /// <summary>Beached: seconds left on the beach. Clear: seconds since the raft last touched it.</summary>
-    public sealed record IslandData(Vector2 Centre, float Turn, int Seed, Dictionary<int, double> Taken, int Page, float Beached, float Clear, int Way);
+    public sealed record IslandData(Vector2 Centre, float Turn, int Seed, Dictionary<int, double> Taken, int Page, float Beached, float Clear, int Way, float Burning);
     public sealed record SharkData(SharkState State, Vector3 Position, Vector3 Velocity, Vector3 Heading, float Angle, float Timer,
         float RaftIn, int Courage, int? TargetQ, int? TargetR);
     public sealed record WeatherData(WeatherKind Now, WeatherKind Next, float Left, WeatherLook Look);
@@ -127,7 +127,7 @@ public sealed record SaveData
             float wind = (float)save["WindAngle"]!;
             var at = save["Raft"]!["Position"]!;
             var ahead = new Vector2((float)at["X"]!, (float)at["Z"]!) + new Vector2(MathF.Cos(wind), MathF.Sin(wind)) * World.FirstIsland;
-            save["Island"] = JsonSerializer.SerializeToNode(new IslandData(ahead, wind + MathF.PI, 1, [], 0, 0, 999, -1), Options);
+            save["Island"] = JsonSerializer.SerializeToNode(new IslandData(ahead, wind + MathF.PI, 1, [], 0, 0, 999, -1, 0), Options);
         },
     };
 

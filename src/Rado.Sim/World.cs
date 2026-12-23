@@ -50,7 +50,7 @@ public enum GameEventKind
     BarrelOpened, Splash, RayLeapt, GullStole, GullFed, GullTamed, GullGift,
     SailSet, SailFurled, AnchorDown, AnchorUp, Paddled, MeltStarted, MeltDone, Removed, WindTurns,
     LineCast, LineIn, FishBites, FishGone, FishCaught, Cooked, CookStarted, Planted, Grown, DeskOpened, Studied, Learned, BaitThrown,
-    LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater,
+    LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, Slept, NotTired, NotNow,
     CacheOpened, SharkLost, Stung, WhalePasses, WreckNear,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkFlees, TileLost, PlayerBitten,
 }
@@ -181,6 +181,7 @@ public sealed class World
         Shark.Step(Dt);
         Fauna.Step(Dt, _rng, Player.OnRaft);
         LandLife.Step(Dt, _rng);
+        Island.Burning = MathF.Max(0, Island.Burning - Dt);
         Fishing.Step(Dt);
         StepBody();
         int barrels = Debris.Count(d => d.Kind == DebrisKind.SunkBarrel);
@@ -200,7 +201,7 @@ public sealed class World
         Weather = new(Weather.Now, Weather.Next, Weather.Left, Weather.Look),
         Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal))],
         Items = new(Inventory.Counts),
-        Island = new(Island.Centre, Island.Turn, Island.Seed, new(Island.Taken), Island.Page, _beached, _clear, Raft.ShoreWay),
+        Island = new(Island.Centre, Island.Turn, Island.Seed, new(Island.Taken), Island.Page, _beached, _clear, Raft.ShoreWay, Island.Burning),
         WindAngle = Wind.Angle, WindTarget = Wind.Target, ReefSalt = _reefSalt, ReefTaken = [.. Reef.Taken],
         Raft = Raft.Save(),
         Hook = new(Hook.State, Hook.Position, Hook.Velocity, Hook.DebrisId, Hook.Strain, Hook.RopeLength, Hook.StrainMax, Hook.Reinforced),
@@ -235,7 +236,7 @@ public sealed class World
         Crags = new Crags(Wrecks);
         LandLife = new LandLife(this);
         var isle = new Island(s.Island.Centre, s.Island.Turn, s.Island.Seed);
-        isle.Load(s.Island.Taken, s.Island.Page);
+        isle.Load(s.Island.Taken, s.Island.Page, s.Island.Burning);
         SetIsland(isle);
         (_beached, _clear, Raft.ShoreWay) = (s.Island.Beached, s.Island.Clear, s.Island.Way);
         _landSeen = isle.Covers(s.Raft.Position.X, s.Raft.Position.Z, SightedAt - Island.Reach);
@@ -769,7 +770,7 @@ public sealed class World
         {
             var gull = Fauna.Animals.Where(a => a is { Kind: AnimalKind.Gull, State: AnimalState.OnRaft, Tame: false })
                 .FirstOrDefault(a => Vector3.Distance(a.Perch, Player.Feet) < 1.9f);
-            var near = Raft.AllTiles().Where(t => t.tile.Station is Station.SolarStill or Station.Sail or Station.Anchor or Station.Smelter or Station.Desk or Station.Grill or Station.Planter)
+            var near = Raft.AllTiles().Where(t => t.tile.Station is Station.SolarStill or Station.Sail or Station.Anchor or Station.Smelter or Station.Desk or Station.Grill or Station.Planter or Station.Hammock)
                 .Select(t => (t.cell, dist: Vector3.Distance(new Spot(Piece.Floor, t.cell.Hex, t.cell.Level).Centre, Player.Feet)))
                 .Where(t => t.dist < 1.5f).OrderBy(t => t.dist).Take(1).ToList();
             // The closer of the two: a bird across the tile must not take the key from the sail underfoot.
@@ -798,6 +799,8 @@ public sealed class World
         float rim = Vector2.Distance(new(at.X, at.Z), new(Island.Spring.X, Island.Spring.Z)) - Island.SpringRadius;
         if (rim < 1.3f) best = (MathF.Max(0.3f, rim + 0.3f), new(Place: IslandPlace.Spring));
         if (!Island.ChestOpen) Try(Island.Chest, 1.9f, () => new(Place: IslandPlace.Chest));
+        Try(Island.Fire, 1.7f, () => new(Place: IslandPlace.Fire));
+        Try(Island.Bed, 1.7f, () => new(Place: IslandPlace.Bed));
         Try(Island.Journal, 1.6f, () => new(Place: IslandPlace.Journal));
         foreach (var f in Island.Finds) if (Island.IsThere(f.Id, Time)) Try(f.Position, GrabReach, () => new(Find: f));
         foreach (var a in Fauna.Animals)
@@ -876,12 +879,57 @@ public sealed class World
                 Events.Enqueue(new(GameEventKind.ChestOpened));
                 foreach (var (item, n) in new[] { (Item.Gear, 2), (Item.Nail, 6), (Item.Rope, 4), (Item.MetalIngot, 2), (Item.Glass, 2) }) Give(item, n);
                 return true;
+            case IslandPlace.Fire: return UseFire();
+            case IslandPlace.Bed: return Sleep();
             default:
                 Events.Enqueue(new(GameEventKind.JournalRead, null, Island.Page + 1));
                 Island.Page = (Island.Page + 1) % Island.Pages;
                 return true;
         }
     }
+    /// <summary>Seconds of fire for one plank, and at most.</summary>
+    public const float PlankBurns = 150, FireMost = 600;
+
+    /// <summary>Lights the hearth, cooks what is raw, or feeds the fire.</summary>
+    bool UseFire()
+    {
+        bool lit = Island.Burning > 0;
+        if (lit && NextFor(Station.Grill) is { } raw && Inventory.TryTake([(raw, 1)]))
+        {
+            Island.Burning = MathF.Max(1, Island.Burning - 10);
+            Events.Enqueue(new(GameEventKind.Cooked));
+            Give(Recipes.Cooking[raw], 1);
+            return true;
+        }
+        if (Island.Burning > FireMost - PlankBurns) return false;
+        if (!Pay([(Item.Plank, lit ? 1 : 2)])) return false;
+        Island.Burning += lit ? PlankBurns : 2 * PlankBurns;
+        Events.Enqueue(new(lit ? GameEventKind.FireFed : GameEventKind.FireLit));
+        return true;
+    }
+
+    public bool IsBedtime => Hour is > 19 or < 5;
+    const float WakeAt = 7;
+
+    /// <summary>The night passes: slower thirst and hunger, and wounds heal. Not with a shark at the raft.</summary>
+    bool Sleep()
+    {
+        if (!IsBedtime) { Events.Enqueue(new(GameEventKind.NotTired)); return false; }
+        if (Shark.State is SharkState.Approach or SharkState.Bite) { Events.Enqueue(new(GameEventKind.NotNow)); return false; }
+        float hours = (WakeAt - Hour + 24) % 24, seconds = hours * DayLengthSeconds / 24;
+        Time += seconds;
+        // Never to the point of harm: one wakes up thirsty, not dying.
+        Survival.Thirst = MathF.Max(MathF.Min(Survival.Thirst, 15), Survival.Thirst - seconds * Survival.ThirstPerSecond * 0.5f);
+        Survival.Hunger = MathF.Max(MathF.Min(Survival.Hunger, 15), Survival.Hunger - seconds * Survival.HungerPerSecond * 0.5f);
+        Survival.Health = MathF.Min(100, Survival.Health + hours * 6);
+        foreach (var (_, tile) in Raft.AllTiles()) if (tile.MeltLeft > 0) tile.MeltLeft = MathF.Max(0.01f, tile.MeltLeft - seconds);
+        Island.Burning = MathF.Max(0, Island.Burning - seconds);
+        RecallHook();
+        Fishing.Drop();
+        Events.Enqueue(new(GameEventKind.Slept));
+        return true;
+    }
+
     /// <summary>Bottles filled at the spring.</summary>
     const int SpringFill = 6;
 
@@ -892,6 +940,7 @@ public sealed class World
         {
             case Station.SolarStill: return CollectStill(cell);
             case Station.Smelter or Station.Grill or Station.Planter: return UseSlow(tile);
+            case Station.Hammock: return Sleep();
             case Station.Desk: Events.Enqueue(new(GameEventKind.DeskOpened)); return true;
             default:
                 tile.Open = !tile.Open;
@@ -1054,6 +1103,8 @@ public sealed class World
         Raft.Velocity = Wind.Direction * Raft.Drift;
         Debris.Clear();
     }
+
+    public void StageFire() => Island.Burning = FireMost;
 
     /// <summary>The player standing on the island there.</summary>
     public void StageAt(Vector2 p) => (Player.Swimming, Player.Ashore, Player.Velocity, Player.Head) = (false, true, default, new Vector3(p.X, Island.HeightAt(p.X, p.Y) + PlayerBody.EyeHeight, p.Y));

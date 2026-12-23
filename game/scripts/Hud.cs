@@ -493,6 +493,7 @@ public partial class Hud : CanvasLayer
 
     PanelContainer? _page;
     double _pageUntil;
+    public bool Reading => _page != null;
 
     /// <summary>A page of the castaway's journal, on paper, until the player walks on.</summary>
     public void Read(string text, string foot)
@@ -505,7 +506,7 @@ public partial class Hud : CanvasLayer
         _page.AddChild(rows);
         foreach (var (t, size) in new[] { (text, 21), (foot, 15) })
         {
-            var l = new Label { Text = t, AutowrapMode = TextServer.AutowrapMode.WordSmart, MouseFilter = Control.MouseFilterEnum.Ignore };
+            var l = new Label { Text = t, CustomMinimumSize = new Vector2(532, 0), AutowrapMode = TextServer.AutowrapMode.WordSmart, MouseFilter = Control.MouseFilterEnum.Ignore };
             l.AddThemeFontSizeOverride("font_size", size);
             l.AddThemeColorOverride("font_color", new Color(0.17f, 0.12f, 0.09f));
             rows.AddChild(l);

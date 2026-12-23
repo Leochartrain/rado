@@ -12,7 +12,9 @@ public partial class IslandView : Node3D
     Island? _isle;
     Node3D _root = null!;
     readonly List<(int id, Node3D node)> _finds = [];
-    Node3D _lid = null!;
+    Node3D _lid = null!, _flames = null!;
+    OmniLight3D _glow = null!;
+    GpuParticles3D _smoke = null!;
     readonly ShaderMaterial _ground = new() { Shader = GD.Load<Shader>("res://shaders/island.gdshader") };
     readonly List<ShaderMaterial> _leaves = [];
     ShaderMaterial _grass = null!;
@@ -79,6 +81,16 @@ public partial class IslandView : Node3D
         float gust = w.Weather.Look.Wind;
         foreach (var m in _leaves) { m.SetShaderParameter("time", time); m.SetShaderParameter("gust", gust); }
         foreach (var (id, node) in _finds) node.Visible = _isle.IsThere(id, w.Time) && far < 40;
+        bool lit = _isle.Burning > 0;
+        _flames.Visible = _glow.Visible = lit;
+        if (lit)
+        {
+            float low = Mathf.Clamp(_isle.Burning / 60, 0.35f, 1);
+            _flames.Scale = Vector3.One * low;
+            var smoke = (StandardMaterial3D)((QuadMesh)_smoke.DrawPass1).Material;
+            smoke.AlbedoColor = w.IsDaylight ? Colors.White : new Color(0.16f, 0.13f, 0.12f);
+            _glow.LightEnergy = low * (w.IsDaylight ? 0.35f : 1) * (7.0f + 0.5f * Mathf.Sin(time * 11) + 0.4f * Mathf.Sin(time * 17.3f));
+        }
         _lid.Rotation = new Vector3(Mathf.MoveToward(_lid.Rotation.X, _isle.ChestOpen ? -1.9f : 0, 0.06f), 0, 0);
     }
 
@@ -119,7 +131,7 @@ public partial class IslandView : Node3D
                 verts[k] = new Vector3(x, h, z);
                 const float e = 0.3f;
                 normals[k] = new Vector3(i.HeightAt(x - e, z) - i.HeightAt(x + e, z), 2 * e, i.HeightAt(x, z - e) - i.HeightAt(x, z + e)).Normalized();
-                float worn = 1 - Mathf.SmoothStep(4.5f, 8f, new Vector2(x - camp.X, z - camp.Z).Length());
+                float worn = 1 - Mathf.SmoothStep(4.0f, 7f, Mathf.Min(new Vector2(x - camp.X, z - camp.Z).Length(), new Vector2(x - i.Hut.X, z - i.Hut.Z).Length() + 0.6f));
                 colors[k] = new Color(Mathf.SmoothStep(5f, 14f, i.Inland(x, z)) * (1 - worn), worn, 0);
             }
         var idx = new int[(rings.Count - 1) * around * 6];
@@ -452,6 +464,22 @@ public partial class IslandView : Node3D
         Mats.Part(fire, Mats.Cyl(0.018f, 1.9f, 7), pole, new Vector3(0, 0.97f, 0), new Vector3(0, 0, 90));
         Models.Add(fire, "brass_pot_01", 0.34f, new Vector3(0.05f, 0.68f, 0));
         Mats.Part(fire, Shapes.Tube([new(-1.0f, 0.16f, 1.5f), new(0, 0.19f, 1.62f), new(1.1f, 0.15f, 1.5f)], [0.19f, 0.20f, 0.16f], 10, 3), Bark);
+        // Flames when lit: soft sheets of light rising and shrinking.
+        fire.AddChild(_flames = new Node3D { Position = new Vector3(0, 0.16f, 0) });
+        var puff = new GradientTexture2D { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(0.5f, 0), Width = 64, Height = 64, Gradient = new Gradient { Offsets = [0, 0.45f, 1], Colors = [Colors.White, new Color(1, 1, 1, 0.55f), new Color(1, 1, 1, 0)] } };
+        GpuParticles3D Rise(int amount, double life, float size, float speed, Color warm, Color faded, BaseMaterial3D.BlendModeEnum blend) => new()
+        {
+            Amount = amount, Lifetime = life, Preprocess = life, VisibilityAabb = new Aabb(new Vector3(-2, -1, -2), new Vector3(4, 9, 4)),
+            ProcessMaterial = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere, EmissionSphereRadius = 0.20f, Direction = Vector3.Up, Spread = 10, InitialVelocityMin = speed * 0.7f, InitialVelocityMax = speed * 1.3f, Gravity = Vector3.Zero,
+                ScaleMin = 0.7f, ScaleMax = 1.2f, ColorRamp = new GradientTexture1D { Gradient = new Gradient { Offsets = [0, 0.25f, 1], Colors = [warm with { A = 0 }, warm, faded] } },
+            },
+            DrawPass1 = new QuadMesh { Size = Vector2.One * size, Material = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, AlbedoTexture = puff, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = blend, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles } },
+        };
+        _flames.AddChild(Rise(60, 0.6, 0.24f, 1.05f, new Color(1.0f, 0.45f, 0.10f, 0.55f), new Color(0.9f, 0.12f, 0.02f, 0), BaseMaterial3D.BlendModeEnum.Add));
+        _flames.AddChild(_smoke = Rise(26, 5, 0.75f, 1.0f, new Color(0.42f, 0.41f, 0.40f, 0.10f), new Color(0.5f, 0.5f, 0.5f, 0), BaseMaterial3D.BlendModeEnum.Mix));
+        fire.AddChild(_glow = new OmniLight3D { Position = new Vector3(0, 0.42f, 0), LightColor = new Color(1, 0.58f, 0.26f), OmniRange = 15, OmniAttenuation = 1.0f, ShadowEnabled = true });
         // A flag on the hill, for passing ships.
         var top = isle.Hut.G();
         for (int x = -46; x <= 46; x += 2) for (int z = -46; z <= 46; z += 2) { float h = isle.HeightAt(isle.Centre.X + x, isle.Centre.Y + z); if (h > top.Y) top = new Vector3(isle.Centre.X + x, h, isle.Centre.Y + z); }
