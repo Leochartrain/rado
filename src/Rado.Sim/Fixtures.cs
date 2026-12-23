@@ -83,6 +83,10 @@ public sealed class Fixture
     public Inventory? Store { get; }
     /// <summary>Water stored in a solar still (whole units are drinkable).</summary>
     public float StillWater { get; set; }
+    /// <summary>Seconds of steam left in the firebox of an engine.</summary>
+    public float Fuel { get; set; }
+    public const int FireboxRoom = 10;
+    public const float PlankSeconds = 40;
     /// <summary>Sail set, or anchor on the bottom.</summary>
     public bool Open { get; set; }
     /// <summary>What is melting, cooking or growing there: as many at once as it has places.</summary>
@@ -107,6 +111,7 @@ public sealed class Fixture
         Station.SolarStill => new(0.40f, 0.35f, 0.87f), Station.Purifier => new(0.50f, 0.32f, 0.88f), Station.Smelter => new(0.43f, 0.43f, 1.0f),
         Station.Grill => new(0.40f, 0.40f, 0.46f), Station.Planter => new(0.44f, 0.31f, 0.30f, Top: true), Station.Plot => new(0.33f, 0.72f, 0.36f, Top: true), Station.Scarecrow => new(0.14f, 0.14f, 1.9f), Station.Pot => new(0.42f, 0.42f, 1.15f), Station.Desk => new(0.43f, 0.28f, 0.76f),
         Station.Sail => new(0.12f, 0.12f, 3.2f), Station.Streamer => new(0.06f, 0.06f, 2.1f), Station.Flag => new(0.10f, 0.10f, 3.0f), Station.Anchor => new(0.35f, 0.34f, 0.5f),
+        Station.Engine => new(0.62f, 0.42f, 1.3f), Station.Helm => new(0.20f, 0.36f, 1.3f),
         Station.Hammock => new(1.0f, 0.36f, 1.2f), Station.Bed => new(0.42f, 0.97f, 0.62f, Top: true), Station.Lantern => new(0.10f, 0.08f, 1.5f), Station.OilLamp => new(0.11f, 0.13f, 0.6f, Small: true),
         Station.Table => new(0.64f, 0.24f, 0.40f, Top: true), Station.Chair => new(0.25f, 0.21f, 0.95f), Station.Bench => new(0.28f, 0.67f, 1.0f), Station.Rocker => new(0.42f, 0.36f, 1.1f),
         Station.Shelf => new(0.10f, 0.34f, 1.40f), Station.Cupboard => new(0.21f, 0.28f, 1.45f, Top: true), Station.Clock => new(0.19f, 0.27f, 1.95f),
@@ -125,11 +130,13 @@ public sealed class Fixture
     };
 
     public static bool NeedsSky(Station s) => s is Station.Sail or Station.Streamer or Station.Flag;
+    /// <summary>Its shaft goes down through the deck.</summary>
+    public static bool NeedsHull(Station s) => s == Station.Engine;
 
-    internal SaveData.FixtureData Save() => new(Station, At, Turn, Open, StillWater, [.. Jobs.Select(j => new SaveData.JobData(j.What, j.Left))], Store?.Save());
+    internal SaveData.FixtureData Save() => new(Station, At, Turn, Open, StillWater, Fuel, [.. Jobs.Select(j => new SaveData.JobData(j.What, j.Left))], Store?.Save());
     internal static Fixture Load(SaveData.FixtureData d)
     {
-        var f = new Fixture(d.Station, d.At, d.Turn) { Open = d.Open, StillWater = d.StillWater };
+        var f = new Fixture(d.Station, d.At, d.Turn) { Open = d.Open, StillWater = d.StillWater, Fuel = d.Fuel };
         foreach (var (job, was) in f.Jobs.Zip(d.Jobs)) (job.What, job.Left) = (was.What, was.Left);
         if (d.Store != null) f.Store?.Load(d.Store);
         return f;
@@ -176,6 +183,7 @@ public sealed partial class Raft
         var slab = new Fixture(s, at, turn).Slab;
         if (at.Y > level * Storey + 0.05f) { if (!bulk.Small || Under(bulk, at) == null) return false; }
         else if (!IsFloor(slab.At, level) || !(slab with { X = slab.X * 0.94f, Z = slab.Z * 0.94f }).Corners.All(p => IsFloor(p, level))) return false;
+        if (Fixture.NeedsHull(s) && level > 0) return false;
         if (Fixture.NeedsSky(s) && Covered(new(Square.FromLocal(at.X, at.Z), level + 1))) return false;
         return !(!bulk.Flat || at.Y > level * Storey + 0.05f ? Solid(level) : Edges.Keys.Where(e => e.Level == level).Select(Of)).Any(o => o.Meets(slab)) && !Fixtures.Any(f => Overlap(f, bulk, at.Y) && f.Slab.Meets(slab));
     }

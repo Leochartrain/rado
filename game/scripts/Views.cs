@@ -108,7 +108,8 @@ public partial class RaftView : Node3D
     sealed class CellNodes { public Node3D Node = null!; public Node3D? Armor, Caught; public int Things; }
     readonly Dictionary<Cell, CellNodes> _cells = [];
     /// <summary>Places: where a machine shows what it works on. Shown: what is there now.</summary>
-    sealed class Thing { public Node3D Node = null!; public Node3D[] Places = []; public string?[] Shown = []; }
+    sealed class Thing { public Node3D Node = null!; public Node3D[] Places = []; public string?[] Shown = []; public float Spin, Pace; }
+    float _wasAt;
     readonly Dictionary<Fixture, Thing> _things = [];
     readonly Dictionary<Edge, (Piece piece, Node3D node)> _edges = [];
     readonly Dictionary<Cell, Node3D> _stairs = [], _roofs = [];
@@ -118,6 +119,8 @@ public partial class RaftView : Node3D
     {
         var raft = w.Raft;
         Square? bitten = w.Shark.State == SharkState.Bite ? w.Shark.Target : null;
+        float dt = Mathf.Clamp(time - _wasAt, 0, 0.1f);
+        _wasAt = time;
         Transform = new Transform3D(new Basis(raft.Rotation.G()), raft.Position.G());
         foreach (var (cell, tile) in raft.AllTiles())
         {
@@ -174,6 +177,21 @@ public partial class RaftView : Node3D
                     s.GetNode<Node3D>("Open").Visible = tile.Working;
                     s.GetNode<Node3D>("Content/Bottle").Visible = tile.Working;
                     s.GetNode<Node3D>("Content/Water").Visible = tile.Jobs[0].Done;
+                    break;
+                case Station.Helm:
+                    thing.Spin = Mathf.Lerp(thing.Spin, raft.Helm == tile ? raft.Rudder * 2.6f : 0, 1 - Mathf.Exp(-dt * 9));
+                    thing.Pace = Mathf.Lerp(thing.Pace, raft.Throttle * 0.75f, 1 - Mathf.Exp(-dt * 10));
+                    s.GetNode<Node3D>("Wheel").Rotation = new Vector3(thing.Spin, 0, 0);
+                    s.GetNode<Node3D>("Lever").Rotation = new Vector3(thing.Pace, 0, 0);
+                    break;
+                case Station.Engine:
+                    bool lit = tile.Fuel > 0, runs = lit && raft.Steaming;
+                    s.GetNode<Node3D>("Open").Visible = lit;
+                    s.GetNode<ChimneySmoke>("Smoke").Emitting = runs;
+                    // Heavy: it gathers speed, and runs on for a moment.
+                    thing.Pace = Mathf.MoveToward(thing.Pace, runs ? raft.Throttle switch { 2 => 11f, 1 => 6.5f, _ => -5f } : 0, dt * 4);
+                    if (thing.Pace != 0 || thing.Spin == 0) Props.TurnEngine(s, thing.Spin = Mathf.PosMod(thing.Spin - thing.Pace * dt, Mathf.Tau * 10) + 1e-4f);
+                    s.GetNode<EngineSound>("Sound").Run(Mathf.Abs(thing.Pace) / 11);
                     break;
                 case Station.Scarecrow: s.Rotation += new Vector3(0, Mathf.Sin(time * 1.3f) * 0.07f, Mathf.Sin(time * 0.9f) * 0.02f); break;
                 case Station.Streamer or Station.Flag: s.GetNode<Node3D>("Flag").Rotation = new Vector3(0, -(w.Wind.Angle + raft.Yaw) + Mathf.Sin(time * 0.9f) * 0.06f, 0); break;

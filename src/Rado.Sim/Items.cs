@@ -49,7 +49,7 @@ public enum Recipe
 {
     Rope, SeaweedRope, Nail, Brick,
     Hammer, Hook, Axe, IronAxe, Spear, IronSpear, Paddle, ReinforcedHook, Rod, Bait,
-    Purifier, Bottle, Still, Streamer, Sail, Anchor, Smelter, Lantern,
+    Purifier, Bottle, Still, Streamer, Sail, Anchor, Helm, Engine, Smelter, Lantern,
     Desk, Grill, Planter, Plot, Scarecrow, Pot, Crate, Chest, Trunk,
     Backpack, Flippers, AirFlask, DiveLamp,
     Hammock, Compass, Spyglass,
@@ -90,6 +90,8 @@ public static class Recipes
         Recipe.Streamer => [(Item.Plank, 2), (Item.Leaf, 2), (Item.Rope, 1)],
         Recipe.Sail => [(Item.Plank, 6), (Item.Leaf, 6), (Item.Rope, 2)],
         Recipe.Anchor => [(Item.Plank, 3), (Item.Rope, 6), (Item.Stone, 5)],
+        Recipe.Helm => [(Item.Plank, 8), (Item.Rope, 3), (Item.Nail, 4)],
+        Recipe.Engine => [(Item.MetalIngot, 6), (Item.Brick, 4), (Item.CopperIngot, 2), (Item.Gear, 1)],
         Recipe.Smelter => [(Item.Brick, 5), (Item.Plank, 4), (Item.Nail, 3)],
         Recipe.Lantern => [(Item.CopperIngot, 1), (Item.Glass, 1), (Item.Rope, 1)],
         Recipe.Rod => [(Item.Plank, 3), (Item.Rope, 4), (Item.Nail, 1)],
@@ -148,7 +150,7 @@ public static class Recipes
     public static Station Places(Recipe r) => r switch
     {
         Recipe.Purifier => Station.Purifier, Recipe.Still => Station.SolarStill, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
-        Recipe.Anchor => Station.Anchor, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern,
+        Recipe.Anchor => Station.Anchor, Recipe.Helm => Station.Helm, Recipe.Engine => Station.Engine, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern,
         Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, Recipe.Plot => Station.Plot, Recipe.Scarecrow => Station.Scarecrow, Recipe.Pot => Station.Pot, Recipe.Hammock => Station.Hammock,
         Recipe.Crate => Station.Crate, Recipe.Chest => Station.Chest, Recipe.Trunk => Station.Trunk, Recipe.Trophy => Station.Trophy,
         >= Recipe.Table and <= Recipe.OilLamp => Station.Table + (r - Recipe.Table), _ => Station.None,
@@ -159,7 +161,7 @@ public static class Recipes
         Recipe.Rope or Recipe.SeaweedRope or Recipe.Nail or Recipe.Brick => Craftbook.Materials,
         >= Recipe.Hammer and <= Recipe.Bait => Craftbook.Tools,
         Recipe.Crate or Recipe.Chest or Recipe.Trunk => Craftbook.Storage,
-        Recipe.Streamer or Recipe.Sail or Recipe.Anchor or Recipe.Lantern or Recipe.Compass or Recipe.Spyglass => Craftbook.Sailing,
+        Recipe.Streamer or Recipe.Sail or Recipe.Anchor or Recipe.Helm or Recipe.Engine or Recipe.Lantern or Recipe.Compass or Recipe.Spyglass => Craftbook.Sailing,
         Recipe.Backpack or Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Craftbook.Gear,
         >= Recipe.GardenSoup and <= Recipe.BananaCream => Craftbook.Cooking,
         >= Recipe.Table => Craftbook.Decor,
@@ -171,6 +173,8 @@ public static class Recipes
     {
         Recipe.ReinforcedHook or Recipe.IronAxe or Recipe.IronSpear or Recipe.Trunk => [Item.MetalIngot],
         Recipe.Bait => [Item.Fish],
+        Recipe.Helm => [Item.Nail],
+        Recipe.Engine => [Item.Gear, Item.MetalIngot],
         Recipe.Plot => [Item.Clay],
         Recipe.Pot => [Item.Scrap],
         Recipe.Still => [Item.Glass],

@@ -1,7 +1,7 @@
 namespace Rado.Sim;
 
 /// <summary>First steps offered to a new castaway, in order. Saved by name: rename with care.</summary>
-public enum Goal { Planks, Hammer, Still, Spear, Bigger, Grill, Net, Sail, Ashore, Tree, Desk, Dive, Hammock, Chest, Hearth, Sleep, Explore }
+public enum Goal { Planks, Hammer, Still, Spear, Bigger, Grill, Net, Sail, Ashore, Tree, Desk, Helm, Smelter, Dive, Hammock, Chest, Hearth, Sleep, Explore, Engine }
 
 /// <summary>What has been achieved, in any order. They guide and never block anything.</summary>
 public sealed class Goals(World world)
@@ -35,7 +35,7 @@ public sealed class Goals(World world)
 
     static Station StationOf(Goal g) => g switch
     {
-        Goal.Grill => Station.Grill, Goal.Sail => Station.Sail,
+        Goal.Grill => Station.Grill, Goal.Sail => Station.Sail, Goal.Helm => Station.Helm, Goal.Smelter => Station.Smelter, Goal.Engine => Station.Engine,
         Goal.Desk => Station.Desk, Goal.Hammock => Station.Hammock, _ => throw new ArgumentOutOfRangeException(nameof(g)),
     };
 

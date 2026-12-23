@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 16;
+    public const int CurrentVersion = 17;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -65,10 +65,10 @@ public sealed record SaveData
     public required List<DebrisData> Debris { get; init; }
 
     public sealed record RaftData(Vector3 Position, Quaternion Rotation, float Yaw, Vector2 Velocity,
-        Vector3 Normal, List<TileData> Tiles, List<PieceData> Pieces, List<FixtureData> Fixtures);
+        Vector3 Normal, List<TileData> Tiles, List<PieceData> Pieces, List<FixtureData> Fixtures, int Throttle);
     public sealed record TileData(int Q, int R, int Level, float Health, bool Armored, bool Net, List<DebrisKind> Caught);
     /// <summary>Version 14: things stand where they were put, no longer one per square.</summary>
-    public sealed record FixtureData(Station Station, Vector3 At, float Turn, bool Open, float StillWater, List<JobData> Jobs, List<Pile?>? Store);
+    public sealed record FixtureData(Station Station, Vector3 At, float Turn, bool Open, float StillWater, float Fuel, List<JobData> Jobs, List<Pile?>? Store);
     public sealed record JobData(Item? What, float Left);
     public sealed record PieceData(Piece Piece, int Q, int R, int Level, int Side);
     public sealed record PlayerData(bool Swimming, bool Ashore, Vector3 Feet, float FallSpeed, Vector3 Head, Vector3 Velocity, float InWater);
@@ -313,6 +313,11 @@ public sealed record SaveData
             }
         },
         [15] = save => save["Mode"] = "Survival",
+        [16] = save =>
+        {
+            save["Raft"]!["Throttle"] = 0;
+            foreach (var f in save["Raft"]!["Fixtures"]!.AsArray()) f!["Fuel"] = 0f;
+        },
     };
 
     static readonly JsonSerializerOptions Options = new()

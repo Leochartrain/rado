@@ -49,6 +49,7 @@ public enum GameEventKind
     LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow, Dug, TreasureFound, NoShovel,
     CacheOpened, SharkLost, SharkArrives, Stung, WhalePasses, WreckNear,
     BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown, BottleFilled, NoBottle, Purified, TreeHit, TreeFelled, PotOpened, NoPot, GullOnCrops, GullAteCrop, Invigorated,
+    HelmTaken, HelmLeft, Throttled, Stoked, FireboxFull, SteamOut,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkWounded, SharkSlain, SharkFlees, TileLost, PlayerBitten,
 }
 
@@ -220,7 +221,7 @@ public sealed class World
         StepDebris(t);
         Hook.Step(Dt, intents.Reel);
         StepStations();
-        Player.Step(Dt, intents);
+        Player.Step(Dt, Steer(intents));
         Shark.Step(Dt);
         Fauna.Step(Dt, _rng, Player.OnRaft);
         LandLife.Step(Dt, _rng);
@@ -389,6 +390,7 @@ public sealed class World
                 var l = Island.ToLocal(at.X, at.Y);
                 Raft.ShoreWay = MathF.Atan2(l.Y, l.X) > 0.75f ? 1 : -1;
                 _beached = 30;
+                Raft.Throttle = 0;
                 Events.Enqueue(new(GameEventKind.Beached));
             }
             _clear = 0;
@@ -826,6 +828,7 @@ public sealed class World
         {
             if (f.Store is { } store) foreach (var p in store.Save().OfType<Pile>()) Give(p.Item, p.Count);
             if (!Free) foreach (var (item, n) in Recipes.Cost(Recipes.Of(f.Station))) Give(item, n);
+            if (!Free && (int)(f.Fuel / Fixture.PlankSeconds) is var logs and > 0) Give(Item.Plank, logs);
         }
     }
 
@@ -854,6 +857,7 @@ public sealed class World
                 job.Left -= Dt * (tile.IsBed ? 1 + Weather.Look.Rain : 1);
                 if (job.Left <= 0) Events.Enqueue(new(tile.Station switch { Station.Grill or Station.Pot => GameEventKind.Cooked, Station.Planter or Station.Plot => GameEventKind.Grown, Station.Purifier => GameEventKind.Purified, _ => GameEventKind.MeltDone }));
             }
+            if (tile.Station == Station.Engine) Burn(tile);
             if (tile.Station != Station.SolarStill || tile.StillWater >= 3f) continue;
             bool wasReady = tile.StillWater >= 1f;
             tile.StillWater = MathF.Min(3f, tile.StillWater + Dt * still);
@@ -889,6 +893,71 @@ public sealed class World
         return true;
     }
 
+    // --- At the wheel -------------------------------------------------------------------------
+
+    /// <summary>The wheel the player holds. The feet stay put: forward and back set the speed, left and right turn the raft.</summary>
+    public Fixture? Wheel { get; private set; }
+    int _lever;
+
+    public bool LetGo()
+    {
+        if (Wheel == null) return false;
+        Wheel = null;
+        Events.Enqueue(new(GameEventKind.HelmLeft));
+        return true;
+    }
+
+    /// <summary>Turns the wheel, and returns what is left for the feet.</summary>
+    Intents Steer(in Intents i)
+    {
+        if (Wheel is { } held && (!Player.Carried || i.Up || !Raft.Fixtures.Contains(held) || held.Slab.Distance(Player.OnRaft) > 1.6f)) { LetGo(); return i with { Up = false }; }
+        float hand = Wheel == null ? 0 : Math.Clamp(i.Move.X, -1, 1);
+        Raft.Rudder += Math.Clamp(hand - Raft.Rudder, -2.2f * Dt, 2.2f * Dt);
+        if (Wheel is not { } wheel) return i;
+        // Sails that are set come round to the bow: the raft goes where it points.
+        foreach (var sail in Raft.All(Station.Sail)) if (sail.Open) sail.Turn += Math.Clamp(MathF.IEEERemainder(wheel.Turn - sail.Turn, MathF.Tau), -0.9f * Dt, 0.9f * Dt);
+        int lever = i.Move.Y > 0.3f ? 1 : i.Move.Y < -0.3f ? -1 : 0;
+        if (lever != 0 && lever != _lever) Lever(lever);
+        _lever = lever;
+        return i with { Move = default };
+    }
+
+    /// <summary>One notch of the engine lever. Without an engine, the sails go up or down.</summary>
+    void Lever(int way)
+    {
+        _beached = 0; // pushed off
+        if (!Raft.All(Station.Engine).Any())
+        {
+            bool any = false;
+            foreach (var sail in Raft.All(Station.Sail)) if (sail.Open != way > 0) (sail.Open, any) = (way > 0, true);
+            if (any) Events.Enqueue(new(way > 0 ? GameEventKind.SailSet : GameEventKind.SailFurled));
+            return;
+        }
+        int notch = Math.Clamp(Raft.Throttle + way, -1, 2);
+        if (notch == Raft.Throttle) return;
+        Raft.Throttle = notch;
+        Events.Enqueue(new(notch != 0 && Raft.Lit == 0 && !Free ? GameEventKind.SteamOut : GameEventKind.Throttled, Count: notch));
+    }
+
+    /// <summary>Up to five planks at a time into the firebox.</summary>
+    bool Stoke(Fixture engine)
+    {
+        int room = (int)(Fixture.FireboxRoom - engine.Fuel / Fixture.PlankSeconds + 0.001f), n = Math.Min(Math.Min(room, 5), Free ? 5 : Math.Max(1, Inventory[Item.Plank]));
+        if (room <= 0) { Events.Enqueue(new(GameEventKind.FireboxFull)); return false; }
+        if (!Pay([(Item.Plank, n)])) return false;
+        engine.Fuel += n * Fixture.PlankSeconds;
+        Events.Enqueue(new(GameEventKind.Stoked, Item.Plank, n));
+        return true;
+    }
+
+    void Burn(Fixture engine)
+    {
+        if (Free) engine.Fuel = MathF.Max(engine.Fuel, 60);
+        if (engine.Fuel <= 0 || !Raft.Steaming) return;
+        engine.Fuel = MathF.Max(0, engine.Fuel - Dt * (Raft.Throttle == 2 ? 1 : 0.6f));
+        if (engine.Fuel <= 0) Events.Enqueue(new(GameEventKind.SteamOut));
+    }
+
     /// <summary>Every sail follows the view while the turn key is held, from anywhere on board.</summary>
     public bool TurnSail(Vector2 view)
     {
@@ -911,7 +980,7 @@ public sealed class World
 
     // --- What the player can use from where they stand -----------------------------------------
 
-    static readonly HashSet<Station> Usable = [Station.Purifier, Station.SolarStill, Station.Sail, Station.Anchor, Station.Smelter, Station.Desk, Station.Grill, Station.Planter, Station.Plot, Station.Pot, Station.Hammock, Station.Bed, Station.Crate, Station.Chest, Station.Trunk];
+    static readonly HashSet<Station> Usable = [Station.Purifier, Station.SolarStill, Station.Sail, Station.Anchor, Station.Helm, Station.Engine, Station.Smelter, Station.Desk, Station.Grill, Station.Planter, Station.Plot, Station.Pot, Station.Hammock, Station.Bed, Station.Crate, Station.Chest, Station.Trunk];
 
     /// <summary>Closest usable thing: a gull on deck, a station, something on the bottom or something floating.</summary>
     public Reach InReach()
@@ -1041,7 +1110,7 @@ public sealed class World
     }
 
     /// <summary>The use key goes down: acts at once, except on what must be worked on by holding it.</summary>
-    public bool Touch() => WorkFor(InReach()) <= 0 && Use();
+    public bool Touch() => LetGo() || WorkFor(InReach()) <= 0 && Use();
 
     /// <summary>Where the thing in reach is, for whoever wants to point at it.</summary>
     public Vector3? PlaceOf(Reach r)
@@ -1193,6 +1262,8 @@ public sealed class World
             case Station.Smelter or Station.Purifier or Station.Grill or Station.Planter or Station.Plot or Station.Pot: return UseSlow(tile);
             case Station.Hammock or Station.Bed: return Sleep();
             case Station.Desk: Events.Enqueue(new(GameEventKind.DeskOpened)); return true;
+            case Station.Engine: return Stoke(tile);
+            case Station.Helm: Wheel = tile; Events.Enqueue(new(GameEventKind.HelmTaken)); return true;
             case Station.Crate or Station.Chest or Station.Trunk: Events.Enqueue(new(GameEventKind.ChestUsed)); return true;
             default:
                 tile.Open = !tile.Open;
@@ -1429,6 +1500,17 @@ public sealed class World
 
     /// <summary>In the air, from this place in the frame of the raft.</summary>
     public void StageFlight(Vector3 at) { Play(Mode.Creative); Player.StageWing(Raft.LocalToWorld(at)); }
+
+    /// <summary>The bow turned so many degrees to the right, under way, with a hand on the wheel.</summary>
+    public void StageHeading(float right, int throttle)
+    {
+        Raft.TurnBy(right * MathF.PI / 180);
+        Raft.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Raft.Yaw);
+        Raft.Throttle = throttle;
+        foreach (var e in Raft.All(Station.Engine)) e.Fuel = 300;
+        Wheel = Raft.Helm;
+        if (Raft.SteamPush() is { } push) Raft.Velocity = push;
+    }
 
     public void StageFire() => Island.Burning = FireMost;
 

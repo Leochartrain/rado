@@ -165,6 +165,69 @@ public partial class Sounds : Node
 }
 
 /// <summary>A crackling fire, heard from where it burns. Put it under the flames: it is silent while they are hidden.</summary>
+/// <summary>The beat of a steam engine: a heavy puff, a lighter one, and the clatter of the rods.</summary>
+public partial class EngineSound : AudioStreamPlayer3D
+{
+    static AudioStreamWav? _beat;
+
+    static AudioStreamWav Beat()
+    {
+        var rng = new Random(23);
+        double low = 0, hiss = 0;
+        return Sounds.Make(1.2, (t, _) =>
+        {
+            double noise = rng.NextDouble() * 2 - 1, p = t % 0.6, heavy = t < 0.6 ? 1 : 0.7;
+            low += (noise - low) * (0.05 + 0.22 * Math.Exp(-p * 16));
+            hiss += (noise - hiss) * 0.5;
+            double clack = Math.Sin(p * Math.Tau * 520) * Math.Exp(-Math.Abs(p - 0.31) * 70) * 0.10;
+            return Math.Tanh(low * 3.2 * Math.Exp(-p * 7) * heavy + Math.Sin(p * Math.Tau * (64 - 40 * p)) * Math.Exp(-p * 13) * 0.55 * heavy) * 0.8 + hiss * 0.05 * Math.Exp(-p * 9) + clack;
+        }, loop: true);
+    }
+
+    public override void _Ready() => (Stream, UnitSize, MaxDistance) = (_beat ??= Beat(), 3.5f, 60);
+
+    /// <summary>0: silent. 1: full speed.</summary>
+    public void Run(float pace)
+    {
+        if (!IsInsideTree()) return;
+        if (pace < 0.03f) { if (Playing) Stop(); return; }
+        (PitchScale, VolumeDb) = (Mathf.Max(0.35f, pace * 1.15f), -13 + 5 * pace);
+        if (!Playing) Play();
+    }
+}
+
+/// <summary>Smoke that stays behind where the raft has passed.</summary>
+public partial class ChimneySmoke : GpuParticles3D
+{
+    static ParticleProcessMaterial? _rise;
+    static QuadMesh? _puff;
+
+    public override void _Ready()
+    {
+        _rise ??= new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere, EmissionSphereRadius = 0.03f, Direction = Vector3.Up, Spread = 9, InitialVelocityMin = 1.1f, InitialVelocityMax = 1.7f,
+            InheritVelocityRatio = 0.6f, // the air around the raft is dragged along
+            Gravity = new Vector3(0, 0.12f, 0), DampingMin = 0.25f, DampingMax = 0.4f, ScaleMin = 0.8f, ScaleMax = 1.25f, AngleMin = 0, AngleMax = 360,
+            ScaleCurve = new CurveTexture { Curve = Growing() },
+            ColorRamp = new GradientTexture1D { Gradient = new Gradient { Offsets = [0, 0.08f, 0.45f, 1], Colors = [new Color(0.16f, 0.15f, 0.14f, 0), new Color(0.20f, 0.19f, 0.18f, 0.9f), new Color(0.42f, 0.41f, 0.40f, 0.42f), new Color(0.66f, 0.66f, 0.66f, 0)] } },
+        };
+        _puff ??= new QuadMesh
+        {
+            Size = Vector2.One * 1.25f,
+            Material = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, BillboardKeepScale = true,
+                AlbedoTexture = new GradientTexture2D { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(0.5f, 0), Width = 64, Height = 64, Gradient = new Gradient { Offsets = [0, 0.45f, 1], Colors = [Colors.White, new Color(1, 1, 1, 0.5f), new Color(1, 1, 1, 0)] } },
+            },
+        };
+        (Amount, Lifetime, ProcessMaterial, DrawPass1, CastShadow) = (90, 3.4, _rise, _puff, ShadowCastingSetting.Off);
+        VisibilityAabb = new Aabb(new Vector3(-16, -2, -16), new Vector3(32, 14, 32));
+    }
+
+    static Curve Growing() { var c = new Curve(); c.AddPoint(new Vector2(0, 0.20f)); c.AddPoint(new Vector2(1, 1)); return c; }
+}
+
 public partial class FireSound : AudioStreamPlayer3D
 {
     static AudioStreamWav? _crackle;

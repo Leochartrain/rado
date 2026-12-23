@@ -56,6 +56,7 @@ public partial class CompassStrip : Control
         if (w.Course is { } goal) Mark(Bearing(goal - at), Red, Txt.T("compass.course", Mathf.RoundToInt(System.Numerics.Vector2.Distance(goal, at) / 10) * 10), false);
         var home = new System.Numerics.Vector2(w.Raft.Position.X, w.Raft.Position.Z);
         if (!w.Player.Carried) Mark(Bearing(home - at), Sea, Txt.T("compass.raft"), false);
+        if (w.Raft.Bow is { } bow && w.Player.Carried) Mark(Bearing(bow), new Color(0.62f, 0.78f, 0.42f), Txt.T("compass.bow"), true);
         Mark(Bearing(w.Wind.Direction), Ivory with { A = 0.75f }, Txt.T("compass.wind"), true);
     }
 }

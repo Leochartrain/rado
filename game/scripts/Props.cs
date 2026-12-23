@@ -697,6 +697,88 @@ public static class Props
         Mats.Part(n, Together($"crop {what} {plants} red", Leaves(true).Concat(Enumerable.Range(0, plants).Select(p => (Bulb, new Transform3D(Basis.FromScale(Vector3.One * (plants == 1 ? 0.085f : 0.06f)), new Vector3((p - (plants - 1) / 2f) * 0.25f, 0.13f, 0)))))), Beetroot);
     }
 
+    /// <summary>A boiler over a brick firebox, one cylinder, a flywheel, and a leg down to the propeller.</summary>
+    static void SteamEngine(Node3D n)
+    {
+        foreach (float z in new[] { -0.26f, 0.26f }) Mats.Part(n, Mats.Box(1.22f, 0.09f, 0.11f), Wood[z < 0 ? 0 : 2], new Vector3(0, 0.045f, z));
+        // Firebox: bricks on three sides, the mouth toward the player.
+        for (int row = 0; row < 2; row++)
+        {
+            foreach (float z in new[] { -0.215f, 0.215f }) for (int k = 0; k < 3; k++) Mats.Part(n, Mats.Box(0.235f, 0.115f, 0.10f), Clay, new Vector3(-0.44f + k * 0.245f - row * 0.03f, 0.15f + row * 0.122f, z));
+            for (int k = 0; k < 2; k++) Mats.Part(n, Mats.Box(0.10f, 0.115f, 0.20f), Clay, new Vector3(0.10f, 0.15f + row * 0.122f, k * 0.21f - 0.105f));
+        }
+        Mats.Part(n, Mats.Box(0.62f, 0.02f, 0.36f), Char, new Vector3(-0.22f, 0.10f, 0));
+        for (int k = 0; k < 3; k++) Mats.Part(n, Mats.Cyl(0.035f, 0.40f, 8), Wood[k], new Vector3(-0.30f + k * 0.02f, 0.135f + k % 2 * 0.05f, k * 0.09f - 0.09f), new Vector3(0, k * 9 - 9, 90));
+        var fire = Child(n, "Open");
+        fire.AddChild(new FireSound());
+        Scaled(fire, Pebble, Ember, 0.17f, new Vector3(-0.28f, 0.17f, 0));
+        fire.AddChild(new OmniLight3D { Position = new Vector3(-0.72f, 0.24f, 0), LightColor = new Color(1, 0.45f, 0.15f), OmniRange = 2.8f, LightEnergy = 1.5f });
+        // The boiler, its hoops, its rivets and its front door.
+        Mats.Part(n, Mats.Cyl(0.265f, 0.80f, 30), Mats.Iron, new Vector3(-0.17f, 0.60f, 0), new Vector3(0, 0, 90));
+        foreach (float x in new[] { -0.52f, -0.17f, 0.18f }) Mats.Part(n, Mats.Cyl(0.273f, 0.035f, 30), Mats.Brass, new Vector3(x, 0.60f, 0), new Vector3(0, 0, 90));
+        Mats.Part(n, Mats.Cyl(0.20f, 0.03f, 26), Rust, new Vector3(-0.58f, 0.60f, 0), new Vector3(0, 0, 90));
+        Mats.Part(n, Together("rivets", Enumerable.Range(0, 14).Select(k => ((Mesh)Mats.Box(0.016f, 0.022f, 0.022f), new Transform3D(new Basis(Vector3.Right, k * Mathf.Tau / 14), new Vector3(-0.578f, 0.60f + Mathf.Cos(k * Mathf.Tau / 14) * 0.232f, Mathf.Sin(k * Mathf.Tau / 14) * 0.232f))))), Mats.Brass);
+        Mats.Part(n, Mats.Cyl(0.055f, 0.03f, 18), Mats.Brass, new Vector3(-0.60f, 0.66f, 0), new Vector3(0, 0, 90)); // the gauge
+        Mats.Part(n, Mats.Cyl(0.044f, 0.012f, 18), Bone, new Vector3(-0.617f, 0.66f, 0), new Vector3(0, 0, 90));
+        Mats.Part(n, Mats.Box(0.006f, 0.034f, 0.006f), RugRed, new Vector3(-0.625f, 0.672f, 0.006f), new Vector3(28, 0, 0));
+        // Chimney, dome and valve.
+        Mats.Part(n, Mats.Cyl(0.075f, 1.12f, 16, 0.065f), Mats.Iron, new Vector3(-0.42f, 1.38f, 0));
+        Mats.Part(n, Mats.Cyl(0.068f, 0.10f, 16, 0.105f), Mats.Brass, new Vector3(-0.42f, 1.97f, 0));
+        Mats.Part(n, Mats.Cyl(0.105f, 0.07f, 16), Mats.Brass, new Vector3(-0.42f, 0.86f, 0));
+        Mats.Part(n, new SphereMesh { Radius = 0.115f, Height = 0.23f, RadialSegments = 20, Rings = 10 }, Mats.Brass, new Vector3(-0.08f, 0.87f, 0));
+        Mats.Part(n, Mats.Cyl(0.02f, 0.16f, 10), Copper, new Vector3(-0.08f, 1.01f, 0));
+        Mats.Part(n, Shapes.Tube([new(-0.08f, 0.93f, 0.05f), new(0.05f, 0.96f, 0.20f), new(0.10f, 0.80f, 0.33f), new(0.02f, 0.66f, 0.345f)], [0.020f, 0.020f, 0.020f, 0.020f], 10, 5), Copper);
+        // The cylinder beside the boiler; its rod turns the flywheel.
+        Mats.Part(n, Mats.Cyl(0.072f, 0.27f, 18), Mats.Brass, new Vector3(-0.06f, 0.60f, 0.345f), new Vector3(0, 0, 90));
+        foreach (float x in new[] { -0.20f, 0.08f }) Mats.Part(n, Mats.Cyl(0.084f, 0.022f, 18), Mats.Iron, new Vector3(x, 0.60f, 0.345f), new Vector3(0, 0, 90));
+        Mats.Part(n, Mats.Box(0.10f, 0.42f, 0.10f), Mats.Iron, new Vector3(0.44f, 0.29f, 0.20f));
+        Mats.Part(n, Mats.Box(0.10f, 0.42f, 0.10f), Mats.Iron, new Vector3(0.44f, 0.29f, -0.22f));
+        Mats.Part(n, Mats.Cyl(0.026f, 0.72f, 12), Steel, new Vector3(0.44f, 0.52f, 0), new Vector3(90, 0, 0));
+        var fly = Child(n, "Flywheel");
+        fly.Position = new Vector3(0.44f, 0.52f, 0);
+        Mats.Part(fly, new TorusMesh { InnerRadius = 0.225f, OuterRadius = 0.295f, Rings = 36, RingSegments = 8 }, Mats.Iron, new Vector3(0, 0, -0.05f), new Vector3(90, 0, 0)).Scale = new Vector3(1, 1.3f, 1);
+        foreach (int k in new[] { 0, 1, 2 }) Mats.Part(fly, Mats.Box(0.48f, 0.032f, 0.026f), Rust, new Vector3(0, 0, -0.05f), new Vector3(0, 0, k * 60));
+        Mats.Part(fly, Mats.Cyl(0.05f, 0.09f, 16), Mats.Brass, new Vector3(0, 0, -0.05f), new Vector3(90, 0, 0));
+        Mats.Part(fly, Mats.Box(0.18f, 0.05f, 0.022f), Mats.Iron, new Vector3(0.055f, 0, 0.32f));
+        Mats.Part(fly, Mats.Cyl(0.018f, 0.07f, 10), Mats.Brass, new Vector3(Crank, 0, 0.345f), new Vector3(90, 0, 0));
+        var rod = Child(n, "Rod");
+        Mats.Part(rod, Mats.Box(RodLength, 0.030f, 0.020f), Steel, new Vector3(RodLength / 2, 0, 0));
+        Mats.Part(rod, Mats.Cyl(0.024f, 0.035f, 12), Mats.Brass, default, new Vector3(90, 0, 0));
+        var stem = Child(n, "Stem");
+        Mats.Part(stem, Mats.Cyl(0.015f, 0.24f, 10), Steel, new Vector3(-0.12f, 0, 0), new Vector3(0, 0, 90));
+        // Down through the deck, to the screw.
+        Mats.Part(n, Mats.Cyl(0.085f, 0.12f, 16), Mats.Brass, new Vector3(0.44f, 0.06f, 0));
+        Mats.Part(n, Mats.Cyl(0.045f, 1.35f, 12), Mats.Iron, new Vector3(0.44f, -0.55f, 0));
+        Mats.Part(n, Mats.Cyl(0.075f, 0.30f, 16, 0.055f), Mats.Iron, new Vector3(0.48f, -1.18f, 0), new Vector3(0, 0, 90));
+        var screw = Child(n, "Screw");
+        screw.Position = new Vector3(0.30f, -1.18f, 0);
+        Mats.Part(screw, Mats.Cyl(0.035f, 0.10f, 12, 0.06f), Mats.Brass, default, new Vector3(0, 0, 90));
+        foreach (int k in new[] { 0, 1, 2 })
+        {
+            var arm = Child(screw, $"Blade{k}");
+            arm.RotationDegrees = new Vector3(k * 120, 0, 0);
+            Scaled(arm, Bulb, Mats.Brass, new Vector3(0.022f, 0.15f, 0.075f), new Vector3(0, 0.15f, 0), new Vector3(0, 38, 0));
+        }
+        n.AddChild(new ChimneySmoke { Name = "Smoke", Position = new Vector3(-0.42f, 2.02f, 0), Emitting = false });
+        n.AddChild(new EngineSound { Name = "Sound", Position = new Vector3(0, 0.6f, 0) });
+    }
+
+    const float Crank = 0.125f, RodLength = 0.36f;
+
+    /// <summary>One turn of the machine: flywheel, crank, rod and screw at this angle.</summary>
+    public static void TurnEngine(Node3D engine, float angle)
+    {
+        engine.GetNode<Node3D>("Flywheel").Rotation = new Vector3(0, 0, angle);
+        engine.GetNode<Node3D>("Screw").Rotation = new Vector3(angle * 1.7f, 0, 0);
+        // The far end of the rod runs straight, at the height of the shaft; the other one follows the crank.
+        var pin = new Vector3(0.44f + Mathf.Cos(angle) * Crank, 0.52f + Mathf.Sin(angle) * Crank, 0.345f);
+        const float rail = 0.56f;
+        float x = pin.X - Mathf.Sqrt(RodLength * RodLength - (pin.Y - rail) * (pin.Y - rail));
+        var rod = engine.GetNode<Node3D>("Rod");
+        (rod.Position, rod.Rotation) = (new Vector3(x, rail, 0.345f), new Vector3(0, 0, Mathf.Atan2(pin.Y - rail, pin.X - x)));
+        engine.GetNode<Node3D>("Stem").Position = new Vector3(x, rail, 0.345f);
+    }
+
     public static Node3D Station(Station s)
     {
         var n = new Node3D();
@@ -748,6 +830,35 @@ public static class Props
                 foreach (float a in new[] { 0f, 90f }) Mats.Part(up, new TorusMesh { InnerRadius = 0.175f, OuterRadius = 0.205f, Rings = 16, RingSegments = 6 }, Mats.Rope, new Vector3(0.36f, 0.16f, 0), new Vector3(90, a, 0));
                 down.Visible = false;
                 break;
+            case Sim.Station.Helm:
+                Mats.Part(n, Mats.Box(0.36f, 0.06f, 0.56f), Wood[1], new Vector3(0, 0.03f, 0));
+                Mats.Part(n, Mats.Cyl(0.105f, 0.92f, 8, 0.075f), Wood[0], new Vector3(0.05f, 0.50f, 0));
+                foreach (float y in new[] { 0.10f, 0.90f }) Mats.Part(n, Mats.Cyl(0.11f - y * 0.028f, 0.035f, 16), Mats.Brass, new Vector3(0.05f, y, 0));
+                foreach (float z in new[] { -1f, 1f }) Mats.Part(n, Mats.Box(0.05f, 0.30f, 0.05f), Wood[2], new Vector3(0.05f, 0.18f, z * 0.13f), new Vector3(z * -38, 0, 0));
+                Mats.Part(n, Mats.Cyl(0.055f, 0.30f, 16), Mats.Brass, new Vector3(0, 0.98f, 0), new Vector3(0, 0, 90));
+                var wheel = Child(n, "Wheel");
+                wheel.Position = new Vector3(-0.16f, 0.98f, 0);
+                Mats.Part(wheel, new TorusMesh { InnerRadius = 0.235f, OuterRadius = 0.295f, Rings = 40, RingSegments = 8 }, Wood[0], default, new Vector3(0, 0, 90)).Scale = new Vector3(1, 1.5f, 1);
+                Mats.Part(wheel, new TorusMesh { InnerRadius = 0.255f, OuterRadius = 0.275f, Rings = 40, RingSegments = 6 }, Mats.Brass, new Vector3(-0.022f, 0, 0), new Vector3(0, 0, 90));
+                Mats.Part(wheel, Mats.Cyl(0.065f, 0.075f, 20), Mats.Brass, default, new Vector3(0, 0, 90));
+                for (int k = 0; k < 8; k++)
+                {
+                    var spoke = Child(wheel, $"Spoke{k}");
+                    spoke.RotationDegrees = new Vector3(k * 45, 0, 0);
+                    Mats.Part(spoke, Mats.Cyl(0.013f, 0.24f, 8), Wood[2], new Vector3(0, 0.15f, 0));
+                    Mats.Part(spoke, Mats.Cyl(0.015f, 0.11f, 10, 0.021f), k == 0 ? Mats.Brass : Wood[1], new Vector3(0, 0.345f, 0));
+                }
+                // The engine order dial: straight up is stop, to the right is ahead.
+                Mats.Part(n, Mats.Cyl(0.014f, 0.34f, 8), Mats.Brass, new Vector3(0.05f, 1.12f, 0));
+                Mats.Part(n, Mats.Cyl(0.105f, 0.05f, 28), Mats.Brass, new Vector3(0.02f, 1.36f, 0), new Vector3(0, 0, 90));
+                Mats.Part(n, Mats.Cyl(0.088f, 0.012f, 28), Bone, new Vector3(-0.010f, 1.36f, 0), new Vector3(0, 0, 90));
+                foreach (int k in new[] { -1, 0, 1, 2 }) Mats.Part(n, Mats.Box(0.006f, 0.022f, 0.007f), k == 0 ? RugRed : Mats.Iron, new Vector3(-0.018f, 1.36f + Mathf.Cos(k * 0.75f) * 0.068f, Mathf.Sin(k * 0.75f) * 0.068f), new Vector3(k * 43, 0, 0));
+                var needle = Child(n, "Lever");
+                needle.Position = new Vector3(-0.022f, 1.36f, 0);
+                Mats.Part(needle, Mats.Box(0.008f, 0.075f, 0.010f), RugRed, new Vector3(0, 0.030f, 0));
+                Mats.Part(needle, Mats.Cyl(0.014f, 0.014f, 12), Mats.Brass, default, new Vector3(0, 0, 90));
+                break;
+            case Sim.Station.Engine: SteamEngine(n); break;
             case Sim.Station.Smelter:
                 for (int row = 0; row < 5; row++)
                     for (int k = 0; k < 7; k++)

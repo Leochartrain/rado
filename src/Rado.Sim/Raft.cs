@@ -38,7 +38,8 @@ public enum Station { None, SolarStill, Streamer, Sail, Anchor, Smelter, Lantern
     Crate, Chest, Trunk,
     Purifier,
     Trophy,
-    Plot, Scarecrow, Pot }
+    Plot, Scarecrow, Pot,
+    Engine, Helm }
 
 public sealed class Tile
 {
@@ -115,11 +116,11 @@ public sealed partial class Raft
             , .. Stairs.Select(s => new SaveData.PieceData(Piece.Stairs, s.Key.Square.Q, s.Key.Square.R, s.Key.Level, s.Value))
             , .. Ladders.Select(l => new SaveData.PieceData(Piece.Ladder, l.Key.Square.Q, l.Key.Square.R, l.Key.Level, l.Value))
             , .. Roofs.Select(r => new SaveData.PieceData(r.Value, r.Key.Square.Q, r.Key.Square.R, r.Key.Level, 0))],
-        [.. Fixtures.Select(f => f.Save())]);
+        [.. Fixtures.Select(f => f.Save())], Throttle);
 
     internal void Load(SaveData.RaftData d)
     {
-        (Position, Rotation, Yaw, Velocity, _smoothedNormal) = (d.Position, d.Rotation, d.Yaw, d.Velocity, d.Normal);
+        (Position, Rotation, Yaw, Velocity, _smoothedNormal, Throttle) = (d.Position, d.Rotation, d.Yaw, d.Velocity, d.Normal, d.Throttle);
         Tiles.Clear();
         foreach (var t in d.Tiles)
         {
@@ -146,7 +147,9 @@ public sealed partial class Raft
     public void Step(float dt, float t, Waves waves, Wind wind)
     {
         bool anchored = Anchored;
-        var target = anchored || Held ? Vector2.Zero : Trailing ? wind.Current : SailPush(wind) ?? Tide ?? wind.Direction * Drift;
+        var (sail, steam) = (SailPush(wind), SteamPush());
+        var target = anchored || Held ? Vector2.Zero : Trailing ? wind.Current
+            : steam is { } push ? push + (sail ?? wind.Direction * Drift * 0.5f) * 0.4f : sail ?? Tide ?? wind.Direction * Drift;
         if (Shore is { } off)
         {
             // Never through the beach: it slides along until it is free.
@@ -155,10 +158,14 @@ public sealed partial class Raft
             var along = new Vector2(-off.Y, off.X);
             // Left to itself, it keeps to one way round: in a hollow bay it would go back and forth for ever.
             float side = Vector2.Dot(target, along) * ShoreWay;
-            if (!Held && !anchored && SailPush(wind) == null && side < 1.2f) target += along * ShoreWay * (1.2f - side) + off * 0.05f;
+            if (!Held && !anchored && sail == null && steam == null && side < 1.2f) target += along * ShoreWay * (1.2f - side) + off * 0.05f;
             float inward = Vector2.Dot(Velocity, off);
             if (inward < 0) Velocity -= off * inward;
         }
+        // It answers the rudder better with some way on.
+        float most = 0.42f / (1 + MathF.Max(0, Tiles.Count - 4) * 0.025f) * Math.Clamp(Velocity.Length() / 2.5f, 0.3f, 1);
+        Swing = anchored || Held ? 0 : Swing + (Rudder * most - Swing) * MathF.Min(1, dt * 1.4f);
+        if (MathF.Abs(Swing) > 1e-5f) TurnBy(Swing * dt);
         Velocity = Vector2.Lerp(Velocity, target, MathF.Min(1f, dt * (anchored || Trailing || Held ? 1.5f : 0.6f)));
 
         var yawRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw);
@@ -206,6 +213,43 @@ public sealed partial class Raft
             n++;
         }
         return n == 0 ? null : sum / n * SailSpeed * (0.8f + 0.5f * wind.Strength);
+    }
+
+    // --- Steering -----------------------------------------------------------------------------------
+
+    /// <summary>m/s behind an engine that is strong enough.</summary>
+    public const float SteamSpeed = 4.4f;
+    /// <summary>Squares one engine pushes at full speed.</summary>
+    public const int PerEngine = 16;
+    /// <summary>The wheel says which way is forward. The first one put down rules.</summary>
+    public Fixture? Helm => Fixtures.FirstOrDefault(f => f.Station == Station.Helm);
+    /// <summary>Where the bow points, world.</summary>
+    public Vector2? Bow => Helm is { } h ? SailDirection(h) : null;
+    /// <summary>-1 back, 0 stopped, 1 half speed, 2 full speed.</summary>
+    public int Throttle { get; internal set; }
+    /// <summary>-1 left, 1 right. It comes back to the middle when nobody holds the wheel.</summary>
+    public float Rudder { get; internal set; }
+    /// <summary>Radians per second, to the right.</summary>
+    public float Swing { get; private set; }
+    /// <summary>Engines with a fire in them.</summary>
+    public int Lit => Fixtures.Count(f => f is { Station: Station.Engine, Fuel: > 0 });
+    /// <summary>The propellers turn.</summary>
+    public bool Steaming => Throttle != 0 && Helm != null && !Anchored && !Held && !Trailing && Lit > 0;
+
+    /// <summary>Velocity the engines give, null when they do not run.</summary>
+    public Vector2? SteamPush() => !Steaming ? null
+        : Bow!.Value * SteamSpeed * MathF.Min(1, MathF.Sqrt(Lit * (float)PerEngine / Tiles.Count)) * Throttle switch { 2 => 1, 1 => 0.55f, _ => -0.4f };
+
+    /// <summary>Turns to the right around the middle of the deck, and what way it has turns with it.</summary>
+    internal void TurnBy(float angle)
+    {
+        var sum = Vector2.Zero;
+        foreach (var s in Tiles.Keys) sum += s.ToLocal();
+        var middle = new Vector3(sum.X, 0, sum.Y) / Tiles.Count;
+        var before = Vector3.Transform(middle, Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw));
+        Yaw = MathF.IEEERemainder(Yaw - angle, MathF.Tau);
+        Position += before - Vector3.Transform(middle, Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw));
+        Velocity = Vector2.Transform(Velocity, Matrix3x2.CreateRotation(angle * 0.7f));
     }
 
     /// <summary>One paddle stroke. A big raft barely notices.</summary>

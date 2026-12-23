@@ -115,6 +115,7 @@ public partial class Main : Node3D
             if (_args.TryGetValue("place", out var all)) foreach (var name in all.Split(',')) Place(name);
             if (_args.ContainsKey("busy")) StageWork();
             if (_args.TryGetValue("eat", out var dish)) { var meal = Enum.Parse<Item>(dish); _world.Inventory.Add(meal); if (_world.Inventory.Grab(meal)) _world.Consume(_world.Inventory, _world.Inventory.Hand); }
+            if (_args.TryGetValue("steer", out var course)) _world.StageHeading(course.Split(':')[0].ToFloat(), course.Split(':')[1].ToInt());
             if (_args.ContainsKey("stand")) { var on = _args["stand"].Split(':'); _world.StagePlayer(new N.Vector3(on[0].ToFloat() * Square.Side, 0, on[1].ToFloat() * Square.Side)); }
         }
 
@@ -469,7 +470,7 @@ public partial class Main : Node3D
     {
         if (_paused) { _sounds.Reel(false, 0); return; }
         if ((_saveIn -= delta) <= 0) SaveNow();
-        bool held = Keys.Held(Act.Main) && Playing;
+        bool held = Keys.Held(Act.Main) && Playing && _world.Wheel == null;
         TakeInHand();
         bool rod = _tool == Tool.Rod && _world.Fishing.State == LineState.In;
         if (_tool != Tool.Hook && !rod || !Playing || _world.Player.Swimming || _placing != null) { _charging = false; _charge = 0; }
@@ -653,6 +654,9 @@ public partial class Main : Node3D
             case GameEventKind.SpearMissed: return;
             case GameEventKind.TreeHit or GameEventKind.TreeFelled: _bitten = (e.Count, e.Kind == GameEventKind.TreeFelled); return;
             case GameEventKind.Paddled: _sounds.Play("splash", -14); return;
+            case GameEventKind.HelmTaken or GameEventKind.HelmLeft: _sounds.Play("wood", -14); _tellWheel = _elapsed + 7; return;
+            case GameEventKind.Throttled: _sounds.Play("chip", -12); _tellWheel = _elapsed + 3.5; return;
+            case GameEventKind.Stoked: _sounds.Play("wood", -6); break;
             case GameEventKind.SailSet or GameEventKind.SailFurled: _sounds.Play("throw", -4); break;
             case GameEventKind.AnchorDown: _sounds.Play("splash", -4); break;
             case GameEventKind.AnchorUp or GameEventKind.MeltStarted or GameEventKind.MeltDone or GameEventKind.Removed: _sounds.Play("wood", -6); break;
@@ -833,7 +837,7 @@ public partial class Main : Node3D
     {
         _thrust = Mathf.MoveToward(_thrust, 0, dt / 0.42f);
         float go = Mathf.Sin(Mathf.Pow(1 - _thrust, 0.6f) * Mathf.Pi) * (_thrust > 0 ? 1 : 0);
-        _hands.Visible = _placing == null && !_args.ContainsKey("eye"); // they are busy with what is being put down
+        _hands.Visible = _placing == null && _world.Wheel == null && !_args.ContainsKey("eye"); // they are busy with what is being put down
         _spear.Visible = _tool == Tool.Spear;
         _spear.Position = new Vector3(0.26f - go * 0.10f, -0.22f + go * 0.03f, -0.30f - go * 0.55f);
         _spear.RotationDegrees = new Vector3(-84, 8 - go * 6, 0);
@@ -1005,6 +1009,7 @@ public partial class Main : Node3D
 
     string Hint()
     {
+        if (_world.Wheel != null) return WheelHint();
         if (_world.Player.CanClimb) return T("hint.climb");
         if ((_tool == Tool.Hammer || _placing != null) && _world.Player.Aboard) return HammerHint();
         if (_tool == Tool.Rod && !_world.Player.Swimming)
@@ -1047,6 +1052,17 @@ public partial class Main : Node3D
         return _aimBuilt is { } b && _world.Raft.CanRemove(b) ? text + "\n" + T("build.remove", T("piece." + b.Piece).ToLowerInvariant()) : text;
     }
 
+    double _tellWheel = 7;
+    /// <summary>At the wheel: what the lever says, and the keys.</summary>
+    string WheelHint()
+    {
+        // The dial says the rest: the words leave the sea in sight.
+        if (_elapsed > _tellWheel) return "";
+        var raft = _world.Raft;
+        string now = raft.All(Station.Engine).Any() ? T(raft.Throttle != 0 && raft.Lit == 0 ? "helm.cold" : "helm.speed." + raft.Throttle) : T(raft.SailPush(_world.Wind) != null ? "helm.sails" : "helm.drift");
+        return now + "\n" + T("helm.keys");
+    }
+
     string FireHint()
     {
         if (_world.Island.Burning <= 0) return T("fire.light");
@@ -1064,6 +1080,10 @@ public partial class Main : Node3D
             case Station.Crate or Station.Chest or Station.Trunk: return T("chest.open", T("recipe." + Recipes.Of(tile.Station)).ToLowerInvariant());
             case Station.Hammock or Station.Bed: return T(_world.IsBedtime ? "bed.sleep" : "bed.early");
             case Station.Scarecrow: return "";
+            case Station.Helm: return T("helm.take");
+            case Station.Engine:
+                int planks = Mathf.CeilToInt(tile.Fuel / Fixture.PlankSeconds);
+                return T(planks >= Fixture.FireboxRoom ? "engine.full" : "engine.stoke", planks, Fixture.FireboxRoom) + (_world.Raft.Helm == null ? "\n" + T("engine.nohelm") : "");
             case Station.Smelter or Station.Purifier or Station.Grill or Station.Planter or Station.Plot or Station.Pot:
                 string kind = (tile.Station == Station.Plot ? Station.Planter : tile.Station).ToString().ToLowerInvariant();
                 if (tile.Jobs.FirstOrDefault(j => j.Done) is { What: { } done }) return T("smelter.ready", T("item." + (tile.Station == Station.Pot ? done : Recipes.Turns(tile.Station)[done])).ToLowerInvariant());
