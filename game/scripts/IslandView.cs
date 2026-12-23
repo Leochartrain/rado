@@ -484,7 +484,8 @@ public partial class IslandView : Node3D
         Models.Add(fire, "brass_pot_01", 0.34f, new Vector3(0.05f, 0.68f, 0));
         Mats.Part(fire, Shapes.Tube([new(-1.0f, 0.16f, 1.5f), new(0, 0.19f, 1.62f), new(1.1f, 0.15f, 1.5f)], [0.19f, 0.20f, 0.16f], 10, 3), Bark);
         // Flames when lit: soft sheets of light rising and shrinking.
-        fire.AddChild(_flames = new Node3D { Position = new Vector3(0, 0.16f, 0) });
+        fire.AddChild(_flames = new Node3D { Position = new Vector3(0, 0.16f, 0), Visible = false });
+        _flames.AddChild(new FireSound());
         var puff = new GradientTexture2D { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(0.5f, 0), Width = 64, Height = 64, Gradient = new Gradient { Offsets = [0, 0.45f, 1], Colors = [Colors.White, new Color(1, 1, 1, 0.55f), new Color(1, 1, 1, 0)] } };
         GpuParticles3D Rise(int amount, double life, float size, float speed, Color warm, Color faded, BaseMaterial3D.BlendModeEnum blend) => new()
         {

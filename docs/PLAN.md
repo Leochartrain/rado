@@ -168,6 +168,8 @@ Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras vi
 - La nuit, le plancton brille dans le sillage et autour du nageur (`ocean.gdshader`). Mesure en mer, 1080p : 103 img/s le jour, 101 la nuit.
 - Dans l'eau, deux bras nagent la brasse à la place du grappin. Noix de coco et bananes se plantent dans le bac.
 - Les îles après la première sont sauvages : pas de campement, relief et colline différents, minerais de fer et de cuivre à terre. Troncs penchés solides jusqu'à hauteur des yeux.
+- Longue-vue (touche C, modifiable) ; feu, gril et fonderie crépitent. Une nouvelle touche ne dérange plus celles choisies par le joueur.
+- Mesure à terre, 1080p : 108 img/s sur la plage, 104 dans la jungle sauvage, 79 devant le feu la nuit (840 Mo de mémoire vidéo).
 - **Sauvegarde version 7** (objectifs), versions 1 à 6 encore lues.
 
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)

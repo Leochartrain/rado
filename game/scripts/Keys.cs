@@ -6,7 +6,7 @@ using Godot;
 namespace Rado.Client;
 
 /// <summary>Everything the player can bind to a key or a mouse button. Escape and the wheel stay fixed.</summary>
-public enum Act { Forward, Back, Left, Right, Up, Dive, Main, Second, Use, Turn, Remove, Bag, Help, Hook, Spear, Hammer, Paddle, Rod, Drink, Eat }
+public enum Act { Forward, Back, Left, Right, Up, Dive, Main, Second, Use, Turn, Remove, Bag, Help, Hook, Spear, Hammer, Paddle, Rod, Drink, Eat, Look }
 
 /// <summary>Key bindings, by physical position. Positive code: key; negative: mouse button.</summary>
 public static class Keys
@@ -17,7 +17,7 @@ public static class Keys
         [Act.Up] = (int)Key.Space, [Act.Dive] = (int)Key.Ctrl, [Act.Main] = -(int)MouseButton.Left, [Act.Second] = -(int)MouseButton.Right,
         [Act.Use] = (int)Key.E, [Act.Turn] = (int)Key.R, [Act.Remove] = (int)Key.X, [Act.Bag] = (int)Key.Tab, [Act.Help] = (int)Key.H,
         [Act.Hook] = (int)Key.Key1, [Act.Spear] = (int)Key.Key2, [Act.Hammer] = (int)Key.Key3, [Act.Paddle] = (int)Key.Key4,
-        [Act.Rod] = (int)Key.Key5, [Act.Drink] = (int)Key.Key6, [Act.Eat] = (int)Key.Key7,
+        [Act.Rod] = (int)Key.Key5, [Act.Drink] = (int)Key.Key6, [Act.Eat] = (int)Key.Key7, [Act.Look] = (int)Key.C,
     };
     static readonly Dictionary<Act, int> Map = new(Defaults);
 
@@ -47,7 +47,10 @@ public static class Keys
     public static void Load(ConfigFile f)
     {
         Reset();
-        var read = Defaults.ToDictionary(d => d.Key, d => (int)f.GetValue("keys", d.Key.ToString(), d.Value));
+        var read = Defaults.Keys.Where(a => f.HasSectionKey("keys", a.ToString())).ToDictionary(a => a, a => (int)f.GetValue("keys", a.ToString()));
+        // An action newer than the file takes its usual key, or a free one: the player's own choices stay.
+        foreach (var (a, c) in Defaults)
+            if (!read.ContainsKey(a)) read[a] = new[] { c, (int)Key.C, (int)Key.V, (int)Key.B, (int)Key.N, (int)Key.G, (int)Key.F, (int)Key.T }.Concat(Defaults.Values).First(k => !read.ContainsValue(k));
         if (read.Values.Distinct().Count() == read.Count && read.Values.All(Named)) foreach (var (a, c) in read) Map[a] = c;
     }
     public static void Save(ConfigFile f) { foreach (var (a, c) in Map) f.SetValue("keys", a.ToString(), c); }

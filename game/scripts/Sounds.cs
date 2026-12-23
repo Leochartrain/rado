@@ -118,7 +118,7 @@ public partial class Sounds : Node
         _reel.PitchScale = 0.9f + strain * 0.7f;
     }
 
-    static AudioStreamWav Make(double seconds, Func<double, int, double> f, bool loop = false)
+    internal static AudioStreamWav Make(double seconds, Func<double, int, double> f, bool loop = false)
     {
         int n = (int)(seconds * Rate), fade = loop ? Rate / 4 : 0;
         var raw = new double[n + fade];
@@ -133,5 +133,35 @@ public partial class Sounds : Node
             Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Rate, Data = data,
             LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled, LoopEnd = n,
         };
+    }
+}
+
+/// <summary>A crackling fire, heard from where it burns. Put it under the flames: it is silent while they are hidden.</summary>
+public partial class FireSound : AudioStreamPlayer3D
+{
+    static AudioStreamWav? _crackle;
+
+    static AudioStreamWav Crackle()
+    {
+        var rng = new Random(11);
+        double low = 0, pop = 0, tone = 0, last = 0;
+        return Sounds.Make(9, (t, _) =>
+        {
+            double noise = rng.NextDouble() * 2 - 1;
+            low += (noise - low) * 0.035;
+            // Snaps of resin: rare, short, each with its own strength.
+            if (rng.NextDouble() < 11.0 / 22050) (pop, tone) = (0.25 + 0.75 * Math.Pow(rng.NextDouble(), 3), 0.25 + rng.NextDouble() * 0.6);
+            pop *= 0.9945;
+            last += (noise - last) * tone;
+            return low * 1.5 * (0.8 + 0.2 * Math.Sin(t * Math.Tau / 3)) + last * pop * 0.8;
+        }, loop: true);
+    }
+
+    public override void _Ready() => (Stream, UnitSize, MaxDistance, VolumeDb) = (_crackle ??= Crackle(), 2.2f, 28, -6);
+
+    public override void _Process(double delta)
+    {
+        bool seen = IsVisibleInTree();
+        if (seen != Playing) Playing = seen;
     }
 }

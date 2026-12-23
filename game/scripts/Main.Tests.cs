@@ -52,7 +52,7 @@ public partial class Main
         if (_args.ContainsKey("island")) { var d = F("island"); _world.StageIsland(d[0], d[1]); }
         if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
         if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];
-        if (_args.ContainsKey("gear")) { foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass }) _world.Craft(r); }
+        if (_args.ContainsKey("gear")) { foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass, Recipe.Spyglass }) _world.Craft(r); }
         if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, 1.5f, -13), new N.Vector3(2.4f, 0, 0.1f));
         if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
         if (_args.ContainsKey("shark")) _world.StageShark();
@@ -326,6 +326,13 @@ public partial class Main
         await Press(_menu.ButtonOf(Act.Turn));
         await Tap(Key.Escape);
         Check("[Esc] cancels the change", Keys.Code(Act.Turn) == (int)Key.F && _paused && _menu.OnSettings);
+        // A settings file from before the spyglass, with its usual key already given to something else.
+        ConfigFile mine = new(), old = new();
+        Keys.Save(mine);
+        old.SetValue("keys", "Use", (int)Key.C);
+        Keys.Load(old);
+        Check("a new action never disturbs the player's keys", Keys.Code(Act.Use) == (int)Key.C && Keys.Code(Act.Look) != (int)Key.C && Enum.GetValues<Act>().Select(Keys.Code).Distinct().Count() == Enum.GetValues<Act>().Length);
+        Keys.Load(mine);
         _settings.Reset(); Apply();
         await Tap(Key.Escape);
         await Tap(Key.Escape);

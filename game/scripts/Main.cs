@@ -215,8 +215,9 @@ public partial class Main : Node3D
         if (e is InputEventMouseMotion m)
         {
             if (!playing) return;
-            _yaw -= m.Relative.X * MouseSpeed * _settings.Mouse;
-            _pitch = Mathf.Clamp(_pitch - m.Relative.Y * MouseSpeed * _settings.Mouse * (_settings.InvertY ? -1 : 1), -1.45f, 1.45f);
+            float fine = _cam.Fov / _settings.Fov; // steadier through the spyglass
+            _yaw -= m.Relative.X * MouseSpeed * _settings.Mouse * fine;
+            _pitch = Mathf.Clamp(_pitch - m.Relative.Y * MouseSpeed * _settings.Mouse * fine * (_settings.InvertY ? -1 : 1), -1.45f, 1.45f);
             return;
         }
         if (e is InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Escape }) { Escape(); return; }
@@ -571,6 +572,10 @@ public partial class Main : Node3D
     void MoveCamera(float dt)
     {
         var player = _world.Player;
+        bool look = (Playing && Keys.Held(Act.Look) || Automated && _args.ContainsKey("look")) && _world.HasTool(Recipe.Spyglass) && !player.Swimming;
+        _cam.Fov = Mathf.Lerp(_cam.Fov, look ? 15 : _settings.Fov, 1 - Mathf.Exp(-dt * 14));
+        if (!look && _settings.Fov - _cam.Fov < 0.1f) _cam.Fov = _settings.Fov;
+        _hud.Looking = look && _cam.Fov < _settings.Fov * 0.5f;
         _kick = Mathf.MoveToward(_kick, 0, dt * 4);
         _eyeShift = _eyeShift.Lerp(Vector3.Zero, 1 - Mathf.Exp(-dt * 9));
         float strain = _world.Hook.Strain / _world.Hook.StrainMax;

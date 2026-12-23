@@ -48,6 +48,8 @@ public partial class Hud : CanvasLayer
 
     public bool ShowFps { get; set; }
     public bool ShowGoals { get; set; } = true;
+    ColorRect _glass = null!;
+    public bool Looking { set => _glass.Visible = value; }
     public CompassStrip Compass { get; private set; } = null!;
     PanelContainer _goalBox = null!;
     Label _goal = null!;
@@ -84,6 +86,19 @@ public partial class Hud : CanvasLayer
         _hurt = Cover(root, new Color(0.55f, 0.03f, 0.02f));
         _fade = Cover(root, Colors.Black);
 
+        // Through the spyglass: a round picture, a brass rim, black around.
+        _glass = Cover(root, Colors.White);
+        _glass.Material = new ShaderMaterial { Shader = new Shader { Code = """
+            shader_type canvas_item;
+            void fragment() {
+                vec2 p = (UV - 0.5) * vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0);
+                float d = length(p) / 0.46;
+                vec3 rim = vec3(0.30, 0.20, 0.08) * (0.4 + 0.9 * smoothstep(1.0, 1.012, d) * (1.0 - smoothstep(1.012, 1.03, d)));
+                COLOR = vec4(mix(rim, vec3(0.0), smoothstep(1.025, 1.04, d)), max(smoothstep(0.62, 1.0, d) * 0.45, smoothstep(0.995, 1.003, d)));
+            }
+            """ } };
+        (_glass.Modulate, _glass.Visible) = (Colors.White, false);
+
         var dot = new ColorRect { Color = Ivory with { A = 0.8f }, Size = new Vector2(5, 5), MouseFilter = Control.MouseFilterEnum.Ignore };
         dot.SetAnchorsPreset(Control.LayoutPreset.Center);
         root.AddChild(dot);
@@ -100,7 +115,7 @@ public partial class Hud : CanvasLayer
         _hint = Text(root, 26, centered: true);
         Place(_hint, Control.LayoutPreset.CenterBottom, new Vector2(-500, -300), new Vector2(1000, 40));
         _log = Text(root, 22, centered: true);
-        Place(_log, Control.LayoutPreset.CenterTop, new Vector2(-500, 90), new Vector2(1000, 160));
+        Place(_log, Control.LayoutPreset.CenterTop, new Vector2(-500, 124), new Vector2(1000, 160));
         _clock = Text(root, 20);
         Place(_clock, Control.LayoutPreset.TopRight, new Vector2(-330, 28), new Vector2(300, 30));
         _clock.HorizontalAlignment = HorizontalAlignment.Right;
@@ -451,6 +466,7 @@ public partial class Hud : CanvasLayer
         Recipe.SeaweedRope => Props.Item(Item.Rope),
         Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Props.Tool(r),
         Recipe.Compass => Facing(Props.Tool(r)),
+        Recipe.Spyglass => Slanted(Props.Tool(r), 1.5f),
         Recipe.Sail => RaisedSail(),
         _ => Recipes.Makes(r) is var (item, _) ? Props.Item(item) : Props.Station(Recipes.Places(r)),
     };

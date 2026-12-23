@@ -141,6 +141,13 @@ public static class Props
                 Mats.Part(n, Shapes.Tube([new(0.03f, 0.28f, 0), new(0.16f, 0.30f, 0.04f), new(0.20f, 0.12f, 0.08f), new(0.17f, -0.05f, 0.10f)], [0.014f, 0.014f, 0.014f, 0.014f], 8, 6), Rubber);
                 Mats.Part(n, Mats.Cyl(0.035f, 0.05f, 12), Mats.Brass, new Vector3(0.165f, -0.07f, 0.10f));
                 break;
+            case Recipe.Spyglass:
+                Mats.Part(n, Mats.Cyl(0.034f, 0.20f, 20), ArmModel.Leather, new Vector3(0, 0.16f, 0));
+                Mats.Part(n, Mats.Cyl(0.028f, 0.18f, 20), Mats.Brass, new Vector3(0, -0.02f, 0));
+                Mats.Part(n, Mats.Cyl(0.022f, 0.16f, 20), Mats.Brass, new Vector3(0, -0.18f, 0));
+                foreach (var (y, wide) in new[] { (0.265f, 0.039f), (0.06f, 0.037f), (-0.105f, 0.031f), (-0.262f, 0.029f) }) Mats.Part(n, Mats.Cyl(wide, 0.022f, 20), Mats.Brass, new Vector3(0, y, 0));
+                Mats.Part(n, Mats.Cyl(0.031f, 0.004f, 20), Mats.Glass, new Vector3(0, 0.277f, 0));
+                break;
             case Recipe.Compass:
                 Mats.Part(n, Mats.Cyl(0.13f, 0.045f, 28), Mats.Brass);
                 Mats.Part(n, Mats.Cyl(0.115f, 0.006f, 28), Bone, new Vector3(0, 0.022f, 0));
@@ -406,6 +413,7 @@ public static class Props
                     }
                 Mats.Part(n, Mats.Cyl(0.10f, 0.32f, 12, 0.08f), Rust, new Vector3(0, 0.84f, 0));
                 var fire = Child(n, "Open");
+                fire.AddChild(new FireSound());
                 Scaled(fire, Pebble, Ember, 0.20f, new Vector3(0, 0.20f, 0));
                 fire.AddChild(new OmniLight3D { Position = new Vector3(0.45f, 0.3f, 0), LightColor = new Color(1, 0.45f, 0.15f), OmniRange = 3, LightEnergy = 1.6f });
                 break;
@@ -429,6 +437,7 @@ public static class Props
                 for (int k = 0; k < 7; k++) Mats.Part(n, Mats.Cyl(0.008f, 0.66f, 6), Mats.Iron, new Vector3(0, 0.40f, k * 0.06f - 0.18f), new Vector3(0, 0, 90));
                 foreach (int k in new[] { 0, 1, 2 }) Mats.Part(n, Mats.Cyl(0.035f, 0.42f, 8), Wood[k], new Vector3(0, 0.06f + k * 0.03f, 0), new Vector3(90, k * 60, 0));
                 var embers = Child(n, "Open");
+                embers.AddChild(new FireSound());
                 Scaled(embers, Pebble, Ember, 0.15f, new Vector3(0, 0.05f, 0));
                 embers.AddChild(new OmniLight3D { Position = new Vector3(0, 0.3f, 0), LightColor = new Color(1, 0.45f, 0.15f), OmniRange = 3, LightEnergy = 1.4f });
                 var onIt = Child(n, "Content");

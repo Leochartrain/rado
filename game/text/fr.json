@@ -370,5 +370,8 @@
   "compass.points": "N NE E SE S SO O NO",
   "compass.wind": "vent",
   "compass.land": "terre · {0} m",
-  "compass.raft": "radeau"
+  "compass.raft": "radeau",
+  "recipe.Spyglass": "Longue-vue",
+  "make.Spyglass": "Maintiens [<Look>] pour voir au loin : îles, épaves, tonneaux.",
+  "act.Look": "Regarder à la longue-vue"
 }
