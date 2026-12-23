@@ -388,6 +388,32 @@ public class SharkTests
         Assert.False(w.Repair(square));
     }
 
+    /// <summary>Seen in a real game: new squares all around the bite stopped the whole world, and the save with it.</summary>
+    [Theory]
+    [InlineData(SharkState.Approach)] [InlineData(SharkState.Bite)]
+    public void It_lets_go_when_the_raft_closes_around_its_square(SharkState when)
+    {
+        var w = new World(10);
+        w.StageRiches(60); w.LearnAll();
+        w.Shark.RaftIn = 1;
+        for (int k = 0; k < 60 * 90 && w.Shark.State != when; k++) w.Step(new Intents(false, Vector2.UnitX));
+        Assert.Equal(when, w.Shark.State);
+        var square = w.Shark.Target!.Value;
+        foreach (var n in square.Neighbors()) w.Build(new Spot(Piece.Foundation, n));
+        Assert.All(square.Neighbors(), n => Assert.Contains(n, w.Raft.Tiles.Keys));
+        // The same for a game saved at that very moment.
+        foreach (var sea in new[] { new World(w.Save()), w })
+        {
+            Assert.Equal(square, sea.Shark.Target);
+            sea.Step(new Intents(false, Vector2.UnitX));
+            Assert.Equal(SharkState.Flee, sea.Shark.State);
+            // It is not beaten: it soon comes back for another one.
+            for (int k = 0; k < 60 * 60 && sea.Shark.State != SharkState.Bite; k++) sea.Step(new Intents(false, Vector2.UnitX));
+            Assert.Equal(SharkState.Bite, sea.Shark.State);
+            Assert.NotEqual(square, sea.Shark.Target);
+        }
+    }
+
     [Fact]
     public void It_leaves_time_to_swim_then_bites_and_a_fainted_swimmer_wakes_on_deck()
     {

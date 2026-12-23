@@ -130,7 +130,7 @@ public sealed class Shark(World world)
             case SharkState.Approach:
             {
                 if (Target is not { } square || !world.Raft.Tiles.ContainsKey(square)) { Leave(); break; }
-                var mouth = MouthSpot(square);
+                if (MouthSpot(square) is not { } mouth) { Leave(short_: true); break; }
                 SwimTo(mouth, 3.6f, 2.2f, dt);
                 if (Vector3.Distance(Position, mouth) < 0.7f) { State = SharkState.Bite; Timer = 0; }
                 break;
@@ -139,7 +139,9 @@ public sealed class Shark(World world)
             case SharkState.Bite:
             {
                 if (Target is not { } square || !world.Raft.Tiles.TryGetValue(square, out var tile)) { Leave(); break; }
-                Position = Vector3.Lerp(Position, MouthSpot(square), MathF.Min(1, dt * 6));
+                // New planks all around it: it has nothing left to hold on to.
+                if (MouthSpot(square) is not { } mouth) { Leave(short_: true); break; }
+                Position = Vector3.Lerp(Position, mouth, MathF.Min(1, dt * 6));
                 Velocity = Vector3.Zero;
                 var c = square.ToLocal();
                 Turn(world.Raft.LocalToWorld(new Vector3(c.X, -0.1f, c.Y)) - Position, dt * 8);
@@ -245,13 +247,14 @@ public sealed class Shark(World world)
         return ok.Count == 0 ? null : ok[world.Random.Int(0, ok.Count)];
     }
 
-    Vector3 MouthSpot(Square square)
+    /// <summary>Where it holds on to this square: none once it is closed in by others.</summary>
+    Vector3? MouthSpot(Square square)
     {
         // Stand off the free side that faces away from the raft centre.
         var c = square.ToLocal();
-        var side = square.Neighbors().Where(n => !world.Raft.Tiles.ContainsKey(n)).Select(n => n.ToLocal() - c)
-            .OrderByDescending(d => Vector2.Dot(d, c)).First();
-        var p = c + Vector2.Normalize(side) * (Square.Half + 1.05f + Longer);
+        var free = square.Neighbors().Where(n => !world.Raft.Tiles.ContainsKey(n)).Select(n => n.ToLocal() - c).ToList();
+        if (free.Count == 0) return null;
+        var p = c + Vector2.Normalize(free.MaxBy(d => Vector2.Dot(d, c))) * (Square.Half + 1.05f + Longer);
         return world.Raft.LocalToWorld(new Vector3(p.X, -0.45f, p.Y));
     }
 
