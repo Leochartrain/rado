@@ -77,6 +77,16 @@ public partial class Sounds : Node
             return Math.Sin(bp) * Math.Pow(Math.Sin(Math.PI * Math.Min(1, p / 0.18)), 2) * 0.35;
         });
         _bank["cricket"] = Make(1.2, (t, _) => Math.Sin(t * Math.Tau * 4300) * Math.Max(0, Math.Sin(t * Math.Tau * 28)) * (t % 0.4 < 0.22 ? 1 : 0) * 0.25);
+        // Thunder: a crack smothered by the distance, then rolls that come back.
+        double t1 = 0, t2 = 0;
+        _bank["thunder"] = Make(6.5, (t, _) =>
+        {
+            double n = Noise();
+            t1 += (n - t1) * (0.02 + 0.10 * Math.Exp(-t * 4));
+            t2 += (t1 - t2) * 0.10;
+            double roll = Math.Exp(-t * 0.65) * (0.55 + 0.45 * Math.Sin(t * 5.1 + 2 * Math.Sin(t * 1.7))) + Math.Exp(-t * 3.5) * 1.1;
+            return Math.Tanh((t2 * 9 + t1 * 1.2) * roll) * Math.Min(1, t * 25) * Math.Min(1, (6.5 - t) * 1.5) * 0.9;
+        });
         double r1 = 0;
         _bank["rain"] = Make(4, (_, _) => { double n = Noise(); r1 += (n - r1) * 0.55; return (n - r1) * 0.28 + r1 * 0.12; }, loop: true);
 

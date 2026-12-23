@@ -335,6 +335,7 @@
   "ev.NotTired": "Il fait encore trop jour pour dormir",
   "ev.NotNow": "Impossible de dormir, le requin attaque !",
   "goal.title": "OBJECTIF",
+  "set.flashes": "Éclairs pendant les orages",
   "set.goals": "Afficher les objectifs",
   "ev.GoalReached": "Objectif atteint : {0}",
   "goal.Planks": "Pêche des débris au grappin et réunis des planches",

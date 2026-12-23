@@ -10,7 +10,7 @@ public sealed class Settings
     const string Path = "user://settings.cfg";
     public float Volume, SeaVolume, Mouse, Roll, Fov, Scale, Brightness;
     public int Quality; // 0 low, 1 medium, 2 high
-    public bool Fullscreen, Vsync, ShowFps, InvertY, ShowGoals;
+    public bool Fullscreen, Vsync, ShowFps, InvertY, ShowGoals, Flashes;
 
     /// <summary>Test runs use the original settings and never write the player's.</summary>
     public bool Frozen { get; init; }
@@ -20,7 +20,7 @@ public sealed class Settings
     public void Reset()
     {
         (Volume, SeaVolume, Mouse, Roll, Fov, Scale, Brightness) = (0.8f, 0.8f, 1f, 0.35f, 75f, 1f, 1f);
-        (Quality, Fullscreen, Vsync, ShowFps, InvertY, ShowGoals) = (1, true, true, false, false, true);
+        (Quality, Fullscreen, Vsync, ShowFps, InvertY, ShowGoals, Flashes) = (1, true, true, false, false, true, true);
         Keys.Reset();
     }
 
@@ -39,7 +39,7 @@ public sealed class Settings
         s.Scale = F("scale", s.Scale, 0.5f, 1);
         s.Brightness = F("brightness", s.Brightness, 0.6f, 1.5f);
         s.Quality = Mathf.Clamp((int)f.GetValue("game", "quality", s.Quality), 0, 2);
-        (s.Fullscreen, s.Vsync, s.ShowFps, s.InvertY, s.ShowGoals) = (B("fullscreen", s.Fullscreen), B("vsync", s.Vsync), B("show_fps", s.ShowFps), B("invert_y", s.InvertY), B("show_goals", s.ShowGoals));
+        (s.Fullscreen, s.Vsync, s.ShowFps, s.InvertY, s.ShowGoals, s.Flashes) = (B("fullscreen", s.Fullscreen), B("vsync", s.Vsync), B("show_fps", s.ShowFps), B("invert_y", s.InvertY), B("show_goals", s.ShowGoals), B("flashes", s.Flashes));
         Keys.Load(f);
         return s;
     }
@@ -52,7 +52,7 @@ public sealed class Settings
         foreach (var (k, v) in new (string, Variant)[]
         {
             ("volume", Volume), ("sea_volume", SeaVolume), ("mouse", Mouse), ("roll", Roll), ("fov", Fov), ("scale", Scale), ("brightness", Brightness),
-            ("quality", Quality), ("fullscreen", Fullscreen), ("vsync", Vsync), ("show_fps", ShowFps), ("invert_y", InvertY), ("show_goals", ShowGoals),
+            ("quality", Quality), ("fullscreen", Fullscreen), ("vsync", Vsync), ("show_fps", ShowFps), ("invert_y", InvertY), ("show_goals", ShowGoals), ("flashes", Flashes),
         }) f.SetValue("game", k, v);
         f.Save(Path);
     }

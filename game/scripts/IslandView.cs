@@ -78,6 +78,11 @@ public partial class IslandView : Node3D
         _root.Visible = far < 730;
         _ground.SetShaderParameter("time", time);
         _grass.SetShaderParameter("time", time);
+        // From dusk to dawn, except in the rain.
+        float dark = Mathf.SmoothStep(19.2f, 20.2f, w.Hour) + 1 - Mathf.SmoothStep(4.6f, 5.6f, w.Hour);
+        _firefly.SetShaderParameter("time", time);
+        _firefly.SetShaderParameter("night", dark * (1 - Mathf.Clamp(w.Weather.Look.Rain * 2, 0, 1)));
+        _swarm.Visible = dark > 0;
         float gust = w.Weather.Look.Wind;
         foreach (var m in _leaves) { m.SetShaderParameter("time", time); m.SetShaderParameter("gust", gust); }
         foreach (var (id, node) in _finds) node.Visible = _isle.IsThere(id, w.Time) && far < 40;
@@ -103,6 +108,7 @@ public partial class IslandView : Node3D
         Undergrowth(i);
         if (!i.Wild) Camp(i);
         Finds(i);
+        Fireflies(i);
         var water = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.05f, 0.20f, 0.19f, 0.72f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.04f, MetallicSpecular = 0.7f,
@@ -293,6 +299,25 @@ public partial class IslandView : Node3D
             part.Basis = (new Basis(Vector3.Up, k * 2.4f) * new Basis(Vector3.Back, 0.55f - k * 0.10f)).Scaled(Vector3.One * (banana ? 0.72f : 0.36f));
         }
         return n;
+    }
+
+    readonly ShaderMaterial _firefly = new() { Shader = GD.Load<Shader>("res://shaders/firefly.gdshader") };
+    MultiMeshInstance3D _swarm = null!;
+
+    void Fireflies(Island isle)
+    {
+        var rng = new Random(isle.Seed + 9);
+        float U() => (float)rng.NextDouble();
+        var many = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = new QuadMesh { Material = _firefly }, InstanceCount = 340 };
+        for (int k = 0; k < many.InstanceCount; k++)
+        {
+            // Gathered around the trees, and over the spring.
+            var by = k % 5 == 0 ? isle.Spring : isle.Trees[rng.Next(isle.Trees.Count)].Foot;
+            float a = U() * Mathf.Tau, d = 0.8f + U() * 4.5f, x = by.X + Mathf.Cos(a) * d, z = by.Z + Mathf.Sin(a) * d;
+            many.SetInstanceTransform(k, new Transform3D(Basis.Identity, new Vector3(x, Mathf.Max(isle.HeightAt(x, z), k % 5 == 0 ? Island.SpringLevel : -9) + 0.4f + U() * 1.8f, z)));
+            many.SetInstanceCustomData(k, new Color(U(), U(), U(), 0));
+        }
+        _root.AddChild(_swarm = new MultiMeshInstance3D { Multimesh = many, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
     void Jungle(Island isle)

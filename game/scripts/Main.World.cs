@@ -10,6 +10,7 @@ namespace Rado.Client;
 public partial class Main
 {
     float _stir;
+    readonly Lightning _lightning = new();
     MeshInstance3D _sea = null!;
     ShaderMaterial _seaMat = null!, _sky = null!;
     SeabedView _seabed = null!;
@@ -172,8 +173,16 @@ public partial class Main
         }
         _raft.SetNight(Mathf.Max(1 - Mathf.SmoothStep(0.0f, 0.25f, elev), grey * 0.5f));
 
+        // Lightning brightens the sky as a whole: cheaper than drawing it again.
+        if (_lightning.GetParent() == null) AddChild(_lightning);
+        if (_args.ContainsKey("strike") && _elapsed > ArgF("strike", 5)) { _args.Remove("strike"); _lightning.Hold = true; _lightning.Strike(cam, Mathf.Atan2(-_cam.GlobalBasis.Z.Z, -_cam.GlobalBasis.Z.X) + 0.2f); }
+        _lightning.Step(_paused ? 0 : dt, _world.Weather.Now == Sim.WeatherKind.Storm ? look.Rain : 0, _settings.Flashes, cam, _sounds);
+        float flash = _lightning.Flash;
+        _env.BackgroundEnergyMultiplier = 1 + flash * (night ? 5f : 1.1f);
+
         // --- Light available in the water, then fog: sea haze above, blue water below
         var tint = new Color(0.05f, 0.075f, 0.11f).Lerp(new Color(0.55f, 0.42f, 0.36f), Mathf.Clamp(gold + day, 0, 1)).Lerp(new Color(0.95f, 1f, 1f), day) * Mathf.Lerp(1, 0.5f, grey);
+        tint += new Color(0.30f, 0.38f, 0.50f) * flash;
         var glow = tint;
         if (under)
         {
@@ -207,6 +216,8 @@ public partial class Main
         _rain.Emitting = look.Rain > 0.05f && !under;
         _rain.AmountRatio = Mathf.Clamp(look.Rain, 0.05f, 1);
         _rain.GlobalPosition = cam + Vector3.Up * 8;
+        // Drops only shine with the light there is.
+        if (((QuadMesh)_rain.DrawPass1).Material is StandardMaterial3D drops) drops.AlbedoColor = drops.AlbedoColor with { A = Mathf.Lerp(0.07f, 0.42f, day) + flash * 0.4f };
         _sounds.Ambience(_settings.Volume, _settings.SeaVolume, _world.Waves.Amplitude, look.Rain, under);
 
         // --- Sea surface

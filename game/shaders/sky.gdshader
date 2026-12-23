@@ -50,7 +50,7 @@ void sky() {
 	}
 	if (!AT_CUBEMAP_PASS) {
 		float disc = smoothstep(0.99985, 0.99993, s) * (1.0 - night) + smoothstep(0.99968, 0.99974, s) * night;
-		col += mix(light * 14.0, vec3(0.75, 0.80, 0.85), night) * disc * (1.0 - veil * 0.9);
+		col += mix(light * 14.0, vec3(0.75, 0.80, 0.85), night) * disc * (1.0 - veil * 0.9) * (1.0 - smoothstep(0.75, 0.95, cover));
 	}
 	COLOR = d.y < 0.0 ? mix(horizon_color, horizon_color * 0.35, smoothstep(0.0, -0.2, d.y)) : col;
 	if (sea_under > 0.5) COLOR = sea_color(d.y);
