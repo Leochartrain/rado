@@ -149,7 +149,7 @@ public sealed class World
         (Reef, Wrecks) = (new Reef(seed), new Wrecks(seed));
         Crags = new Crags(Wrecks);
         LandLife = new LandLife(this);
-        SetIsland(new Island(Wind.Direction * FirstIsland, Wind.Angle + MathF.PI, seed));
+        SetIsland(new Island(Wind.Direction * FirstIsland, Wind.Angle + MathF.PI, Math.Abs(seed)));
         Inventory.Add(Item.Water, 1);
         Inventory.Add(Item.Potato, 2);
         Inventory.Add(Item.Plank, 4);
@@ -288,7 +288,7 @@ public sealed class World
         {
             // Out of sight behind: another one waits beyond the horizon, somewhere ahead.
             float a = MathF.Atan2(Raft.Velocity.Y, Raft.Velocity.X) + Range(-0.12f, 0.12f);
-            SetIsland(new Island(at + new Vector2(MathF.Cos(a), MathF.Sin(a)) * NextIsland, a + MathF.PI, Island.Seed + 1));
+            SetIsland(new Island(at + new Vector2(MathF.Cos(a), MathF.Sin(a)) * NextIsland, a + MathF.PI, Island.SeedAfter(Island.Seed)));
             (_beached, _clear) = (0, 999);
             return;
         }
@@ -810,10 +810,13 @@ public sealed class World
         // Measured from the rim, so that the clay around it stays within reach.
         float rim = Vector2.Distance(new(at.X, at.Z), new(Island.Spring.X, Island.Spring.Z)) - Island.SpringRadius;
         if (rim < 1.3f) best = (MathF.Max(0.3f, rim + 0.3f), new(Place: IslandPlace.Spring));
-        if (!Island.ChestOpen) Try(Island.Chest, 1.9f, () => new(Place: IslandPlace.Chest));
-        Try(Island.Fire, 1.7f, () => new(Place: IslandPlace.Fire));
-        Try(Island.Bed, 1.7f, () => new(Place: IslandPlace.Bed));
-        Try(Island.Journal, 1.6f, () => new(Place: IslandPlace.Journal));
+        if (!Island.Wild)
+        {
+            if (!Island.ChestOpen) Try(Island.Chest, 1.9f, () => new(Place: IslandPlace.Chest));
+            Try(Island.Fire, 1.7f, () => new(Place: IslandPlace.Fire));
+            Try(Island.Bed, 1.7f, () => new(Place: IslandPlace.Bed));
+            Try(Island.Journal, 1.6f, () => new(Place: IslandPlace.Journal));
+        }
         foreach (var f in Island.Finds) if (Island.IsThere(f.Id, Time)) Try(f.Position, GrabReach, () => new(Find: f));
         foreach (var a in Fauna.Animals)
             if (a.Kind == AnimalKind.Goat && a.Angle <= 0 && LandLife.GoatFood != null) Try(a.Position, LandLife.FeedReach, () => new(Beast: a));
@@ -1116,6 +1119,8 @@ public sealed class World
         Raft.Velocity = Wind.Direction * Raft.Drift;
         Debris.Clear();
     }
+
+    public void StageWild() => SetIsland(new Island(Island.Centre, Island.Turn, Island.SeedAfter(Island.Seed)));
 
     public void StageFire() => Island.Burning = FireMost;
 

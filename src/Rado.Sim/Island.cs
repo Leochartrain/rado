@@ -3,10 +3,14 @@ using System.Numerics;
 namespace Rado.Sim;
 
 /// <summary>Trunk from Foot to Crown. Some carry coconuts.</summary>
-public readonly record struct Palm(Vector3 Foot, Vector3 Crown, float Turn, int Kind);
+public readonly record struct Palm(Vector3 Foot, Vector3 Crown, float Turn, int Kind)
+{
+    /// <summary>The trunk leans first, then straightens toward the light. 0: foot, 1: crown.</summary>
+    public Vector3 TrunkAt(float k) => new(Foot.X + (Crown.X - Foot.X) * k * (2 - k), Foot.Y + (Crown.Y - Foot.Y) * k, Foot.Z + (Crown.Z - Foot.Z) * k * (2 - k));
+}
 /// <summary>A jungle tree, a banana plant or a boulder. Solid up to its radius.</summary>
 public readonly record struct Growth(Vector3 Foot, float Size, float Turn, int Kind);
-public enum FindKind { Coconut, Bananas, Driftwood, Leaves, Stones, Clay, Seaweed }
+public enum FindKind { Coconut, Bananas, Driftwood, Leaves, Stones, Clay, Seaweed, Iron, Copper }
 /// <summary>Something to pick up. It is there again after Regrow seconds.</summary>
 public readonly record struct Find(int Id, FindKind Kind, Item Item, int Count, Vector3 Position, float Turn, float Regrow);
 public enum IslandPlace { None, Spring, Chest, Journal, Fire, Bed }
@@ -21,11 +25,18 @@ public sealed class Island
     public const float Reach = 125f;
     public const float SpringLevel = 2.2f, SpringRadius = 4.1f;
     const float Sink = -70f;
-    static readonly Vector2 Hill = new(-14, 4), Knoll = new(3, -24), Pond = new(-2, 15), Camp = new(19, -7);
+    static readonly Vector2 Camp = new(19, -7);
+    readonly Vector2 Hill = new(-14, 4), Knoll = new(3, -24), Pond = new(-2, 15);
+    readonly float _hillTop = 11.5f;
 
     public Vector2 Centre { get; }
     public float Turn { get; }
+    /// <summary>Negative for a wild island: the save needs nothing more.</summary>
     public int Seed { get; }
+    /// <summary>Nobody ever lived there: no camp, another relief, and ore in the ground.</summary>
+    public bool Wild => Seed < 0;
+    /// <summary>The castaway lived on one island only: those after it are wild, each its own.</summary>
+    public static int SeedAfter(int seed) => -(Math.Abs(seed) + 1);
     readonly float _cos, _sin, _p0, _p1, _p2, _campLevel;
 
     public IReadOnlyList<Palm> Palms { get; }
@@ -60,6 +71,13 @@ public sealed class Island
         (_cos, _sin) = (MathF.Cos(turn), MathF.Sin(turn));
         var rng = new Rng(unchecked((ulong)(seed * 7919L + 17)));
         (_p0, _p1, _p2) = (rng.Range(0, MathF.Tau), rng.Range(0, MathF.Tau), rng.Range(0, MathF.Tau));
+        if (Wild)
+        {
+            float spin = rng.Range(-1.9f, 1.9f);
+            Vector2 Spun(Vector2 v) => new(v.X * MathF.Cos(spin) - v.Y * MathF.Sin(spin), v.X * MathF.Sin(spin) + v.Y * MathF.Cos(spin));
+            (Hill, Knoll, Pond) = (Spun(Hill), Spun(Knoll), Spun(Pond));
+            _hillTop = rng.Range(7f, 17f);
+        }
         _campLevel = Natural(Camp);
 
         Spring = At(Pond) with { Y = SpringLevel };
@@ -69,7 +87,8 @@ public sealed class Island
         Bed = At(Camp + new Vector2(-3.3f, -1.7f));
         Fire = At(Camp + new Vector2(2.6f, 0.6f));
 
-        var taken = new List<(Vector2 p, float r)> { (Camp, 6.2f), (Pond, 5.2f), (Camp + new Vector2(7, 0), 3) };
+        var taken = new List<(Vector2 p, float r)> { (Pond, 5.2f) };
+        if (!Wild) taken.AddRange([(Camp, 6.2f), (Camp + new Vector2(7, 0), 3)]);
         bool Free(Vector2 p, float r) => taken.All(t => Vector2.Distance(t.p, p) > t.r + r);
         Vector2? Place(float from, float to, float room)
         {
@@ -92,7 +111,8 @@ public sealed class Island
                 var over = new Vector2(sea.X * MathF.Cos(swing) - sea.Y * MathF.Sin(swing), sea.X * MathF.Sin(swing) + sea.Y * MathF.Cos(swing)) * lean;
                 var w = ToWorld(p + over);
                 palms.Add(new Palm(foot, new Vector3(w.X, foot.Y + tall, w.Y), rng.Range(0, MathF.Tau), i % 3));
-                _solids.Add((new(foot.X, foot.Z), 0.22f));
+                // The trunk leans: solid from the foot up to the eyes.
+                for (float h = 0; h < 1.9f; h += 0.45f) { var at = palms[^1].TrunkAt(h / tall); _solids.Add((new(at.X, at.Z), h == 0 ? 0.22f : 0.17f)); }
             }
         Palms = palms;
         List<Growth> Many(int n, float from, float to, float room, float small, float big, float solid)
@@ -126,10 +146,15 @@ public sealed class Island
         Scatter(5, 0.2f, 1.6f, FindKind.Seaweed, Item.Seaweed, 2, 900);
         Scatter(8, 4, 34, FindKind.Stones, Item.Stone, 2, 1500);
         for (int i = 0; i < 5; i++) { float a = i * 1.26f + 0.4f; Add(FindKind.Clay, Item.Clay, 2, At(Pond + new Vector2(MathF.Cos(a), MathF.Sin(a)) * 4.7f), 1500); }
+        if (Wild)
+        {
+            Scatter(6, 6, 34, FindKind.Iron, Item.MetalOre, 2, 1800);
+            Scatter(5, 10, 40, FindKind.Copper, Item.CopperOre, 2, 1800);
+        }
         Finds = finds;
 
-        _solids.Add((ToWorld(Camp + new Vector2(-4.6f, 0)), 0.9f)); // back wall of the hut
-        foreach (float s in new[] { -1f, 1f }) for (int k = 0; k < 3; k++) _solids.Add((ToWorld(Camp + new Vector2(-1.4f - k * 1.05f, s * 2.35f)), 0.45f));
+        if (!Wild) _solids.Add((ToWorld(Camp + new Vector2(-4.6f, 0)), 0.9f)); // back wall of the hut
+        if (!Wild) foreach (float s in new[] { -1f, 1f }) for (int k = 0; k < 3; k++) _solids.Add((ToWorld(Camp + new Vector2(-1.4f - k * 1.05f, s * 2.35f)), 0.45f));
         Ship = Wreck();
     }
 
@@ -174,13 +199,13 @@ public sealed class Island
         float hill = Vector2.Distance(l, Hill) / 13, knoll = Vector2.Distance(l, Knoll) / 9;
         return 0.115f * MathF.Min(t, 9) + 1.6f * Smooth(8, 22, t)
             + 0.30f * MathF.Sin(l.X * 0.31f + _p1) * MathF.Sin(l.Y * 0.27f + _p2) * Smooth(6, 14, t)
-            + (11.5f * MathF.Exp(-hill * hill) + 3.5f * MathF.Exp(-knoll * knoll)) * Smooth(3, 17, t);
+            + (_hillTop * MathF.Exp(-hill * hill) + 3.5f * MathF.Exp(-knoll * knoll)) * Smooth(3, 17, t);
     }
 
     float HeightLocal(Vector2 l)
     {
         float h = Natural(l), camp = Vector2.Distance(l, Camp), pond = Vector2.Distance(l, Pond);
-        if (camp < 13) h += (_campLevel - h) * Smooth(13, 5.2f, camp);
+        if (camp < 13 && !Wild) h += (_campLevel - h) * Smooth(13, 5.2f, camp);
         if (pond < 7) h += (SpringLevel - 0.75f + 0.75f * MathF.Min(1.3f, pond * pond / (SpringRadius * SpringRadius)) - h) * Smooth(7, 4.6f, pond);
         return h;
     }

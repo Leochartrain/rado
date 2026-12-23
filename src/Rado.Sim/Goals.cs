@@ -8,8 +8,8 @@ public sealed class Goals(World world)
 {
     readonly HashSet<Goal> _done = [];
     public IReadOnlySet<Goal> Done => _done;
-    /// <summary>The first one left, or none.</summary>
-    public Goal? Next => Enum.GetValues<Goal>().Where(g => !_done.Contains(g)).Select(g => (Goal?)g).FirstOrDefault();
+    /// <summary>The first one left that can still be done, or none: the castaway's camp does not come back.</summary>
+    public Goal? Next => Enum.GetValues<Goal>().Where(g => !_done.Contains(g) && !(world.Island.Wild && g is (Goal.Chest or Goal.Hearth))).Select(g => (Goal?)g).FirstOrDefault();
 
     /// <summary>How far along: reached when have equals need.</summary>
     public (int have, int need) Progress(Goal g)

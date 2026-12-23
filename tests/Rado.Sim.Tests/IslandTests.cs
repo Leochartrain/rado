@@ -365,3 +365,66 @@ public class NightTests
         Assert.Equal(0, w.Island.Burning);
     }
 }
+
+public class WildIslandTests
+{
+    [Fact]
+    public void Islands_after_the_first_are_wild_and_each_its_own()
+    {
+        var tops = new List<float>();
+        int seed = 0;
+        for (int n = 0; n < 40; n++)
+        {
+            seed = Island.SeedAfter(seed);
+            var i = new Island(new Vector2(100, -40), n * 0.7f, seed);
+            Assert.True(i.Wild);
+            Assert.True(i.Palms.Count > 30 && i.Trees.Count > 12 && i.Bananas.Count > 5 && i.Boulders.Count > 9, $"{n}: {i.Palms.Count} {i.Trees.Count} {i.Bananas.Count} {i.Boulders.Count}");
+            Assert.All(i.Finds, f => Assert.True(f.Position.Y > -0.3f, $"{n} {f}"));
+            Assert.True(i.Finds.Count(f => f.Kind == FindKind.Iron) >= 3 && i.Finds.Count(f => f.Kind == FindKind.Copper) >= 3);
+            for (int k = 0; k < 36; k++)
+            {
+                float a = k * MathF.Tau / 36;
+                Assert.True(i.HeightAt(i.Spring.X + MathF.Cos(a) * 5.6f, i.Spring.Z + MathF.Sin(a) * 5.6f) > Island.SpringLevel, $"{n} angle {k}");
+            }
+            float top = 0;
+            for (int x = -50; x <= 50; x += 2) for (int z = -50; z <= 50; z += 2) top = MathF.Max(top, i.HeightAt(100 + x, -40 + z));
+            Assert.InRange(top, 6, 24);
+            tops.Add(top);
+        }
+        Assert.True(tops.Max() - tops.Min() > 5);
+    }
+
+    [Fact]
+    public void Eyes_never_enter_a_leaning_trunk()
+    {
+        for (int seed = 0; seed < 10; seed++)
+        {
+            var i = new Island(new Vector2(100, -40), seed * 0.7f, seed);
+            foreach (var p in i.Palms)
+                for (float h = 0; h < 1.75f; h += 0.1f)
+                {
+                    var t = p.TrunkAt(h / (p.Crown.Y - p.Foot.Y));
+                    var out_ = i.Collide(new Vector2(t.X + 0.01f, t.Z), 0.3f);
+                    Assert.True(Vector2.Distance(out_, new(t.X, t.Z)) > 0.3f, $"seed {seed} height {h}");
+                }
+        }
+    }
+
+    [Fact]
+    public void A_wild_island_has_no_camp_and_stays_wild_in_a_save()
+    {
+        var w = IslandTests.Calm(5);
+        Assert.False(w.Island.Wild);
+        w.StageWild();
+        w.StageIsland(0, 4);
+        Assert.True(w.Island.Wild);
+        foreach (var place in new[] { w.Island.Chest, w.Island.Fire, w.Island.Bed, w.Island.Journal })
+        {
+            w.StageAt(IslandTests.Flat(place) + new Vector2(0.8f, 0));
+            Assert.Equal(IslandPlace.None, w.InReach().Place);
+        }
+        Assert.True(new World(SaveData.FromJson(w.Save().ToJson())).Island.Wild);
+        foreach (var i in Enum.GetValues<Goal>()) if (i is not (Goal.Chest or Goal.Hearth)) w.Goals.Reach(i);
+        Assert.Null(w.Goals.Next); // nothing left that could never be done
+    }
+}

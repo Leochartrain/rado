@@ -81,6 +81,7 @@ public partial class IslandView : Node3D
         float gust = w.Weather.Look.Wind;
         foreach (var m in _leaves) { m.SetShaderParameter("time", time); m.SetShaderParameter("gust", gust); }
         foreach (var (id, node) in _finds) node.Visible = _isle.IsThere(id, w.Time) && far < 40;
+        if (_isle.Wild) return;
         bool lit = _isle.Burning > 0;
         _flames.Visible = _glow.Visible = lit;
         if (lit)
@@ -100,7 +101,7 @@ public partial class IslandView : Node3D
         Palms(i);
         Jungle(i);
         Undergrowth(i);
-        Camp(i);
+        if (!i.Wild) Camp(i);
         Finds(i);
         var water = new StandardMaterial3D
         {
@@ -131,7 +132,7 @@ public partial class IslandView : Node3D
                 verts[k] = new Vector3(x, h, z);
                 const float e = 0.3f;
                 normals[k] = new Vector3(i.HeightAt(x - e, z) - i.HeightAt(x + e, z), 2 * e, i.HeightAt(x, z - e) - i.HeightAt(x, z + e)).Normalized();
-                float worn = 1 - Mathf.SmoothStep(4.0f, 7f, Mathf.Min(new Vector2(x - camp.X, z - camp.Z).Length(), new Vector2(x - i.Hut.X, z - i.Hut.Z).Length() + 0.6f));
+                float worn = i.Wild ? 0 : 1 - Mathf.SmoothStep(4.0f, 7f, Mathf.Min(new Vector2(x - camp.X, z - camp.Z).Length(), new Vector2(x - i.Hut.X, z - i.Hut.Z).Length() + 0.6f));
                 colors[k] = new Color(Mathf.SmoothStep(5f, 14f, i.Inland(x, z)) * (1 - worn), worn, 0);
             }
         var idx = new int[(rings.Count - 1) * around * 6];
@@ -248,9 +249,8 @@ public partial class IslandView : Node3D
         float U() => (float)rng.NextDouble();
         foreach (var p in isle.Palms)
         {
-            Vector3 foot = p.Foot.G(), top = p.Crown.G(), up = Vector3.Up * (top.Y - foot.Y);
-            // Leans first, then straightens toward the light.
-            Vector3 At(float k) => foot + new Vector3((top.X - foot.X) * (1 - (1 - k) * (1 - k)), 0, (top.Z - foot.Z) * (1 - (1 - k) * (1 - k))) + up * k;
+            Vector3 foot = p.Foot.G(), top = p.Crown.G();
+            Vector3 At(float k) => p.TrunkAt(k).G();
             trunks.AppendFrom(Shapes.Tube([foot + Vector3.Down * 0.3f, foot + Vector3.Up * 0.15f, At(0.12f), At(0.4f), At(0.7f), At(1)], [0.25f, 0.23f, 0.155f, 0.13f, 0.115f, 0.105f], 9, 3), 0, Transform3D.Identity);
             int count = 15 + rng.Next(4);
             float size = 2.7f + U() * 0.7f;
@@ -366,7 +366,7 @@ public partial class IslandView : Node3D
             var lean = new Basis(new Quaternion(Vector3.Up, n.Lerp(Vector3.Up, 0.4f).Normalized()));
             list.Add((new Transform3D((lean * new Basis(Vector3.Up, U() * Mathf.Tau)).Scaled(Vector3.One * size), new Vector3(p.X, h - 0.02f, p.Y)), c));
         }
-        bool Clear(Vector2 p, float camp) => new Vector2(p.X - isle.Fire.X, p.Y - isle.Fire.Z).Length() > camp && new Vector2(p.X - isle.Hut.X, p.Y - isle.Hut.Z).Length() > 4.2f
+        bool Clear(Vector2 p, float camp) => (isle.Wild || new Vector2(p.X - isle.Fire.X, p.Y - isle.Fire.Z).Length() > camp && new Vector2(p.X - isle.Hut.X, p.Y - isle.Hut.Z).Length() > 4.2f)
             && new Vector2(p.X - isle.Spring.X, p.Y - isle.Spring.Z).Length() > 4.5f && isle.Collide(p.S(), 0.15f) == p.S();
         const int grass = 7;
         for (int i = 0; i < 9000; i++)
@@ -542,6 +542,8 @@ public partial class IslandView : Node3D
                 case FindKind.Driftwood: Models.Add(n, "dry_branches_medium_01", 1.9f, new Vector3(0, 0.14f, 0)); break;
                 case FindKind.Leaves: n.AddChild(Turned(Props.Item(Item.Leaf), new Vector3(0, 0.05f, 0), Vector3.Zero, 1)); break;
                 case FindKind.Stones: n.AddChild(Turned(Props.Item(Item.Stone), Vector3.Zero, Vector3.Zero, 1)); break;
+                case FindKind.Iron: n.AddChild(Turned(Props.Item(Item.MetalOre), Vector3.Zero, Vector3.Zero, 1.3f)); break;
+                case FindKind.Copper: n.AddChild(Turned(Props.Item(Item.CopperOre), Vector3.Zero, Vector3.Zero, 1.3f)); break;
                 case FindKind.Clay: n.AddChild(Turned(Props.Item(Item.Clay), Vector3.Zero, Vector3.Zero, 1)); break;
                 case FindKind.Seaweed: n.AddChild(Turned(Props.Item(Item.Seaweed), new Vector3(0, 0.02f, 0), Vector3.Zero, 0.8f)); break;
             }

@@ -53,7 +53,7 @@ public partial class Main : Node3D
     Piece _piece = Piece.Foundation;
     Recipe? _placing; // a station in hand, waiting for its place
     int _turn;
-    bool _landed;
+    int? _landedOn;
     float _removing;
     Cell? _aimTile;
     Spot? _aimSpot, _aimBuilt;
@@ -502,7 +502,7 @@ public partial class Main : Node3D
     {
         switch (e.Kind)
         {
-            case GameEventKind.SteppedAshore: _sounds.Play("wade", -8); if (!_landed) _hud.Say(T("ev.SteppedAshore"), 6); _landed = true; return;
+            case GameEventKind.SteppedAshore: _sounds.Play("wade", -8); if (_landedOn != _world.Island.Seed) _hud.Say(T(_world.Island.Wild ? "ev.SteppedAshoreWild" : "ev.SteppedAshore"), 6); _landedOn = _world.Island.Seed; return;
             case GameEventKind.ParrotFlew: if (_world.Player.Ashore) _sounds.Play("parrot", -14); return;
             case GameEventKind.Beached: _sounds.Play("wade", -2); _hud.Say(T("ev.Beached"), 6); return;
             case GameEventKind.LandAhead: _sounds.Play("gull", -8); _hud.Say(T("ev.LandAhead"), 6); return;

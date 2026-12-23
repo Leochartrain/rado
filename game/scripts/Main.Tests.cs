@@ -48,6 +48,7 @@ public partial class Main
             _world.StageDive(at.X, at.Z, at.Y - Rado.Sim.Sea.Seabed.HeightAt(at.X, at.Z));
             _yaw = Mathf.Atan2(at.X - to.X, at.Z - to.Z);
         }
+        if (_args.ContainsKey("wild")) _world.StageWild();
         if (_args.ContainsKey("island")) { var d = F("island"); _world.StageIsland(d[0], d[1]); }
         if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
         if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];

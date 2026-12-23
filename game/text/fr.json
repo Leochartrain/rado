@@ -299,6 +299,7 @@
   "ev.BaitThrown": "Le requin suit l'appât",
   "ev.LandAhead": "Terre ! Une île à l'horizon, droit devant",
   "ev.Beached": "Le radeau s'échoue sur le sable. Saute à terre, il t'attendra.",
+  "ev.SteppedAshoreWild": "Aucune trace de pas. L'île est à toi.",
   "ev.SteppedAshore": "Le sable est chaud. Quelqu'un a vécu ici…",
   "ev.SpringDrunk": "Eau fraîche ! Tes bouteilles sont pleines",
   "ev.ChestOpened": "Le coffre du naufragé",
