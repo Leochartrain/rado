@@ -16,6 +16,8 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
     Button _new = null!;
     VBoxContainer _main = null!, _page = null!;
     CenterContainer _center = null!;
+    ColorRect _dim = null!;
+    static readonly Color Veil = new(0.01f, 0.05f, 0.06f, 0.62f);
     bool _confirm;
 
     public bool OnSettings => _page.Visible;
@@ -24,9 +26,9 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
     {
         Layer = 10;
         Visible = false;
-        var dim = new ColorRect { Color = new Color(0.01f, 0.05f, 0.06f, 0.62f) };
-        dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(dim);
+        _dim = new ColorRect { Color = Veil };
+        _dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        AddChild(_dim);
         _center = new CenterContainer();
         _center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_center);
@@ -35,6 +37,7 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
         Title(_main, T("title"), 72);
         Button(_main, "menu.resume", () => Resumed?.Invoke());
         Button(_main, "menu.settings", () => ShowSettings(true));
+        Button(_main, "menu.copies", () => ShowCopies(true));
         _mode = Choice(_main, "menu.mode", [.. Enum.GetNames<Mode>().Select(m => "mode." + m)], 0, i => { TellMode((Mode)i); ModeChosen?.Invoke((Mode)i); });
         _mode.CustomMinimumSize = new Vector2(230, 46);
         _aboutMode = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(460, 48), Modulate = new Color(1, 1, 1, 0.7f) };
@@ -180,6 +183,7 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
         TellMode(mode);
         _confirm = false;
         _new.Text = T("menu.new");
+        ShowCopies(false);
         ShowSettings(false);
     }
 

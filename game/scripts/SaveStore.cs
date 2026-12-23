@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Rado.Sim;
 
@@ -98,6 +100,60 @@ public sealed class SaveStore(string path)
             }
         }
         return null;
+    }
+
+    // --- Copies: at each start, then every half hour ----------------------------------------------
+
+    const int Kept = 12;
+    string Shelf => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(_file)!, "copies");
+    string Mark => System.IO.Path.GetFileNameWithoutExtension(_file) + "-";
+
+    /// <summary>An earlier state of the game, and when it was played.</summary>
+    public sealed record Copy(string Path, DateTime When)
+    {
+        /// <summary>What to recognise it by. Null when it cannot be read.</summary>
+        public (int Day, int Squares, int Things)? Summary()
+        {
+            try
+            {
+                var s = SaveData.FromJson(System.IO.File.ReadAllText(Path));
+                return (1 + (int)((s.StartHour + s.Time / World.DayLengthSeconds * 24) / 24), s.Raft.Tiles.Count, s.Raft.Fixtures.Count);
+            }
+            catch (Exception e) when (e is SaveException or System.IO.IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
+
+    /// <summary>The latest first.</summary>
+    public IReadOnlyList<Copy> Copies() => !System.IO.Directory.Exists(Shelf) ? [] :
+        [.. System.IO.Directory.GetFiles(Shelf, Mark + "*.json").Select(f => new Copy(f, System.IO.File.GetLastWriteTime(f))).OrderByDescending(c => c.When)];
+
+    /// <summary>Puts the file aside as it is now, unless the last copy says the same. Of those made here, named after their date, the oldest go.</summary>
+    public void Keep()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(_file)) return;
+            System.IO.Directory.CreateDirectory(Shelf);
+            var now = System.IO.File.ReadAllBytes(_file);
+            if (Copies() is [var last, ..] && now.AsSpan().SequenceEqual(System.IO.File.ReadAllBytes(last.Path))) return;
+            System.IO.File.Copy(_file, System.IO.Path.Combine(Shelf, $"{Mark}{System.IO.File.GetLastWriteTime(_file):yyyyMMdd-HHmmss-fff}.json"), true);
+            foreach (var old in System.IO.Directory.GetFiles(Shelf, Mark + "????????-??????-???.json").OrderDescending().Skip(Kept)) System.IO.File.Delete(old);
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { GD.PushWarning("copy failed: " + e.Message); }
+    }
+
+    /// <summary>The game goes back to that copy. What was being played is put aside first.</summary>
+    public bool Return(Copy copy)
+    {
+        try
+        {
+            var wanted = System.IO.File.ReadAllBytes(copy.Path);
+            Keep();
+            System.IO.File.WriteAllBytes(_file + ".tmp", wanted);
+            if (System.IO.File.Exists(_file)) System.IO.File.Replace(_file + ".tmp", _file, _file + ".bak"); else System.IO.File.Move(_file + ".tmp", _file);
+            return true;
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { GD.PushWarning("return failed: " + e.Message); return false; }
     }
 
     /// <summary>Starting over keeps the old game next to the new one, as .ancienne.</summary>

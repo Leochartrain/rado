@@ -740,5 +740,16 @@
   "unearthed.Suitcase": "Une valise enterrée ! Personne n'enterre une valise par hasard",
   "unearthed.Strongbox": "Un coffre-fort ! Le plus beau des trésors",
   "goal.Unearth": "Fabrique un détecteur et une pelle, et déterre un trésor sur une île",
-  "done.Unearth": "premier trésor déterré"
+  "done.Unearth": "premier trésor déterré",
+  "pause.idle": "En pause : personne n'a touché au jeu depuis cinq minutes",
+  "menu.copies": "Revenir à une copie",
+  "copies.title": "Copies de ta partie",
+  "copies.about": "Le jeu en garde une à chaque lancement, puis toutes les demi-heures. Ta partie en cours est mise de côté avant de revenir en arrière.",
+  "copies.none": "Aucune copie pour l'instant",
+  "copies.when": "{0}, {1} h {2}",
+  "copies.today": "Aujourd'hui",
+  "copies.yesterday": "Hier",
+  "copies.row": "Jour {0} · radeau de {1} carrés · {2} meubles et machines",
+  "copies.take": "Reprendre celle-ci",
+  "copies.confirm": "Sûr ? Clique encore"
 }

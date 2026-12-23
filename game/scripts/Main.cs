@@ -94,6 +94,7 @@ public partial class Main : Node3D
         else if (!Automated && !_args.ContainsKey("selftest") && !_args.ContainsKey("demo")) _store = new SaveStore("user://saves/partie.json");
         if (_args.ContainsKey("selftest")) _store?.Archive(); // its own file, never the player's
         var loaded = _store?.Read();
+        if (loaded != null && !Automated) _store!.Keep(); // as it was before this session
         _world = loaded ?? new World(seed, ArgF("hour", 8f));
         if (_args.TryGetValue("mode", out var mode)) _world.Play(Enum.Parse<Mode>(mode));
         // Looking where the raft goes: that is where everything comes from.
@@ -170,6 +171,15 @@ public partial class Main : Node3D
         _menu.Quit += Leave;
         _menu.Changed += Apply;
         _menu.ModeChosen += m => { _world.Play(m); _hud.Say(T("mode.now." + m), 6); };
+        _menu.Copies = () => _store?.Copies() ?? [];
+        _menu.Returned += copy =>
+        {
+            SaveNow();
+            if (_store?.Return(copy) != true) { _hud.Say(T("save.failed"), 8); return; }
+            _store = null;
+            _settings.Save();
+            GetTree().ReloadCurrentScene();
+        };
         _menu.NewGame += () => { _store?.Archive(); _store = null; _settings.Save(); GetTree().ReloadCurrentScene(); };
         GetTree().AutoAcceptQuit = false;
         if (loaded != null) { _hud.Say(T("save.loaded")); _hud.ToggleHelp(); }
@@ -242,13 +252,19 @@ public partial class Main : Node3D
             case "chest": _world.Craft(Recipe.Chest); if (_world.Raft.Fixtures.First(f => f.Store != null).Store is { } full) { foreach (var i in Items.Loose.Take(12)) full.Add(i, 7 + (int)i); _hud.OpenChest(full, T("recipe.Chest")); } break;
             case "bundle": _world.StageBundle(4); break;
             case "pause": _menu.Open(true, _world.Mode); break;
+            case "copies": _menu.Open(true, _world.Mode); _menu.ShowCopies(true); break;
             case "settings": _menu.Open(true, _world.Mode); _menu.ShowSettings(true); break;
         }
         if (_args.TryGetValue("placing", out var inHand)) (_placing, _spin) = (Enum.Parse<Recipe>(inHand.Split(':')[0]), inHand.Contains(':') ? Mathf.DegToRad(inHand.Split(':')[1].ToFloat()) : 0);
         if (Automated && _args.ContainsKey("nohelp")) _hud.ToggleHelp();
         Apply();
         HideForBench();
-        if (!Automated && !_args.ContainsKey("selftest")) Input.MouseMode = Input.MouseModeEnum.Captured;
+        if (_attended = !Automated && !_args.ContainsKey("selftest"))
+        {
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+            // The raft waits for whoever started the game.
+            if (loaded != null) Pause(true, save: false);
+        }
         if (_args.ContainsKey("bench")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
     }
 
@@ -284,6 +300,7 @@ public partial class Main : Node3D
     public override void _Input(InputEvent e)
     {
         if (Automated) return;
+        _idle = 0;
         if (_menu.Listening) { _menu.Hear(e); return; }
         bool playing = Playing;
         if (e is InputEventMouseMotion m)
@@ -407,7 +424,13 @@ public partial class Main : Node3D
     }
     Pile? _inHand;
 
-    void Pause(bool on)
+    /// <summary>Somebody may walk away from the keyboard: the sharks would eat the raft meanwhile. Not for captures and tests.</summary>
+    bool _attended;
+    double _idle;
+    int _written;
+    const double Patience = 300;
+
+    void Pause(bool on, bool save = true)
     {
         if (on == _paused) return;
         _paused = on;
@@ -415,7 +438,7 @@ public partial class Main : Node3D
         _placing = null;
         _menu.Open(on, _world.Mode);
         _waitRelease = true;
-        if (on) SaveNow(); else _settings.Save();
+        if (!on) _settings.Save(); else if (save) SaveNow();
         FreeMouse(on);
     }
 
@@ -452,6 +475,7 @@ public partial class Main : Node3D
     {
         _saveIn = 60;
         if (_store != null && !_store.Write(_world)) _hud.Say(T("save.failed"), 8);
+        if (++_written % 30 == 0) _store?.Keep();
     }
 
     void Leave()
@@ -474,6 +498,7 @@ public partial class Main : Node3D
         else if (_hud.PiecesOpen) Pieces(false);
         else if (_placing != null) _placing = null;
         else if (_paused && _menu.OnSettings) _menu.ShowSettings(false);
+        else if (_paused && _menu.OnCopies) _menu.ShowCopies(false);
         else Pause(!_paused);
     }
 
@@ -505,6 +530,7 @@ public partial class Main : Node3D
     public override void _PhysicsProcess(double delta)
     {
         if (_paused) { _sounds.Reel(false, 0); return; }
+        if (_attended && (_idle += delta) > Patience) { Pause(true); _hud.Say(T("pause.idle"), 30); return; }
         if ((_saveIn -= delta) <= 0) SaveNow();
         bool held = Keys.Held(Act.Main) && Playing && _world.Wheel == null;
         TakeInHand();

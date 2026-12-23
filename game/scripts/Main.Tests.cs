@@ -628,6 +628,19 @@ public partial class Main
         Check("[Esc] pauses and saves", _paused && _menu.Visible && _world.Time == frozen);
         var copy = _store?.Read();
         Check("the saved file holds the same game", copy != null && copy.Save().ToJson() == _world.Save().ToJson());
+        // An earlier state, put aside, then taken back: in files of its own.
+        var spare = new SaveStore($"user://test/copies-{System.Diagnostics.Process.GetCurrentProcess().Id}/essai.json");
+        spare.Write(_world); spare.Keep(); spare.Keep();
+        string first = _world.Save().ToJson();
+        bag.Add(Item.Coin, 7); spare.Write(_world);
+        bool one = spare.Copies().Count == 1 && spare.Return(spare.Copies()[0]);
+        Check("a copy of the game can be taken back, and the other is kept", one && spare.Read()?.Save().ToJson() == first && spare.Copies().Count == 2);
+        System.IO.Directory.Delete(ProjectSettings.GlobalizePath($"user://test/copies-{System.Diagnostics.Process.GetCurrentProcess().Id}"), true);
+        _menu.Copies = spare.Copies;
+        _menu.ShowCopies(true); await Wait(0.1);
+        Check("the page of copies opens and [Esc] leaves it", _menu.OnCopies && _menu.Takes.Count == 0);
+        await Tap(Key.Escape);
+        Check("back to the menu, still paused", !_menu.OnCopies && _paused);
         // Another key for jumping, from the settings page, then back to the original.
         _menu.ShowSettings(true); _menu.OpenTab(2); await Wait(0.2);
         await Press(_menu.ButtonOf(Act.Use));
@@ -651,6 +664,11 @@ public partial class Main
         await Tap(Key.Escape);
         await Wait(0.2);
         Check("[Esc] resumes", !_paused && _world.Time > frozen);
+        (_attended, _idle) = (true, Patience - 0.2);
+        await Wait(0.5);
+        Check("a game that nobody touches pauses by itself", _paused && _menu.Visible);
+        _attended = false;
+        await Tap(Key.Escape);
         GD.Print(failures == 0 ? "SELFTEST PASS" : $"SELFTEST {failures} FAILED");
         GetTree().Quit(failures);
     }
