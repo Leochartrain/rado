@@ -86,7 +86,17 @@ public partial class IslandView : Node3D
         float gust = w.Weather.Look.Wind;
         foreach (var m in _leaves) { m.SetShaderParameter("time", time); m.SetShaderParameter("gust", gust); }
         foreach (var (id, node) in _finds) node.Visible = _isle.IsThere(id, w.Time) && far < 40;
-        if (_isle.Wild) return;
+        if (_isle.Wild)
+        {
+            int digs = _isle.Digs;
+            // The heap grows and the chest shows a little more with each stroke.
+            _heap.Visible = digs > 0;
+            _heap.Scale = Vector3.One * (0.45f + 0.18f * digs);
+            _hoard.Visible = digs > 1;
+            _hoard.Position = _hoard.Position with { Y = _isle.Treasure.Y + (digs < Island.DigsNeeded ? -0.26f : -0.08f) };
+            _lid.Rotation = new Vector3(Mathf.MoveToward(_lid.Rotation.X, digs == Island.DigsNeeded ? -1.9f : 0, 0.06f), 0, 0);
+            return;
+        }
         bool lit = _isle.Burning > 0;
         _flames.Visible = _glow.Visible = lit;
         if (lit)
@@ -106,7 +116,7 @@ public partial class IslandView : Node3D
         Palms(i);
         Jungle(i);
         Undergrowth(i);
-        if (!i.Wild) Camp(i);
+        if (i.Wild) Treasure(i); else Camp(i);
         Finds(i);
         Fireflies(i);
         var water = new StandardMaterial3D
@@ -554,6 +564,34 @@ public partial class IslandView : Node3D
         var n = new Node3D();
         Mats.Part(n, Pebble, Mats.Std(new Color(0.42f, 0.41f, 0.39f) * (0.8f + k % 4 * 0.13f), 1), default, new Vector3(0, k * 71, 0)).Scale = Vector3.One * (0.15f + k % 3 * 0.02f);
         return n;
+    }
+
+    Node3D _heap = null!, _hoard = null!;
+
+    /// <summary>A cross of stones, and what comes out of the sand when one digs there.</summary>
+    void Treasure(Island isle)
+    {
+        var at = isle.Treasure.G();
+        float turn = isle.Turn + 0.6f;
+        for (int arm = 0; arm < 4; arm++)
+            for (int k = 0; k < 4; k++)
+            {
+                float a = turn + arm * Mathf.Pi / 2, d = 0.72f + k * 0.34f, x = at.X + Mathf.Cos(a) * d, z = at.Z + Mathf.Sin(a) * d;
+                var s = Stone(arm * 5 + k);
+                s.Position = new Vector3(x, isle.HeightAt(x, z) + 0.05f, z);
+                s.Scale = Vector3.One * 1.35f;
+                _root.AddChild(s);
+            }
+        _hoard = Placed(at, turn);
+        _lid = Props.Chest(_hoard);
+        _heap = Placed(at, turn);
+        var sand = new StandardMaterial3D { AlbedoTexture = Models.Tex("sand/diff.jpg"), AlbedoColor = new Color(1.48f, 1.53f, 1.54f), Roughness = 1, MetallicSpecular = 0.1f, Uv1Triplanar = true, Uv1Scale = Vector3.One * 0.8f };
+        var mound = new SphereMesh { Radius = 1, Height = 2, RadialSegments = 20, Rings = 10 };
+        for (int k = 0; k < 5; k++)
+        {
+            float a = 0.9f + k * 0.62f;
+            Mats.Part(_heap, mound, sand, new Vector3(Mathf.Cos(a) * 0.85f, -0.03f, -Mathf.Sin(a) * 0.75f), new Vector3(0, k * 50, 0)).Scale = new Vector3(0.48f, 0.17f + k % 2 * 0.06f, 0.40f);
+        }
     }
 
     void Finds(Island isle)

@@ -13,7 +13,7 @@ public readonly record struct Growth(Vector3 Foot, float Size, float Turn, int K
 public enum FindKind { Coconut, Bananas, Driftwood, Leaves, Stones, Clay, Seaweed, Iron, Copper }
 /// <summary>Something to pick up. It is there again after Regrow seconds.</summary>
 public readonly record struct Find(int Id, FindKind Kind, Item Item, int Count, Vector3 Position, float Turn, float Regrow);
-public enum IslandPlace { None, Spring, Chest, Journal, Fire, Bed }
+public enum IslandPlace { None, Spring, Chest, Journal, Fire, Bed, Treasure }
 
 /// <summary>
 /// The desert island: a bay, a beach, palms, a jungle with a spring, a hill, and what a castaway left behind (ADR 0010).
@@ -50,6 +50,8 @@ public sealed class Island
     public Vector3 Journal { get; }
     public Vector3 Fire { get; }
     public Vector3 Bed { get; }
+    /// <summary>On wild islands: what lies buried under a cross of stones.</summary>
+    public Vector3 Treasure { get; }
     /// <summary>Seconds before the hearth goes out.</summary>
     public float Burning { get; internal set; }
     /// <summary>Direction the hut opens to, radians in XZ.</summary>
@@ -63,7 +65,7 @@ public sealed class Island
     public IReadOnlyDictionary<int, double> Taken => _taken;
     /// <summary>Next page of the journal.</summary>
     public int Page { get; internal set; }
-    public const int Pages = 5, ChestId = 1000;
+    public const int Pages = 5, ChestId = 1000, DigsNeeded = 3;
 
     public Island(Vector2 centre, float turn, int seed)
     {
@@ -156,6 +158,8 @@ public sealed class Island
         if (!Wild) _solids.Add((ToWorld(Camp + new Vector2(-4.6f, 0)), 0.9f)); // back wall of the hut
         if (!Wild) foreach (float s in new[] { -1f, 1f }) for (int k = 0; k < 3; k++) _solids.Add((ToWorld(Camp + new Vector2(-1.4f - k * 1.05f, s * 2.35f)), 0.45f));
         Ship = Wreck();
+        // Drawn last: nothing else on the island moves because of it.
+        if (Wild) Treasure = At(Place(4.5f, 9, 1.5f) ?? Place(3, 30, 0.9f) ?? Vector2.Zero);
     }
 
     // --- Ground -------------------------------------------------------------------------------
@@ -252,6 +256,8 @@ public sealed class Island
 
     public bool IsThere(int id, double time) => !_taken.TryGetValue(id, out double back) || time >= back;
     public bool ChestOpen => _taken.ContainsKey(ChestId);
+    /// <summary>Strokes already given over the treasure. Kept with what was taken, so a hole stays open.</summary>
+    public int Digs => Enumerable.Range(1, DigsNeeded).Count(k => _taken.ContainsKey(ChestId + k));
     internal void Take(int id, double back) => _taken[id] = back;
     internal void Load(IReadOnlyDictionary<int, double> taken, int page, float burning) { Burning = burning; foreach (var (k, v) in taken) _taken[k] = v; Page = page; }
 

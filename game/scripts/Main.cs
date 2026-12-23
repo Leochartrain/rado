@@ -509,6 +509,8 @@ public partial class Main : Node3D
             case GameEventKind.LandAhead: _sounds.Play("gull", -8); _hud.Say(T("ev.LandAhead"), 6); return;
             case GameEventKind.SpringDrunk: _sounds.Play("drink"); break;
             case GameEventKind.ChestOpened: _sounds.Play("wood", 0); break;
+            case GameEventKind.TreasureFound: _sounds.Play("wood", 0); _sounds.Play("sand", 0); break;
+            case GameEventKind.Dug: _sounds.Play("sand", 2); return;
             case GameEventKind.GoalReached: _sounds.Play("gain", -6); _hud.Say(T("ev.GoalReached", T("done." + (Goal)e.Count)), 5); return;
             case GameEventKind.Slept: _hud.Blackout(); break;
             case GameEventKind.FireLit or GameEventKind.FireFed: _sounds.Play("throw", -4); break;
@@ -774,6 +776,7 @@ public partial class Main : Node3D
         if (r.Beast is { } beast) return beast.Kind == AnimalKind.Goat ? T("hint.goat", T("item." + _world.LandLife.GoatFood).ToLowerInvariant()) : T("hint.crab");
         if (r.Place == IslandPlace.Fire) return FireHint();
         if (r.Place == IslandPlace.Bed) return T(_world.IsBedtime ? "bed.sleep" : "bed.early");
+        if (r.Place == IslandPlace.Treasure) return _world.HasPaddle ? T("hint.Treasure", _world.Island.Digs) : T("dig.none");
         if (r.Place != IslandPlace.None) return T("hint." + r.Place);
         if (r.Find is { } find) return T("hint.grab", T("item." + find.Item).ToLowerInvariant());
         if (r.Gull != null) return T("hint.gull", r.Gull.Fed);

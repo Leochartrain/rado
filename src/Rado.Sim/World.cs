@@ -50,7 +50,7 @@ public enum GameEventKind
     BarrelOpened, Splash, RayLeapt, GullStole, GullFed, GullTamed, GullGift,
     SailSet, SailFurled, AnchorDown, AnchorUp, Paddled, MeltStarted, MeltDone, Removed, WindTurns,
     LineCast, LineIn, FishBites, FishGone, FishCaught, Cooked, CookStarted, Planted, Grown, DeskOpened, Studied, Learned, BaitThrown,
-    LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow,
+    LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow, Dug, TreasureFound, NoShovel,
     CacheOpened, SharkLost, Stung, WhalePasses, WreckNear,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkFlees, TileLost, PlayerBitten,
 }
@@ -817,6 +817,7 @@ public sealed class World
             Try(Island.Bed, 1.7f, () => new(Place: IslandPlace.Bed));
             Try(Island.Journal, 1.6f, () => new(Place: IslandPlace.Journal));
         }
+        else if (Island.Digs < Island.DigsNeeded) Try(Island.Treasure, 1.8f, () => new(Place: IslandPlace.Treasure));
         foreach (var f in Island.Finds) if (Island.IsThere(f.Id, Time)) Try(f.Position, GrabReach, () => new(Find: f));
         foreach (var a in Fauna.Animals)
             if (a.Kind == AnimalKind.Goat && a.Angle <= 0 && LandLife.GoatFood != null) Try(a.Position, LandLife.FeedReach, () => new(Beast: a));
@@ -896,12 +897,29 @@ public sealed class World
                 return true;
             case IslandPlace.Fire: return UseFire();
             case IslandPlace.Bed: return Sleep();
+            case IslandPlace.Treasure: return Dig();
             default:
                 Events.Enqueue(new(GameEventKind.JournalRead, null, Island.Page + 1));
                 Island.Page = (Island.Page + 1) % Island.Pages;
                 return true;
         }
     }
+    /// <summary>The paddle is the shovel. The last stroke opens the chest.</summary>
+    bool Dig()
+    {
+        if (!HasPaddle) { Events.Enqueue(new(GameEventKind.NoShovel)); return false; }
+        Island.Take(Island.ChestId + Island.Digs + 1, double.MaxValue);
+        if (Island.Digs < Island.DigsNeeded) { Events.Enqueue(new(GameEventKind.Dug)); return true; }
+        Give(Item.CopperIngot, _rng.Int(2, 5));
+        Give(Item.MetalIngot, _rng.Int(2, 5));
+        Give(Item.Glass, _rng.Int(2, 4));
+        Give(Item.Nail, _rng.Int(4, 9));
+        Give(Item.Gear, 2);
+        // Told last: the message must not be pushed out by the list.
+        Events.Enqueue(new(GameEventKind.TreasureFound));
+        return true;
+    }
+
     /// <summary>Seconds of fire for one plank, and at most.</summary>
     public const float PlankBurns = 150, FireMost = 600;
 

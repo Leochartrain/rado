@@ -171,6 +171,7 @@ Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras vi
 - Longue-vue (touche C, modifiable) ; feu, gril et fonderie crépitent. Une nouvelle touche ne dérange plus celles choisies par le joueur.
 - Mesure à terre, 1080p : 108 img/s sur la plage, 104 dans la jungle sauvage, 79 devant le feu la nuit (840 Mo de mémoire vidéo).
 - Orage : éclairs au loin, tonnerre retardé selon la distance (`Lightning.cs`, réglage pour couper les flashs). Lucioles sur les îles la nuit (`firefly.gdshader`).
+- Trésor enterré sur chaque île sauvage, sous une croix de pierres : trois coups de pagaie (`Island.Treasure`, `World.Dig`). Mise en scène : `--wild --beast=Treasure --give --paddle --use=2`.
 - **Sauvegarde version 7** (objectifs), versions 1 à 6 encore lues.
 
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)

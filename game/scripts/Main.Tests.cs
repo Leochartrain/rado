@@ -94,7 +94,7 @@ public partial class Main
     {
         N.Vector3 at = _stageBeast switch
         {
-            "Hut" => _world.Island.Fire, "Chest" => _world.Island.Chest, "Journal" => _world.Island.Journal, "Spring" => _world.Island.Spring, "Ship" => _world.Island.Ship.Position,
+            "Hut" => _world.Island.Fire, "Chest" => _world.Island.Chest, "Treasure" => _world.Island.Treasure, "Journal" => _world.Island.Journal, "Spring" => _world.Island.Spring, "Ship" => _world.Island.Ship.Position,
             _ => _world.Fauna.Animals.FirstOrDefault(a => a.Kind.ToString() == _stageBeast)?.Position ?? default,
         };
         if (at == default) return;
@@ -103,7 +103,8 @@ public partial class Main
         var p = _world.Island.Collide(new N.Vector2(at.X + Mathf.Cos(a) * d, at.Z + Mathf.Sin(a) * d), 0.3f);
         _world.StageAt(p);
         _yaw = Mathf.Atan2(p.X - at.X, p.Y - at.Z);
-        if (_args.ContainsKey("use")) _world.Use();
+        if (_args.ContainsKey("paddle")) _world.Craft(Recipe.Paddle);
+        for (int k = (int)ArgF("use", _args.ContainsKey("use") ? 1 : 0); k > 0; k--) _world.Use();
         if (_args.ContainsKey("lit")) _world.StageFire();
     }
 

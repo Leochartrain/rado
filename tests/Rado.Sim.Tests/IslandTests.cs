@@ -427,4 +427,42 @@ public class WildIslandTests
         foreach (var i in Enum.GetValues<Goal>()) if (i is not (Goal.Chest or Goal.Hearth)) w.Goals.Reach(i);
         Assert.Null(w.Goals.Next); // nothing left that could never be done
     }
+
+    [Fact]
+    public void The_treasure_takes_a_paddle_and_three_strokes()
+    {
+        var w = IslandTests.Calm(5);
+        w.StageWild();
+        w.StageIsland(0, 4);
+        w.StageAt(IslandTests.Flat(w.Island.Treasure) + new Vector2(0.4f, 0));
+        Assert.Equal(IslandPlace.Treasure, w.InReach().Place);
+        Assert.False(w.Use());
+        Assert.Equal(0, w.Island.Digs);
+        w.Give(Item.Plank, 20);
+        w.Give(Item.Rope, 20);
+        Assert.True(w.Craft(Recipe.Paddle));
+        int gears = w.Inventory[Item.Gear];
+        Assert.True(w.Use());
+        Assert.True(w.Use());
+        Assert.Equal(gears, w.Inventory[Item.Gear]);
+        // A hole half dug is still there after loading.
+        w = new World(SaveData.FromJson(w.Save().ToJson()));
+        Assert.Equal(2, w.Island.Digs);
+        Assert.True(w.Use());
+        Assert.Equal(gears + 2, w.Inventory[Item.Gear]);
+        Assert.NotEqual(IslandPlace.Treasure, w.InReach().Place);
+    }
+
+    [Fact]
+    public void Every_wild_island_hides_its_treasure_on_dry_open_ground()
+    {
+        for (int seed = 1; seed <= 40; seed++)
+        {
+            var isle = new Island(new Vector2(900, 200), seed * 0.7f, -seed);
+            var at = IslandTests.Flat(isle.Treasure);
+            Assert.True(isle.Treasure.Y > 0.2f, $"seed {seed}: under water");
+            Assert.Equal(at, isle.Collide(at, 0.4f));
+            Assert.True(Vector2.Distance(at, IslandTests.Flat(isle.Spring)) > 5, $"seed {seed}: in the spring");
+        }
+    }
 }
