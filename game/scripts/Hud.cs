@@ -47,6 +47,9 @@ public partial class Hud : CanvasLayer
     int _studioFrames = 30;
 
     public bool ShowFps { get; set; }
+    public bool ShowGoals { get; set; } = true;
+    PanelContainer _goalBox = null!;
+    Label _goal = null!;
     public void ToggleHelp() => _helpBox.Visible = !_helpBox.Visible;
     public bool InventoryOpen
     {
@@ -113,6 +116,14 @@ public partial class Hud : CanvasLayer
         title.Text = T("title");
         title.AddThemeColorOverride("font_color", Saffron);
         _help = Text(help, 19);
+
+        var goals = Box(root, Control.LayoutPreset.TopRight, new Vector2(-392, 96), new Vector2(360, 0), out _goalBox);
+        var aim = Text(goals, 16);
+        aim.Text = T("goal.title");
+        aim.AddThemeColorOverride("font_color", Saffron);
+        _goal = Text(goals, 20);
+        _goal.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _goal.CustomMinimumSize = new Vector2(320, 0);
 
         BuildHotbar(root);
         BuildInventory(root);
@@ -551,6 +562,13 @@ public partial class Hud : CanvasLayer
         _messages.RemoveAll(m => m.until < _now);
         _log.Text = string.Join("\n", _messages.Select(m => m.text));
         _clock.Text = $"{T("weather." + w.Weather.Now)} · {(int)w.Hour:00} h {(int)(w.Hour % 1 * 60):00}";
+        var goal = w.Goals.Next;
+        _goalBox.Visible = ShowGoals && goal != null && !AnyOpen && _page == null;
+        if (goal is { } g && _goalBox.Visible)
+        {
+            var (have, need) = w.Goals.Progress(g);
+            _goal.Text = T("goal." + g) + (need > 1 ? $" ({have}/{need})" : "");
+        }
         _fps.Text = ShowFps ? $"{Engine.GetFramesPerSecond():F0} img/s" : "";
         bool hooked = w.Hook.State == HookState.Hooked;
         _charge.Visible = charge > 0 || hooked;

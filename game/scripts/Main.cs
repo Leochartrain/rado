@@ -196,7 +196,7 @@ public partial class Main : Node3D
         _env.AdjustmentEnabled = Mathf.Abs(_settings.Brightness - 1) > 0.01f;
         _env.AdjustmentBrightness = _settings.Brightness;
         _cam.Fov = _settings.Fov;
-        _hud.ShowFps = _settings.ShowFps;
+        (_hud.ShowFps, _hud.ShowGoals) = (_settings.ShowFps, _settings.ShowGoals);
         _hud.ShowKeys();
         if (Automated || _args.ContainsKey("selftest") || _args.ContainsKey("demo")) return;
         var mode = _settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Maximized;
@@ -507,6 +507,7 @@ public partial class Main : Node3D
             case GameEventKind.LandAhead: _sounds.Play("gull", -8); _hud.Say(T("ev.LandAhead"), 6); return;
             case GameEventKind.SpringDrunk: _sounds.Play("drink"); break;
             case GameEventKind.ChestOpened: _sounds.Play("wood", 0); break;
+            case GameEventKind.GoalReached: _sounds.Play("gain", -6); _hud.Say(T("ev.GoalReached", T("done." + (Goal)e.Count)), 5); return;
             case GameEventKind.Slept: _hud.Blackout(); break;
             case GameEventKind.FireLit or GameEventKind.FireFed: _sounds.Play("throw", -4); break;
             case GameEventKind.GoatMilked: _sounds.Play("goat", -8); break;

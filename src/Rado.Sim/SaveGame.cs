@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -41,6 +41,8 @@ public sealed record SaveData
     public required List<Item> Studied { get; init; }
     // Version 6: the island.
     public required IslandData Island { get; init; }
+    // Version 7: goals. None listed: found out from the rest.
+    public required List<Goal>? Goals { get; init; }
     public required float WindAngle { get; init; }
     public required float WindTarget { get; init; }
     public required int ReefSalt { get; init; }
@@ -129,6 +131,7 @@ public sealed record SaveData
             var ahead = new Vector2((float)at["X"]!, (float)at["Z"]!) + new Vector2(MathF.Cos(wind), MathF.Sin(wind)) * World.FirstIsland;
             save["Island"] = JsonSerializer.SerializeToNode(new IslandData(ahead, wind + MathF.PI, 1, [], 0, 0, 999, -1, 0), Options);
         },
+        [6] = save => save["Goals"] = null,
     };
 
     static readonly JsonSerializerOptions Options = new()

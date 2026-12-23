@@ -50,7 +50,7 @@ public enum GameEventKind
     BarrelOpened, Splash, RayLeapt, GullStole, GullFed, GullTamed, GullGift,
     SailSet, SailFurled, AnchorDown, AnchorUp, Paddled, MeltStarted, MeltDone, Removed, WindTurns,
     LineCast, LineIn, FishBites, FishGone, FishCaught, Cooked, CookStarted, Planted, Grown, DeskOpened, Studied, Learned, BaitThrown,
-    LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, Slept, NotTired, NotNow,
+    LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow,
     CacheOpened, SharkLost, Stung, WhalePasses, WreckNear,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkFlees, TileLost, PlayerBitten,
 }
@@ -115,6 +115,7 @@ public sealed class World
     public Shark Shark { get; }
     public Fishing Fishing { get; }
     readonly HashSet<Recipe> _tools = [];
+    public Goals Goals { get; }
     readonly HashSet<Item> _studied = [];
     /// <summary>Tools and equipment, made once and kept.</summary>
     public bool HasTool(Recipe r) => r == Recipe.ReinforcedHook ? Hook.Reinforced : _tools.Contains(r);
@@ -140,6 +141,7 @@ public sealed class World
     public World(int seed, float startHour = 8f)
     {
         (Fauna, Player, Shark, Fishing) = (new Fauna(this), new PlayerBody(this), new Shark(this), new Fishing(this));
+        Goals = new Goals(this);
         _startHour = startHour;
         Waves.Amplitude = Weather.Look.Amplitude;
         _rng = new Rng((ulong)seed);
@@ -184,6 +186,7 @@ public sealed class World
         Island.Burning = MathF.Max(0, Island.Burning - Dt);
         Fishing.Step(Dt);
         StepBody();
+        if (Math.Floor(Time * 2) != Math.Floor((Time + Dt) * 2)) Goals.Check();
         int barrels = Debris.Count(d => d.Kind == DebrisKind.SunkBarrel);
         if (Debris.Count - barrels < TargetDebris) SpawnDebris(initial: false, intents.ViewDirection);
         for (; barrels < TargetBarrels; barrels++) SpawnBarrel(initial: false);
@@ -202,6 +205,7 @@ public sealed class World
         Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal))],
         Items = new(Inventory.Counts),
         Island = new(Island.Centre, Island.Turn, Island.Seed, new(Island.Taken), Island.Page, _beached, _clear, Raft.ShoreWay, Island.Burning),
+        Goals = [.. Goals.Done.Order()],
         WindAngle = Wind.Angle, WindTarget = Wind.Target, ReefSalt = _reefSalt, ReefTaken = [.. Reef.Taken],
         Raft = Raft.Save(),
         Hook = new(Hook.State, Hook.Position, Hook.Velocity, Hook.DebrisId, Hook.Strain, Hook.RopeLength, Hook.StrainMax, Hook.Reinforced),
@@ -218,6 +222,7 @@ public sealed class World
         Time = s.Time;
         Fainted = s.Fainted;
         (Fauna, Player, Shark, Fishing) = (new Fauna(this), new PlayerBody(this), new Shark(this), new Fishing(this));
+        Goals = new Goals(this);
         (Weather.Now, Weather.Next, Weather.Left, Weather.Look) = (s.Weather.Now, s.Weather.Next, s.Weather.Left, s.Weather.Look);
         Waves.Amplitude = Weather.Look.Amplitude;
         Fauna.Animals.AddRange(s.Animals.Select(a => new Animal
@@ -251,6 +256,7 @@ public sealed class World
         {
             Id = d.Id, Kind = d.Kind, Position = d.Position, Velocity = d.Velocity, Yaw = d.Yaw, YawRate = d.YawRate, Hooked = d.Hooked, Depth = d.Depth,
         }));
+        Goals.Load(s.Goals);
     }
 
     // --- Island -----------------------------------------------------------------------------
@@ -930,6 +936,7 @@ public sealed class World
         RecallHook();
         Fishing.Drop();
         Events.Enqueue(new(GameEventKind.Slept));
+        Goals.Reach(Goal.Sleep);
         return true;
     }
 

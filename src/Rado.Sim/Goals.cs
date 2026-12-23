@@ -1,0 +1,54 @@
+namespace Rado.Sim;
+
+/// <summary>First steps offered to a new castaway, in order. Saved by name: rename with care.</summary>
+public enum Goal { Planks, Still, Spear, Bigger, Net, Grill, Sail, Dive, Desk, Hammock, Ashore, Chest, Hearth, Sleep }
+
+/// <summary>What has been achieved, in any order. They guide and never block anything.</summary>
+public sealed class Goals(World world)
+{
+    readonly HashSet<Goal> _done = [];
+    public IReadOnlySet<Goal> Done => _done;
+    /// <summary>The first one left, or none.</summary>
+    public Goal? Next => Enum.GetValues<Goal>().Where(g => !_done.Contains(g)).Select(g => (Goal?)g).FirstOrDefault();
+
+    /// <summary>How far along: reached when have equals need.</summary>
+    public (int have, int need) Progress(Goal g)
+    {
+        var (have, need) = g switch
+        {
+            Goal.Planks => (world.Inventory[Item.Plank], 8),
+            Goal.Bigger => (world.Raft.Tiles.Count, 10),
+            Goal.Spear => (world.HasSpear ? 1 : 0, 1),
+            Goal.Dive => (world.Reef.Taken.Count, 4),
+            Goal.Ashore => (world.Player.Ashore ? 1 : 0, 1),
+            Goal.Chest => (world.Island.Taken.ContainsKey(Island.ChestId) ? 1 : 0, 1),
+            Goal.Hearth => (world.Island.Burning > 0 ? 1 : 0, 1),
+            Goal.Sleep => (0, 1), // told by the world on waking up
+            _ => (world.Raft.AllTiles().Any(t => t.tile.Station == StationOf(g)) ? 1 : 0, 1),
+        };
+        return (Math.Min(have, need), need);
+    }
+
+    static Station StationOf(Goal g) => g switch
+    {
+        Goal.Still => Station.SolarStill, Goal.Net => Station.Net, Goal.Grill => Station.Grill, Goal.Sail => Station.Sail,
+        Goal.Desk => Station.Desk, Goal.Hammock => Station.Hammock, _ => throw new ArgumentOutOfRangeException(nameof(g)),
+    };
+
+    internal void Reach(Goal g)
+    {
+        if (_done.Add(g)) world.Events.Enqueue(new(GameEventKind.GoalReached, Count: (int)g));
+    }
+
+    internal void Check()
+    {
+        foreach (var g in Enum.GetValues<Goal>())
+            if (!_done.Contains(g) && Progress(g) is var (have, need) && have == need) Reach(g);
+    }
+
+    /// <summary>Without a list (a save from before the goals), what is already there counts, silently.</summary>
+    internal void Load(List<Goal>? done)
+    {
+        _done.UnionWith(done ?? [.. Enum.GetValues<Goal>().Where(g => Progress(g) is var (have, need) && have == need)]);
+    }
+}

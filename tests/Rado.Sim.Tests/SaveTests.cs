@@ -37,6 +37,16 @@ public class SaveTests
     }
 
     [Fact]
+    public void Version_6_save_still_opens_and_knows_what_was_done()
+    {
+        var w = Open("save-v6.json");
+        Assert.True(w.Island.Burning > 0);
+        Assert.Superset(new HashSet<Goal> { Goal.Planks, Goal.Spear, Goal.Hammock, Goal.Ashore, Goal.Hearth }, w.Goals.Done.ToHashSet());
+        Assert.Equal(Goal.Still, w.Goals.Next);
+        Play(w, 0, 3000);
+    }
+
+    [Fact]
     public void Version_4_save_still_opens()
     {
         var w = Open("save-v4.json");

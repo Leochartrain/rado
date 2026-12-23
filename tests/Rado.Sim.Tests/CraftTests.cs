@@ -177,3 +177,25 @@ public class CraftTests
         Assert.Equal(1, gull.Fed);
     }
 }
+
+public class GoalTests
+{
+    [Fact]
+    public void Goals_are_reached_once_in_any_order_and_survive_a_save()
+    {
+        var w = new World(3);
+        var idle = new Intents(false, Vector2.UnitX);
+        Assert.Equal(Goal.Planks, w.Goals.Next);
+        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 30);
+        Assert.True(w.Craft(Recipe.Grill, new Cell(new Hex(1, 0), 0)));
+        for (int k = 0; k < 60; k++) w.Step(idle);
+        Assert.Equal([Goal.Planks, Goal.Grill], w.Goals.Done.Order());
+        Assert.Equal(Goal.Still, w.Goals.Next);
+        Assert.Equal(2, w.Events.Count(e => e.Kind == GameEventKind.GoalReached));
+        w.Inventory.TryTake([(Item.Plank, w.Inventory[Item.Plank])]);
+        var again = new World(SaveData.FromJson(w.Save().ToJson()));
+        for (int k = 0; k < 60; k++) again.Step(idle);
+        Assert.Equal(w.Goals.Done.Order(), again.Goals.Done.Order());
+        Assert.DoesNotContain(again.Events, e => e.Kind == GameEventKind.GoalReached);
+    }
+}
