@@ -86,7 +86,7 @@ public sealed class Hook(World world)
 
     public bool Throw(Vector3 hand, Vector3 look, float charge)
     {
-        if (State != HookState.Idle || !world.Player.Aboard || world.HandsFull || Best is not { } hook) return false;
+        if (State != HookState.Idle || !world.Player.OnPlanks || world.HandsFull || Best is not { } hook) return false;
         var start = Aim(hand, look, charge).Velocity;
         (State, Position, Velocity, _iron) = (HookState.Flying, hand, start, hook == Item.IronHook);
         return true;
@@ -117,6 +117,7 @@ public sealed class Hook(World world)
     {
         var l = world.Raft.WorldToLocal(p);
         if (world.Raft.GroundAt(l.X, l.Z, l.Y) is { } deck) return world.Raft.LocalToWorld(l with { Y = deck }).Y;
+        foreach (var s in world.Strays.Close) if (s.DeckAt(p.X, p.Z) is { } planks) return planks;
         return MathF.Max(world.Island.HeightAt(p.X, p.Z), world.Waves.HeightAt(p.X, p.Z, world.WaveTime + later));
     }
 
@@ -132,7 +133,7 @@ public sealed class Hook(World world)
         Position += Velocity * dt;
         if (Position.Y > Surface(Position)) return;
         var l = world.Raft.WorldToLocal(Position);
-        if (world.Raft.GroundAt(l.X, l.Z, l.Y) != null)
+        if (world.Raft.GroundAt(l.X, l.Z, l.Y) != null || world.Strays.Close.Any(s => s.DeckAt(Position.X, Position.Z) != null))
         {
             // It fell on the deck: nothing to fish there.
             Recall();
@@ -152,7 +153,7 @@ public sealed class Hook(World world)
         var way = far > 1e-3f ? to / far : Vector2.UnitX;
         // Left alone, it drifts with everything else. Pulled, it comes at a steady pace, whatever the raft does.
         float weight = Catches().Sum(d => DebrisInfo.Mass(d.Kind));
-        var speed = reel ? way * Pull * MathF.Max(0.65f, 1 - 0.05f * weight) + world.Raft.Velocity : world.Wind.Current;
+        var speed = reel ? way * Pull * MathF.Max(0.65f, 1 - 0.05f * weight) + (world.Player.Guest == null ? world.Raft.Velocity : Vector2.Zero) : world.Wind.Current;
         var at = Flat(Position) + speed * dt;
         if (Vector2.Distance(at, hand) > Rope + 1) at = hand + Vector2.Normalize(at - hand) * (Rope + 1);
         Position = new Vector3(at.X, MathF.Max(world.Island.HeightAt(at.X, at.Y), world.Waves.HeightAt(at.X, at.Y, world.WaveTime)), at.Y);
@@ -171,7 +172,8 @@ public sealed class Hook(World world)
         }
 
         var l = world.Raft.WorldToLocal(Position);
-        if (!reel || far > 1.3f && world.Raft.DistanceTo(new(l.X, l.Z)) > 0.45f) return;
+        float edge = world.Player.Guest is { } host && host.ToLocal(Position) is var h ? host.From(new(h.X, h.Z)).distance : world.Raft.DistanceTo(new(l.X, l.Z));
+        if (!reel || far > 1.3f && edge > 0.45f) return;
         foreach (var d in Catches().ToList()) world.Collect(d);
         Back();
     }

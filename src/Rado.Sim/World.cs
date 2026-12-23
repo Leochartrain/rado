@@ -47,7 +47,7 @@ public enum GameEventKind
     SailSet, SailFurled, AnchorDown, AnchorUp, Paddled, MeltStarted, MeltDone, Removed, WindTurns,
     LineCast, LineIn, FishBites, FishGone, FishCaught, Cooked, CookStarted, Planted, Grown, DeskOpened, Studied, Learned, BaitThrown,
     LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow, Dug, TreasureFound, NoShovel,
-    CacheOpened, SharkLost, SharkArrives, Stung, WhalePasses, WreckNear,
+    CacheOpened, CameAboard, StashOpened, LogRead, SharkLost, SharkArrives, Stung, WhalePasses, WreckNear,
     BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown, BottleFilled, NoBottle, Purified, TreeHit, TreeFelled, PotOpened, NoPot, GullOnCrops, GullAteCrop, Invigorated,
     HelmTaken, HelmLeft, Throttled, Stoked, FireboxFull, SteamOut,
     ArrowShot, ArrowStuck, NoArrow, BoarWarns, BoarCharges, BoarHit, BoarSlain, Gored,
@@ -101,6 +101,8 @@ public sealed class World
     public Reef Reef { get; }
     public Wrecks Wrecks { get; }
     public Crags Crags { get; }
+    /// <summary>The rafts nobody steers any more.</summary>
+    public Strays Strays { get; }
     /// <summary>Every island of the sea.</summary>
     public Archipelago Sea { get; private set; } = null!;
     /// <summary>The nearest one: whatever happens on land happens there.</summary>
@@ -192,6 +194,7 @@ public sealed class World
         _reefSalt = seed;
         (Reef, Wrecks) = (new Reef(seed), new Wrecks(seed));
         Crags = new Crags(Wrecks);
+        Strays = new Strays(seed);
         LandLife = new LandLife(this);
         SetSea(new Archipelago(seed, new Landfall(Archipelago.HomeId, Wind.Direction * FirstIsland, Wind.Angle + MathF.PI, Math.Abs(seed), IslandKind.Jungle)));
         // A hook, a last bottle of water, something to eat: the rest is on the water.
@@ -202,6 +205,7 @@ public sealed class World
         Raft.Velocity = Wind.Direction * Raft.Drift;
         for (int i = 0; i < TargetDebris; i++) SpawnDebris(initial: true, Vector2.UnitX);
         for (int i = 0; i < TargetBarrels; i++) SpawnBarrel(initial: true);
+        LookAround();
     }
 
     public void Step(in Intents intents)
@@ -226,6 +230,8 @@ public sealed class World
         StepShore();
         Raft.Step(Dt, t, Waves, Wind);
         foreach (var w in Wrecks.Near(Raft.Position.X, Raft.Position.Z, 60)) if (w.Mast is { } mast) Raft.PushOff(mast);
+        Strays.Float(Waves, t);
+        foreach (var s in Strays.Close) Raft.Rub(s);
         StepDebris(t);
         Hook.Step(Dt, intents.Reel);
         StepStations();
@@ -262,7 +268,7 @@ public sealed class World
         Sea = new(Sea.Home.Centre, Sea.Home.Turn, Sea.Home.Seed, Sea.Home.Kind, [.. _sighted], [.. _visited], [.. _emptied], Course),
         Goals = [.. Goals.Done.Order()],
         WindAngle = Wind.Angle, WindTarget = Wind.Target, ReefSalt = _reefSalt, ReefTaken = [.. Reef.Taken.Select(t => new SaveData.TakenData(t.Key, t.Value.X, t.Value.Y))], Gathered = Reef.Gathered,
-        Raft = Raft.Save(), Herd = Herd.Save(),
+        Raft = Raft.Save(), Herd = Herd.Save(), Strays = Strays.Save(),
         Hook = Hook.Save(),
         Debris = [.. Debris.Select(d => new SaveData.DebrisData(d.Id, d.Kind, d.Position, d.Velocity, d.Yaw, d.YawRate, d.Hooked, d.Depth, d.Rise, d.Content, d.Shark))],
     };
@@ -294,6 +300,7 @@ public sealed class World
         _reefSalt = s.ReefSalt;
         (Reef, Wrecks) = (new Reef(s.ReefSalt), new Wrecks(s.ReefSalt));
         Crags = new Crags(Wrecks);
+        Strays = new Strays(s.ReefSalt);
         LandLife = new LandLife(this);
         SetSea(new Archipelago(s.ReefSalt, new Landfall(Archipelago.HomeId, s.Sea.Home, s.Sea.Turn, s.Sea.Seed, s.Sea.Kind)));
         _sighted.AddRange(s.Sea.Sighted);
@@ -317,6 +324,10 @@ public sealed class World
             Id = d.Id, Kind = d.Kind, Position = d.Position, Velocity = d.Velocity, Yaw = d.Yaw, YawRate = d.YawRate, Hooked = d.Hooked, Depth = d.Depth, Rise = d.Rise, Content = d.Content, Shark = d.Shark,
         }));
         Goals.Load(s.Goals);
+        Strays.Load(s.Strays);
+        LookAround();
+        if (s.Player.Visiting) Player.Guest = Strays.Close.MinBy(o => Vector2.Distance(o.Centre, Flat(Player.Head)));
+        Player.Swimming |= s.Player.Visiting && Player.Guest == null;
     }
 
     // --- Island -----------------------------------------------------------------------------
@@ -338,6 +349,7 @@ public sealed class World
     {
         Sea = sea;
         (Wrecks.Sea, Reef.Sea) = (sea, sea);
+        Strays.Chart(sea, Wrecks);
         Island = sea.Nearest(Flat(Raft.Position)).Isle;
     }
 
@@ -358,6 +370,7 @@ public sealed class World
         }
         else if (far > RenewedAt) Island.Renew();
         Reef.Renew(Player.Head is var head && Player.Carried ? Raft.Position : head);
+        Strays.Look(at);
         foreach (var l in Sea.Near(at, SightedAt))
         {
             if (_sighted.Contains(l.Id)) continue;
@@ -370,12 +383,14 @@ public sealed class World
         if (Course is { } goal && Vector2.Distance(goal, at) < 70) Course = null;
     }
 
+    void LookAround() { Strays.Look(Here); Strays.Float(Waves, WaveTime); }
+
     /// <summary>The raft and the beach: it runs aground, waits for whoever went ashore, then slides free along the shore.</summary>
     void StepShore()
     {
         var at = new Vector2(Raft.Position.X, Raft.Position.Z);
         float far = Vector2.Distance(at, Island.Centre);
-        (Raft.Shore, Raft.Held, Raft.Tide) = (null, Player.Ashore, null);
+        (Raft.Shore, Raft.Held, Raft.Tide) = (null, Player.Ashore || Player.Guest != null, null);
         _clear = MathF.Min(999, _clear + Dt);
         if (far > Island.Reach) return;
         Raft.Tide = Island.Ebb(at);
@@ -444,6 +459,7 @@ public sealed class World
                 continue;
             }
             float x = d.Position.X + d.Velocity.X * Dt, z = d.Position.Z + d.Velocity.Y * Dt;
+            if (d is { Depth: 0, Hooked: false }) (x, z) = Round(x, z);
             d.Position = new Vector3(x, Waves.HeightAt(x, z, t) * (d.Depth > 0 ? 0.4f : 1) - DebrisInfo.Draft(d.Kind) - d.Depth - d.Rise, z);
             d.Rise = MathF.Max(0, d.Rise - 0.9f * Dt);
             if (d.Depth > 0) d.Position = d.Position with { Y = MathF.Max(d.Position.Y, GroundAt(x, z) + 0.6f) };
@@ -451,6 +467,21 @@ public sealed class World
             var off = new Vector2(x, z) - raft;
             if (!d.Hooked && (off.Length() > (d.Depth > 0 ? 100f : 220f) || Vector2.Dot(off, coming) < -behind)) Debris.RemoveAt(i);
         }
+    }
+
+    /// <summary>What drifts against an abandoned raft gathers there, or goes round it.</summary>
+    (float x, float z) Round(float x, float z)
+    {
+        foreach (var s in Strays.Close)
+        {
+            if (Vector2.Distance(new(x, z), s.Centre) > s.Radius + 1) continue;
+            var l = s.ToLocal(new(x, s.Position.Y, z));
+            var (d, away) = s.From(new(l.X, l.Z));
+            if (d > 0.4f) continue;
+            var w = Vector3.Transform(new Vector3(away.X, 0, away.Y), s.Rotation) * MathF.Min(0.41f - d, 1.5f * Dt);
+            (x, z) = (x + w.X, z + w.Z);
+        }
+        return (x, z);
     }
 
     /// <summary>A net keeps whatever drifts into it, until it is full.</summary>
@@ -789,11 +820,16 @@ public sealed class World
     public bool Study(Item i)
     {
         if (!DeskNear || _studied.Contains(i) || !Recipes.Studies.Contains(i) || !Inventory.TryTake([(i, 1)])) return false;
+        Understand(i);
+        return true;
+    }
+
+    void Understand(Item i)
+    {
         var before = Enum.GetValues<Recipe>().Where(Knows).ToHashSet();
         _studied.Add(i);
         Events.Enqueue(new(GameEventKind.Studied, i));
         foreach (var r in Enum.GetValues<Recipe>().Where(r => Knows(r) && !before.Contains(r))) Events.Enqueue(new(GameEventKind.Learned, Recipe: r));
-        return true;
     }
 
     public bool DeskNear => Player.Aboard && Raft.All(Station.Desk).Any(f => Vector3.Distance(f.At, Player.Feet) < 2.2f);
@@ -1020,6 +1056,7 @@ public sealed class World
     {
         if (HandsFull) return default;
         if (Player.Ashore) return OnLand();
+        if (Player.Guest is { } host) return OnStray(host);
         if (!Player.Swimming)
         {
             var (eyes, look) = Gaze;
@@ -1104,6 +1141,35 @@ public sealed class World
         return best.what;
     }
 
+    /// <summary>Its chests and its logbook, the one the eyes turn to first; or something floating beside it.</summary>
+    Reach OnStray(Stray s)
+    {
+        var at = new Vector2(Player.Feet.X, Player.Feet.Z);
+        float level = MathF.Sqrt(1 - _lookY * _lookY);
+        var look = Vector3.Transform(new Vector3(_view.X * level, _lookY, _view.Y * level), Quaternion.Inverse(s.Rotation));
+        (int i, float cost) best = (-1, 9);
+        for (int i = 0; i < s.Hoards.Count; i++)
+        {
+            var h = s.Hoards[i];
+            float d = MathF.Max(0, Vector2.Distance(new(h.At.X, h.At.Z), at) - h.Thick);
+            float off = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(h.Middle - Player.Feet - Vector3.UnitY * PlayerBody.EyeHeight), look), -1, 1));
+            if (d > 1.3f || off > (d > 0.35f ? 0.75f : 1.3f) || Reef.IsTaken(s.HoardId(i))) continue;
+            float cost = d * 0.2f + off;
+            if (cost < best.cost) best = (i, cost);
+        }
+        if (best.i >= 0) return new(Cache: s.HoardId(best.i));
+        var from = Player.Eyes - Vector3.UnitY * 1.2f;
+        return new(Debris: Debris.Where(d => !d.Hooked && Vector3.Distance(d.Position, from) < ScoopReach).MinBy(d => Vector3.Distance(d.Position, from)));
+    }
+
+    /// <summary>The abandoned raft this chest stands on.</summary>
+    public (Stray raft, Hoard what)? HoardOf(long cache)
+    {
+        foreach (var s in Strays.Close)
+            for (int i = 0; i < s.Hoards.Count; i++) if (s.HoardId(i) == cache) return (s, s.Hoards[i]);
+        return null;
+    }
+
     long? NearestCache(Vector3 from)
     {
         foreach (var w in Wrecks.Near(from.X, from.Z, 30))
@@ -1118,6 +1184,7 @@ public sealed class World
     /// <summary>Old brass gears lie only here.</summary>
     void OpenCache(long id)
     {
+        if (HoardOf(id) is var (stray, hoard)) { Plunder(id, stray, hoard); return; }
         Reef.Take(id, Flat(Player.Head));
         Events.Enqueue(new(GameEventKind.CacheOpened));
         Give(Item.Gear, _rng.Unit() < 0.35f ? 2 : 1);
@@ -1126,11 +1193,29 @@ public sealed class World
         for (int k = 0; k < n; k++) Give(loot[_rng.Int(0, loot.Length)], _rng.Int(1, 3));
     }
 
+    /// <summary>A chest is emptied. The logbook is read, and its last pages explain something nobody has understood yet.</summary>
+    void Plunder(long id, Stray s, Hoard h)
+    {
+        Reef.Take(id, s.Centre, dry: true);
+        Strays.Plunder(s);
+        if (h.What != Stash.Logbook)
+        {
+            Events.Enqueue(new(GameEventKind.StashOpened, Count: (int)h.What));
+            foreach (var p in Strays.Loot(s.Kind, h.What, _rng, Lucky)) Give(p.Item, p.Count);
+            Goals.Reach(Goal.Plunder);
+            return;
+        }
+        Events.Enqueue(new(GameEventKind.LogRead, Count: (int)s.Kind));
+        var left = Recipes.Studies.Where(i => !_studied.Contains(i)).ToList();
+        if (left.Count > 0 && !Free) Understand(left[_rng.Int(0, left.Count)]); else Give(Item.Gear, 1);
+    }
+
     // --- What takes a moment ------------------------------------------------------------------
 
     /// <summary>Seconds of work before it gives way: ore, stone, digging, locks. Zero for what is simply picked up.</summary>
     public float WorkFor(Reach r)
     {
+        if (r.Cache is { } cache && HoardOf(cache) is var (_, hoard)) return hoard.What switch { Stash.Logbook => 0, Stash.Trunk => 1.6f, _ => 1.0f };
         if (r.Place == IslandPlace.Chest || r.Cache != null) return 1.2f;
         if (r.Place == IslandPlace.Treasure) return HasPaddle ? 0.9f : 0;
         if (r.Debris is { Kind: DebrisKind.SunkBarrel }) return 0.8f;
@@ -1179,6 +1264,7 @@ public sealed class World
         if (r.Debris is { } d) return d.Position;
         if (r.Cache is { } id)
         {
+            if (HoardOf(id) is var (stray, hoard)) return stray.ToWorld(Up(hoard.At, hoard.What == Stash.Logbook ? 0.08f : 0.5f));
             foreach (var w in Wrecks.Near(Player.Head.X, Player.Head.Z, 30))
                 for (int i = 0; i < w.Caches.Count; i++) if (CacheId(w, i) == id) return Up(w.Caches[i], 0.2f);
         }
@@ -1549,7 +1635,7 @@ public sealed class World
         float d = 90;
         while (d > 1 && Island.Inland(Island.Centre.X + dir.X * d, Island.Centre.Y + dir.Y * d) < inland) d -= 0.25f;
         p = Island.Collide(Island.Centre + dir * d, 0.3f);
-        (Player.Swimming, Player.Ashore, Player.FallSpeed, Player.Velocity) = (false, true, 0, default);
+        (Player.Swimming, Player.Ashore, Player.Guest, Player.FallSpeed, Player.Velocity) = (false, true, null, 0, default);
         Player.Head = new Vector3(p.X, Island.HeightAt(p.X, p.Y) + PlayerBody.EyeHeight, p.Y);
         Shark.Position = Raft.Position + new Vector3(60, -3, 0);
     }
@@ -1620,6 +1706,33 @@ public sealed class World
         Herd.Eggs.AddRange([at + new Vector3(-0.2f, 0, 1.1f), at + new Vector3(0.1f, 0, 1.25f)]);
     }
     public void StageArms(AnimalKind kind) => Herd.StageArms(kind);
+
+    /// <summary>The raft beside an abandoned one, and the player on it or not, before one of its hoards if asked.</summary>
+    public Stray StageStray(StrayKind? kind, bool aboard, Stash? before = null)
+    {
+        Stray? s = null;
+        for (int ring = 0; s == null && ring < 12; ring++)
+            for (int x = -ring; x <= ring && s == null; x++)
+                for (int z = -ring; z <= ring && s == null; z++)
+                    if (Math.Max(Math.Abs(x), Math.Abs(z)) == ring && Strays.InCell(x, z) is { } one && (kind == null || one.Kind == kind)) s = one;
+        Raft.Position = new Vector3(s!.Centre.X + s.Radius + Raft.Radius + 2, 0, s.Centre.Y);
+        (Raft.Velocity, Player.Head) = (default, Raft.Position);
+        Debris.Clear();
+        Travel();
+        LookAround();
+        if (aboard) Player.Board(s, s.ToWorld(before is { } what ? By(s.Hoards.First(h => h.What == what)) : new(0.6f, 0, 0.6f)));
+        return s;
+        Vector3 By(Hoard h)
+        {
+            for (int k = 0; k < 72; k++)
+            {
+                float a = k * MathF.Tau / 24, r = h.Thick + 0.55f + k / 24 * 0.2f;
+                var p = new Vector2(h.At.X + MathF.Cos(a) * r, h.At.Z + MathF.Sin(a) * r);
+                if (s.Holds(p, 0.2f) && s.PushOut(p, PlayerBody.BodyRadius) == p) return new(p.X, 0, p.Y);
+            }
+            return default;
+        }
+    }
 
     public void StageFire() => Island.Burning = FireMost;
 

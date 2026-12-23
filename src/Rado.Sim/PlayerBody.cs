@@ -13,7 +13,8 @@ public sealed class PlayerBody(World world)
     const float WalkSpeed = 2.4f, SwimSpeed = 1.9f, DiveSpeed = 2.4f, JumpSpeed = 3.4f;
     /// <summary>Quicker after the right meal, slower with an animal in the arms.</summary>
     float Pace => (world.Survival.Perk == Perk.Swift ? 1.25f : 1) * (world.HandsFull ? 0.82f : 1);
-    const float FeetRadius = 0.12f, BodyRadius = 0.2f, HullBottom = -0.75f, HullMargin = 0.22f, ClimbReach = 0.95f;
+    const float FeetRadius = 0.12f, HullBottom = -0.75f, HullMargin = 0.22f, ClimbReach = 0.95f;
+    internal const float BodyRadius = 0.2f;
 
     public bool Swimming { get; internal set; }
     /// <summary>Feet, raft-local. Meaningful on deck or in the air.</summary>
@@ -27,7 +28,11 @@ public sealed class PlayerBody(World world)
 
     /// <summary>On foot on the island, or wading. Then Head is the eye position, and Velocity the walking speed.</summary>
     public bool Ashore { get; internal set; }
-    public bool Aboard => !Swimming && !Ashore;
+    /// <summary>On somebody else's raft: Feet are in its frame then, and Head is the eye position.</summary>
+    public Stray? Guest { get; internal set; }
+    public bool Aboard => !Swimming && !Ashore && Guest == null;
+    /// <summary>On a deck, ours or not.</summary>
+    public bool OnPlanks => !Swimming && !Ashore;
     /// <summary>In creative play. Head leads, and Feet follow in the frame of the raft: one builds from the air.</summary>
     public bool Flying { get; private set; }
     /// <summary>The raft carries the body along.</summary>
@@ -60,7 +65,7 @@ public sealed class PlayerBody(World world)
         _up = i.Up;
         if (Flying ? again || !world.Free : again && world.Free && Submersion < 0.6f) { TakeWing(!Flying); _sinceUp = 9; }
         if (Flying) { Fly(dt, i, view); return; }
-        if (Swimming) Swim(dt, i, view); else if (Ashore) Stroll(dt, i, view); else Walk(dt, i, view);
+        if (Swimming) Swim(dt, i, view); else if (Ashore) Stroll(dt, i, view); else if (Guest is { } host) Visit(dt, i, view, host); else Walk(dt, i, view);
     }
 
     // --- Air ------------------------------------------------------------------------------------
@@ -73,7 +78,7 @@ public sealed class PlayerBody(World world)
         if (on)
         {
             Head = Eyes + Vector3.UnitY * (Swimming ? 0.6f : 0);
-            (Flying, Swimming, Ashore, Rungs, InWater, FallSpeed, Velocity) = (true, false, false, null, 0, 0, Vector3.Zero);
+            (Flying, Swimming, Ashore, Guest, Rungs, InWater, FallSpeed, Velocity) = (true, false, false, null, null, 0, 0, Vector3.Zero);
             return;
         }
         (Flying, FallSpeed, Velocity) = (false, 0, Vector3.Zero);
@@ -103,6 +108,7 @@ public sealed class PlayerBody(World world)
             (Flying, FallSpeed, Feet) = (false, 0, Feet with { Y = floor });
             return;
         }
+        if (Velocity.Y < 0 && Under(Ground) is { } host) { Board(host, Ground); return; }
         float land = world.Island.HeightAt(Head.X, Head.Z), sea = world.Waves.HeightAt(Head.X, Head.Z, world.WaveTime);
         if (land > -WadeIn)
         {
@@ -158,8 +164,9 @@ public sealed class PlayerBody(World world)
             }
         }
         Feet = new Vector3(x, y, z);
-        if (y >= -0.05f) return;
         var feet = world.Raft.LocalToWorld(Feet);
+        if (FallSpeed < 0 && Under(feet) is { } host) { Board(host, feet); return; }
+        if (y >= -0.05f) return;
         float land = world.Island.HeightAt(feet.X, feet.Z);
         if (land > -WadeIn)
         {
@@ -247,6 +254,94 @@ public sealed class PlayerBody(World world)
             if (world.Raft.GroundAt(x + MathF.Cos(a) * FeetRadius, z + MathF.Sin(a) * FeetRadius, Feet.Y) is not { } g || g < Feet.Y - 0.6f) return false;
         }
         return true;
+    }
+
+    // --- Somebody else's raft -------------------------------------------------------------------
+
+    /// <summary>The abandoned raft these feet are coming down on.</summary>
+    Stray? Under(Vector3 feet)
+    {
+        foreach (var s in world.Strays.Close) if (s.DeckAt(feet.X, feet.Z) is { } deck && feet.Y <= deck + 0.02f && feet.Y > deck - 0.4f) return s;
+        return null;
+    }
+
+    /// <summary>The abandoned raft a swimmer can pull themselves up on.</summary>
+    public Stray? Beside => !Swimming || Submersion >= 0.7f ? null
+        : world.Strays.Close.FirstOrDefault(s => Vector2.Distance(new(Head.X, Head.Z), s.Centre) < s.Radius + 1 && s.ToLocal(Head) is var h && s.From(new(h.X, h.Z)).distance < ClimbReach);
+
+    /// <summary>Onto its deck, both feet on the planks.</summary>
+    internal void Board(Stray s, Vector3 feet)
+    {
+        var l = s.ToLocal(feet);
+        var p = Inside(s, new(l.X, l.Z));
+        if (s.PushOut(p, BodyRadius) is var free && s.Holds(free)) p = free;
+        (Guest, Swimming, Ashore, Flying, Rungs, InWater, FallSpeed, Velocity) = (s, false, false, false, null, 0, 0, Vector3.Zero);
+        Feet = new(p.X, 0, p.Y);
+        Head = s.ToWorld(Feet) + Vector3.UnitY * EyeHeight;
+        world.Hook.Recall();
+        world.Events.Enqueue(new(GameEventKind.CameAboard, Count: (int)s.Kind));
+    }
+
+    static Vector2 Inside(Stray s, Vector2 p)
+    {
+        for (int k = 0; k < 40 && !s.Holds(p); k++) p += (s.Squares.MinBy(q => q.From(p).distance).ToLocal() - p) * 0.12f;
+        return p;
+    }
+
+    /// <summary>As on our own deck: the edge stops the feet, and only a jump leaves it, for the water or for the raft beside it.</summary>
+    void Visit(float dt, in Intents i, Vector2 view, Stray s)
+    {
+        var at = new Vector2(Feet.X, Feet.Z);
+        bool grounded = FallSpeed <= 0 && Feet.Y <= 0.02f && s.Holds(at);
+        if (i.Up && grounded) (FallSpeed, grounded) = (JumpSpeed, false);
+        var fwd = Vector3.Transform(new Vector3(view.X, 0, view.Y), Quaternion.Inverse(s.Rotation));
+        var f = Vector2.Normalize(new Vector2(fwd.X, fwd.Z));
+        var wish = f * i.Move.Y + new Vector2(-f.Y, f.X) * i.Move.X;
+        if (wish.LengthSquared() > 1) wish = Vector2.Normalize(wish);
+        wish *= WalkSpeed * Pace * dt;
+        var p = at;
+        if (!grounded || s.Holds(p with { X = p.X + wish.X })) p.X += wish.X;
+        if (!grounded || s.Holds(p with { Y = p.Y + wish.Y })) p.Y += wish.Y;
+        if (s.PushOut(p, BodyRadius) is var free && free != p) p = !grounded || s.Holds(free) ? free : at;
+        float y = 0;
+        if (grounded) FallSpeed = 0;
+        else
+        {
+            FallSpeed -= 9.81f * dt;
+            y = Feet.Y + FallSpeed * dt;
+            if (y <= 0 && Feet.Y > -0.05f && s.From(p).distance <= 0) (p, y, FallSpeed) = (Inside(s, p), 0, 0);
+        }
+        Feet = new(p.X, y, p.Y);
+        var feet = s.ToWorld(Feet);
+        Velocity = Vector3.Zero;
+        Head = feet + Vector3.UnitY * EyeHeight;
+        if (FallSpeed >= 0) return;
+        var l = world.Raft.WorldToLocal(feet);
+        if (world.Raft.GroundAt(l.X, l.Z, l.Y + 0.35f, 0.05f) is { } floor && l.Y <= floor + 0.02f)
+        {
+            float speed = FallSpeed;
+            PutOnDeck(new(l.X, l.Z));
+            (Feet, FallSpeed) = (Feet with { Y = floor }, speed);
+            world.Events.Enqueue(new(GameEventKind.ClimbedAboard));
+            return;
+        }
+        if (feet.Y + 0.7f > world.Waves.HeightAt(feet.X, feet.Z, world.WaveTime)) return;
+        (Guest, Swimming, InWater, Velocity) = (null, true, 0, new Vector3(0, FallSpeed * 0.7f, 0));
+        world.Hook.Recall();
+        world.Events.Enqueue(new(GameEventKind.Splash));
+    }
+
+    /// <summary>A swimmer slides along its side, or passes underneath.</summary>
+    Vector3 Around(Stray s, Vector3 next)
+    {
+        const float under = -0.5f;
+        if (Vector2.Distance(new(next.X, next.Z), s.Centre) > s.Radius + 1) return next;
+        var l = s.ToLocal(next);
+        var p = new Vector2(l.X, l.Z);
+        if (l.Y < under || s.From(p).distance > HullMargin) return next;
+        if (s.ToLocal(Head).Y < under + 0.05f) return s.ToWorld(l with { Y = under - 0.01f });
+        for (int k = 0; k < 60 && s.From(p) is var (d, away) && d <= HullMargin; k++) p += away * 0.05f;
+        return s.ToWorld(new(p.X, l.Y, p.Y));
     }
 
     // --- Island ---------------------------------------------------------------------------------
@@ -342,6 +437,7 @@ public sealed class PlayerBody(World world)
         InWater += dt;
         if (i.Up && CanClimb) { ClimbOut(); return; }
         float sub = Submersion;
+        if (i.Up && Beside is { } deck) { Board(deck, Head); return; }
         float pitch = Math.Clamp(i.LookY, -1, 1);
         // Near the surface, looking slightly down does not dive: the swimmer keeps the head out.
         bool surface = sub < 0.5f && pitch > -0.45f && !i.Down;
@@ -360,7 +456,9 @@ public sealed class PlayerBody(World world)
         float top = world.Waves.HeightAt(next.X, next.Z, world.WaveTime) + 0.2f, bottom = world.GroundAt(next.X, next.Z) + 0.45f;
         next.Y = Math.Clamp(next.Y, bottom, MathF.Max(bottom, top));
         next = world.Crags.Collide(world.Wrecks.Collide(Head, next), 0.35f);
-        Head = AvoidHull(next);
+        next = AvoidHull(next);
+        foreach (var s in world.Strays.Close) next = Around(s, next);
+        Head = next;
         float land = world.Island.HeightAt(Head.X, Head.Z);
         if (land > -WadeIn) Land(new Vector3(Head.X, land, Head.Z));
     }
@@ -404,12 +502,12 @@ public sealed class PlayerBody(World world)
 
     public void PutOnDeck(Vector2 p)
     {
-        (Swimming, Ashore, Flying, InWater, FallSpeed, Velocity, Rungs) = (false, false, false, 0, 0, Vector3.Zero, null);
+        (Swimming, Ashore, Guest, Flying, InWater, FallSpeed, Velocity, Rungs) = (false, false, null, false, 0, 0, Vector3.Zero, null);
         Feet = new Vector3(p.X, 0, p.Y);
     }
 
     /// <summary>After a tile is lost under the feet, gravity does the rest; nothing to do here.</summary>
-    internal SaveData.PlayerData Save() => new(Swimming, Ashore, Feet, FallSpeed, Head, Velocity, InWater);
+    internal SaveData.PlayerData Save() => new(Swimming, Ashore, Guest != null, Feet, FallSpeed, Head, Velocity, InWater);
 
     internal void Load(SaveData.PlayerData d) =>
         (Swimming, Ashore, Feet, FallSpeed, Head, Velocity, InWater) = (d.Swimming, d.Ashore, d.Feet, d.FallSpeed, d.Head, d.Velocity, d.InWater);

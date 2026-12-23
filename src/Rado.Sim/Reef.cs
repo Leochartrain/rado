@@ -72,10 +72,11 @@ public sealed class Reef(int salt)
         return best;
     }
 
-    internal void Take(long id, Vector2 at)
+    /// <summary>dry: opened on deck, not gathered on the bottom.</summary>
+    internal void Take(long id, Vector2 at, bool dry = false)
     {
         _taken[id] = at;
-        Gathered++;
+        if (!dry) Gathered++;
         Version++;
     }
 

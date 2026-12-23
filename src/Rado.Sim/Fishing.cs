@@ -65,7 +65,7 @@ public sealed class Fishing(World world)
     internal void Step(float dt)
     {
         if (State == LineState.In) return;
-        var c = world.Player.Ashore ? Vector2.Zero : world.Raft.Velocity; // towed
+        var c = world.Player.Aboard ? world.Raft.Velocity : Vector2.Zero; // towed
         Float += new Vector3(c.X, 0, c.Y) * dt;
         Float = Float with { Y = world.Waves.HeightAt(Float.X, Float.Z, world.WaveTime) - (State == LineState.Biting ? 0.22f : 0) };
         var to = Float - world.Player.Eyes;

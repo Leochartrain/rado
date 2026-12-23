@@ -222,10 +222,11 @@ Demande de Léo (appel vocal) : s'inspirer fortement de Raft, avec la direction 
 | Machine à vapeur et barre à roue : le radeau tourne, avance contre le vent et brûle des planches ; la barre seule conduit les voiles | ADR 0015, `Raft.Steering` |
 | Chasse : sangliers des îles sauvages (ils chargent tout droit), arc, flèches de pierre et de fer, gilet de cuir, ragoût qui rend costaud | `Archery`, `LandLife.StepBoar`, `HuntTests` |
 | Élevage : poules sur les îles, filet à lancer, bête portée dans les bras, bac à herbe (elles y vont seules), lait, œufs, omelette qui porte chance ; dix bêtes au plus, elles ne meurent jamais de faim | `Herd`, `LandLife.Snare`, `HerdTests` |
+| Radeaux abandonnés : quatre sortes (pêcheur, jardinier, marin, bricoleur), un dans plus d'un carré de mer sur deux, entre les îles ; on y monte, on les fouille (caisses, malle, tonneaux), le carnet de bord apprend une recette ; vidé et hors de vue, il coule et un autre prend sa place ; des mouettes tournent au-dessus | `Strays`, `PlayerBody.Visit`, `StraysView`, `Weld`, `StrayTests` |
 | Trois modes de jeu dans le menu pause : survie, paisible, créatif (gratuit, vol en appuyant deux fois sur saut) | `World.Mode`, `PlayerBody.Fly` |
 
-Sauvegarde version 19, versions 1 à 18 encore lues.
+Sauvegarde version 20, versions 1 à 19 encore lues.
 
-**Outils de mise en scène ajoutés** : `--mode=Creative`, `--fly=x:y:z`, `--steer=degrés:allure`, `--near=Boar:Charge:6` (avec `--wild` et `--island=20,5`), `--herd=x:z[:hungry]`, `--arms=Goat`, `--novice` (rien d'étudié), `--deck=5x3`, `--place=Pot@2:0:90`, `--placing=Chair:45`, `--stand=1:0`, `--hut`, `--busy=FishStew`, `--eat=SharkRoast`, `--eye=x:y:z --eyeto=x:y:z`.
+**Outils de mise en scène ajoutés** : `--mode=Creative`, `--fly=x:y:z`, `--steer=degrés:allure`, `--near=Boar:Charge:6` (avec `--wild` et `--island=20,5`), `--herd=x:z[:hungry]`, `--stray=Fisher[:aboard|Crate|Trunk|Barrel|Logbook|swim]`, `--arms=Goat`, `--novice` (rien d'étudié), `--deck=5x3`, `--place=Pot@2:0:90`, `--placing=Chair:45`, `--stand=1:0`, `--hut`, `--busy=FishStew`, `--eat=SharkRoast`, `--eye=x:y:z --eyeto=x:y:z`.
 
-**Reste à faire** : radeaux abandonnés, récepteur radio, fondations triangulaires, peinture, objets accrochés aux murs.
+**Reste à faire** : récepteur radio, fondations triangulaires, peinture, objets accrochés aux murs.

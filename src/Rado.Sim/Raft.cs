@@ -104,6 +104,30 @@ public sealed partial class Raft
         if (inward < 0) Velocity -= to * inward;
     }
 
+    /// <summary>Side by side with a moored raft: neither goes under the other. Ours gives way, and slides along to the nearer end.</summary>
+    internal void Rub(Stray other)
+    {
+        const float gap = Square.Half + 0.2f;
+        var off = new Vector2(Position.X, Position.Z) - other.Centre;
+        if (off.Length() > Radius + other.Radius + 1) return;
+        (float deep, Vector2 way) worst = (0, default);
+        foreach (var s in other.Squares)
+        {
+            var l = WorldToLocal(other.ToWorld(new(s.ToLocal().X, 0, s.ToLocal().Y)));
+            foreach (var mine in Tiles.Keys)
+                if (mine.From(new(l.X, l.Z)) is var (d, away) && gap - d > worst.deep) worst = (gap - d, away);
+        }
+        if (worst.deep <= 0) return;
+        var w = Vector3.Transform(new Vector3(worst.way.X, 0, worst.way.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw));
+        var toward = new Vector2(w.X, w.Z);
+        Position -= w * MathF.Min(worst.deep, 0.04f);
+        float inward = Vector2.Dot(Velocity, toward);
+        if (inward > 0) Velocity -= toward * inward;
+        if (Held || Anchored) return;
+        var along = new Vector2(-toward.Y, toward.X);
+        Velocity += along * (Vector2.Dot(off, along) >= 0 ? 1 : -1) * 0.015f;
+    }
+
     Vector3 _smoothedNormal = Vector3.UnitY;
 
     public Raft()

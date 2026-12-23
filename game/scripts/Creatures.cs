@@ -146,6 +146,7 @@ public partial class AnimalsView : Node3D
     {
         Curtain();
         SyncLand(w, dt);
+        SyncWatch(w, dt);
         foreach (var a in w.Fauna.Animals)
         {
             if (LandLife.Lives(a.Kind)) continue;

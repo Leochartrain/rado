@@ -24,6 +24,7 @@ public partial class Main : Node3D
     readonly Dictionary<string, string> _args = [];
     RaftView _raft = null!;
     DebrisView _debris = null!;
+    StraysView _strays = null!;
     SharkView _shark = null!;
     ReefView _reef = null!;
     AnimalsView _animals = null!;
@@ -115,6 +116,20 @@ public partial class Main : Node3D
             if (_args.TryGetValue("place", out var all)) foreach (var name in all.Split(',')) Place(name);
             if (_args.ContainsKey("busy")) StageWork();
             // --herd=x:z[:hungry]: goats, hens and eggs around that place of the deck.
+            // --stray=Fisher[:aboard|Crate|Trunk|Barrel|Logbook|swim]: beside an abandoned raft of that kind, or on it, before that, or in the water between.
+            if (_args.TryGetValue("stray", out var lost))
+            {
+                var m = lost.Split(':');
+                Stash? before = m.Length > 1 && Enum.TryParse<Stash>(m[1], out var stash) ? stash : null;
+                var there = _world.StageStray(Enum.TryParse<StrayKind>(m[0], out var who) ? who : null, m.Length > 1 && m[1] != "swim", before);
+                if (lost.EndsWith("swim")) _world.StageSwimmer(ArgF("swim", 0), -_world.Raft.Radius - 1);
+                if (before != null)
+                {
+                    var to = N.Vector3.Normalize(there.ToWorld(there.Hoards.First(h => h.What == before).Middle) - _world.Player.Head);
+                    (_yaw, _pitch) = (Mathf.Atan2(-to.X, -to.Z), Mathf.Asin(to.Y));
+                    if (_args.ContainsKey("use")) GetTree().CreateTimer(ArgF("at", 3) - 1).Timeout += () => _world.Use();
+                }
+            }
             if (_args.TryGetValue("herd", out var farm)) { var m = farm.Split(':'); _world.StageHerd(new(m[0].ToFloat(), 0, m[1].ToFloat()), m.Length > 2); }
             if (_args.TryGetValue("eat", out var dish)) { var meal = Enum.Parse<Item>(dish); _world.Inventory.Add(meal); if (_world.Inventory.Grab(meal)) _world.Consume(_world.Inventory, _world.Inventory.Hand); }
             if (_args.TryGetValue("steer", out var course)) _world.StageHeading(course.Split(':')[0].ToFloat(), course.Split(':')[1].ToInt());
@@ -130,6 +145,7 @@ public partial class Main : Node3D
         AddChild(_shoals = new ShoalsView());
         AddChild(_island = new IslandsView());
         AddChild(_raft = new RaftView());
+        AddChild(_strays = new StraysView());
         AddChild(_debris = new DebrisView());
         AddChild(_shark = new SharkView());
         AddChild(_animals = new AnimalsView());
@@ -489,7 +505,7 @@ public partial class Main : Node3D
         bool rod = _tool == Tool.Rod && _world.Fishing.State == LineState.In, bow = _tool == Tool.Bow && _nockIn <= 0 && _world.Archery.Nocked != null, net = _tool == Tool.Net && _nockIn <= 0;
         if (_tool != Tool.Hook && !rod && !bow && !net || !Playing || _world.Player.Swimming || _world.HandsFull || _placing != null) { _charging = false; _charge = 0; }
         if (!held) _waitRelease = false;
-        bool press = held && !_waitRelease && _placing == null && !_world.HandsFull && (_tool == Tool.Hook && _world.Player.Aboard || (rod || bow || net) && !_world.Player.Swimming);
+        bool press = held && !_waitRelease && _placing == null && !_world.HandsFull && (_tool == Tool.Hook && _world.Player.OnPlanks || (rod || bow || net) && !_world.Player.Swimming);
         bool reel = false;
         if (_args.ContainsKey("demo")) reel = Bot();
         else if (_world.Hook.State == HookState.Idle)
@@ -538,6 +554,13 @@ public partial class Main : Node3D
             strides = true;
             if ((int)was != (int)_step) _sounds.Play(player.Ground.Y < 0.05f ? "wade" : _world.Island.Inland(player.Ground.X, player.Ground.Z) > 9 ? "leaves" : "sand", -20);
         }
+        else if (player.Guest != null && player.FallSpeed == 0 && new Vector2(player.Head.X - wasAt.X, player.Head.Z - wasAt.Z).Length() is > 0.012f and var strode)
+        {
+            float was = _step;
+            _step += strode / 1.25f;
+            strides = true;
+            if ((int)was != (int)_step) _sounds.Play("wood", -24);
+        }
         else if (player.Carried && player.FallSpeed == 0 && move != Vector2.Zero && (player.Rungs != null ? Mathf.Abs(player.Feet.Y - high) : N.Vector2.Distance(before, player.OnRaft)) > 0.01f)
         {
             float was = _step;
@@ -549,6 +572,7 @@ public partial class Main : Node3D
         _reeling = reel;
         _sounds.Reel(reel, Mathf.Min(1, _world.Hook.Caught.Count * 0.2f));
         _raft.Sync(_world, (float)_elapsed, _hud.Store);
+        _strays.Sync(_world);
         _debris.Sync(_world);
         _shark.Sync(_world.Shark, (float)delta);
         Bleed(false);
@@ -556,10 +580,14 @@ public partial class Main : Node3D
         _animals.SyncHerd(_world, _raft, _lap, (float)delta);
         _arrows.Sync(_world);
         if (player.Carried == _wasOff) ChangeElement();
+        else if (player.Guest != _host) _eyeShift = _cam.GlobalPosition.DistanceTo(player.Eyes.G()) < 4 ? _cam.GlobalPosition - player.Eyes.G() : Vector3.Zero;
+        _host = player.Guest;
         LandSounds((float)delta);
     }
 
     float _walk, _falling, _dip, _grab, _chip, _wasYaw;
+    Stray? _host;
+    readonly HashSet<long> _greeted = [];
     bool _striding;
     Vector2 _drag;
 
@@ -724,6 +752,9 @@ public partial class Main : Node3D
             case GameEventKind.SharkComes or GameEventKind.SharkStalks: _sounds.Play("dread", 0); break;
             case GameEventKind.TileLost: _sounds.Play("snap", 0); break;
             case GameEventKind.CacheOpened: _sounds.Play("wood", 0); break;
+            case GameEventKind.CameAboard: _sounds.Play("wood", -6); if (_world.Player.Guest is { } old && _greeted.Add(old.Id)) _hud.Say(T("stray." + old.Kind), 6); return;
+            case GameEventKind.StashOpened: _sounds.Play("wood", 0); return;
+            case GameEventKind.LogRead: _sounds.Play("leaves", -6); _hud.Read(T($"log.{(StrayKind)e.Count}.{1 + ((_world.Player.Guest?.Id ?? 0) >> 8 ^ (_world.Player.Guest?.Id ?? 0) >> 28 ^ (_world.Player.Guest?.Id ?? 0) >> 47) % 3}"), T("log.foot")); return;
             case GameEventKind.WhalePasses: _sounds.Play("whale", 0); break;
             case GameEventKind.SharkLost: break;
             case GameEventKind.Stung: _sounds.Play("hurt", -6); _hud.Hurt(); _kick = 0.6f; break;
@@ -1097,6 +1128,7 @@ public partial class Main : Node3D
     {
         if (_world.Wheel != null) return WheelHint();
         if (_world.Player.CanClimb) return T("hint.climb");
+        if (_world.Player.Beside != null) return T("hint.board");
         if ((_tool == Tool.Hammer || _placing != null) && _world.Player.Aboard) return HammerHint();
         if (_tool == Tool.Rod && !_world.Player.Swimming)
         {
@@ -1125,7 +1157,7 @@ public partial class Main : Node3D
         if (r.Gull != null) return T("hint.gull", r.Gull.Fed);
         if (r.Fixture is { } thing) return StationHint(thing);
         if (r.Net is { } net) return T("net.empty", _world.Raft.Tiles[net].Caught.Count, Tile.NetRoom);
-        if (r.Cache != null) return T("hint.cache");
+        if (r.Cache is { } cache) return T(_world.HoardOf(cache) is var (_, hoard) ? "hint.stash." + hoard.What : "hint.cache");
         if (r.Node is { } node) return Gather(node.Item);
         var debris = r.Debris;
         if (debris is { Shark: { } dead }) return T("hint.carve", T("shark." + dead).ToLowerInvariant());

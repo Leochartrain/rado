@@ -575,6 +575,27 @@ public partial class Main
         Check("holding [E] takes it in the arms", _world.Herd.Arms != null && _lap.Visible && BareHands);
         await Tap(Key.E); await Wait(0.1);
         Check("[E] sets it down", _world.Herd.Arms == null && !_lap.Visible);
+
+        // Somebody else's raft: a crate, the logbook, then overboard and back.
+        var lost = _world.StageStray(null, true, Stash.Crate);
+        void Face(N.Vector3 at) { var to = (at - player.Head).G().Normalized(); (_yaw, _pitch) = (Mathf.Atan2(-to.X, -to.Z), Mathf.Asin(to.Y)); }
+        int box = lost.Hoards.ToList().FindIndex(h => h.What == Stash.Crate), log = lost.Hoards.ToList().FindIndex(h => h.What == Stash.Logbook);
+        await Wait(0.1); Face(lost.ToWorld(lost.Hoards[box].Middle)); await Wait(0.2);
+        Check("a hint shows the crate of an abandoned raft", player.Guest == lost && Hint() == T("hint.stash.Crate"));
+        Hold(Key.E, true); await Wait(1.4); Hold(Key.E, false); await Wait(0.1);
+        Check("holding [E] empties it", _world.Reef.IsTaken(lost.HoardId(box)));
+        _world.StageStray(lost.Kind, true, Stash.Logbook); await Wait(0.1); Face(lost.ToWorld(lost.Hoards[log].Middle)); await Wait(0.2);
+        await Tap(Key.E); await Wait(0.2);
+        Check("[E] opens its logbook", _hud.Reading && _world.Reef.IsTaken(lost.HoardId(log)));
+        _pitch = 0;
+        Hold(Key.W, true); Hold(Key.Space, true);
+        for (int i = 0; i < 100 && !player.Swimming; i++) await Wait(0.05);
+        Hold(Key.W, false); Hold(Key.Space, false);
+        Check("jumping leaves it for the water", player.Swimming && player.Guest == null && !_hud.Reading);
+        Hold(Key.W, true); Hold(Key.Space, true);
+        for (int i = 0; i < 160 && player.Guest == null; i++) { Face(lost.Position); _pitch = 0; await Wait(0.05); }
+        Hold(Key.W, false); Hold(Key.Space, false);
+        Check("[Space] beside it climbs back on it", player.Guest == lost);
         player.PutOnDeck(default);
         await Wait(0.3);
 

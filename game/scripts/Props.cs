@@ -113,14 +113,18 @@ public static class Props
     /// <summary>The big one: a flat lid, iron straps, corners of iron.</summary>
     static void Trunk(Node3D n)
     {
-        for (int k = 0; k < 4; k++) Mats.Part(n, Mats.Box(1.16f, 0.128f, 0.62f), Wood[k % 3], new Vector3(0, 0.104f + k * 0.131f, 0));
+        for (int k = 0; k < 4; k++)
+        {
+            foreach (float z in new[] { -0.29f, 0.29f }) Mats.Part(n, Mats.Box(1.16f, 0.128f, 0.04f), Wood[k % 3], new Vector3(0, 0.104f + k * 0.131f, z));
+            foreach (float x in new[] { -0.56f, 0.56f }) Mats.Part(n, Mats.Box(0.04f, 0.128f, 0.54f), Wood[(k + 1) % 3], new Vector3(x, 0.104f + k * 0.131f, 0));
+        }
         Mats.Part(n, Mats.Box(1.20f, 0.04f, 0.66f), Wood[1], new Vector3(0, 0.02f, 0));
         var lid = Child(n, "Lid");
         lid.Position = new Vector3(0, 0.56f, -0.32f);
         for (int k = 0; k < 5; k++) Mats.Part(lid, Mats.Box(1.22f, 0.055f, 0.126f), Wood[(k + 1) % 3], new Vector3(0, 0.028f + (k is 0 or 4 ? 0 : 0.008f), 0.064f + k * 0.13f));
         foreach (float x in new[] { -0.40f, 0.40f })
         {
-            Mats.Part(n, Mats.Box(0.07f, 0.55f, 0.64f), Mats.Iron, new Vector3(x, 0.283f, 0));
+            foreach (float z in new[] { -0.315f, 0.315f }) Mats.Part(n, Mats.Box(0.07f, 0.55f, 0.012f), Mats.Iron, new Vector3(x, 0.283f, z));
             Mats.Part(lid, Mats.Box(0.07f, 0.075f, 0.668f), Mats.Iron, new Vector3(x, 0.034f, 0.324f));
         }
         foreach (float x in new[] { -0.585f, 0.585f }) foreach (float z in new[] { -0.31f, 0.31f }) foreach (float y in new[] { 0.07f, 0.52f }) Mats.Part(n, Mats.Box(0.07f, 0.09f, 0.07f), Mats.Iron, new Vector3(x, y, z));
@@ -773,6 +777,8 @@ public static class Props
     }
 
     internal static StandardMaterial3D Hay => Straw;
+    /// <summary>A dried fish, by the tail.</summary>
+    internal static void Hang(Node3D n, float size, Vector3 pos, float yaw) => Scaled(n, Sardine, Cooked, size, pos, new Vector3(-90, yaw, 0));
     static readonly Mesh Puddle = Shapes.Lump(31, 0.55f, new Vector3(1, 0.35f, 1), 24);
     static readonly StandardMaterial3D Grass = new() { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.8f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
     static Mesh? _turf;
