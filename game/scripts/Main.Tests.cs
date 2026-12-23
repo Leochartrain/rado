@@ -110,7 +110,7 @@ public partial class Main
         if (_args.ContainsKey("lit")) _world.StageFire();
     }
 
-    double _scripts;
+    double _scripts, _lastScript;
     int _probe = -1;
     double _probeIn, _probeSum;
     int _probeCount;
@@ -141,6 +141,13 @@ public partial class Main
     {
         if (_args.ContainsKey("probe") && _elapsed > 4) { Probe(delta); return; }
         if (_stageBeast != null && _elapsed > ArgF("at", 3) - 1.2f) StageBeast();
+        // --tow=metres per second,degrees: a voyage past the islands, to catch what makes the game stumble.
+        if (_args.TryGetValue("tow", out var tow) && _elapsed > 4)
+        {
+            var d = tow.Split(',').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            _world.Tow(new N.Vector2(Mathf.Cos(Mathf.DegToRad(d[1])), Mathf.Sin(Mathf.DegToRad(d[1]))) * d[0] * (float)delta);
+            if (delta > 0.020) GD.Print($"SLOW {delta * 1000:F0} ms at {_elapsed:F1} s, script {_lastScript:F1} ms, isle {Vector2.Zero.DistanceTo(new Vector2(_world.Island.Centre.X - _world.Raft.Position.X, _world.Island.Centre.Y - _world.Raft.Position.Z)):F0} m");
+        }
         if (_args.TryGetValue("bench", out _) && _elapsed > 4)
         {
             _frames.Add(delta * 1000);

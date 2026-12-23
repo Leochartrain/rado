@@ -178,6 +178,15 @@ Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras vi
   - Démarche : `Main.Gait`, calée sur la distance parcourue, réglage « Mouvement de la vue en marchant ».
   - Quatre requins (`SharkTraits`) : bleu, marteau, tigre, blanc. Un autre peut venir après une fuite de plus de 40 m. Quatre baleines (`Whales.cs`) : à bosse, cachalot, bleue, famille d'orques, avec leur souffle.
   - Sauvegarde version 8 : espèce du requin et de la baleine. Mise en scène : `--portrait=Tiger`, `--whale=Sperm`, `--shark=White`, `--beast=Iron --work`.
+- **Branche `phase-2-archipel`** (demande de Léo : plusieurs îles, aller où on veut, ressources qui reviennent, performances) :
+  - Archipel et trois modèles d'îles, repousse en s'éloignant, voile dans toutes les directions ([ADR 0011](adr/0011-archipel.md)).
+  - Carte marine (`Chart.cs`, touche V) : îles vues, noms, clic pour fixer un cap, repris sur la bande du haut. La bande s'affiche toujours ; l'objet Boussole y ajoute la terre la plus proche.
+  - La touche R oriente toutes les voiles depuis n'importe où à bord. Voile moins chère : 6 planches, 6 feuilles, 2 cordes.
+  - Les quatre requins viennent dès le premier jour, selon les eaux (`SharkTraits.Common`) : blanc au large profond, tigre près des îles, marteau sur les hauts-fonds.
+  - Résolution automatique (`Pace.cs`, réglage « Alléger l'image quand le jeu ralentit »).
+  - Mesures à 1080p : mer 103 → 117 img/s, au large de l'île 81 → 108, jungle 95 → 100. Traversée à 25 m/s devant plusieurs îles : 25 ms au pire, contre 150.
+  - Outils : `--probe` (coût de chaque élément pour la carte graphique), `--tow=vitesse,angle` avec `--bench` (à-coups en route), `--wild=Atoll|Volcano|Jungle`, `--menu=map`.
+  - Sauvegarde version 9, versions 1 à 8 encore lues.
 - **Sauvegarde version 7** (objectifs), versions 1 à 6 encore lues.
 
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)

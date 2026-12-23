@@ -70,22 +70,41 @@ public partial class AnimalsView : Node3D
     readonly Dictionary<int, Body> _bodies = [];
     sealed class Swimmer { public required Node3D Root; public List<ShaderMaterial> Skins = []; public Node3D[] Flippers = []; public WhaleKind Whale; public Vector3 Hole; public GpuParticles3D? Breath; public float Blow = 1; public float Phase, Yaw; }
     readonly Dictionary<int, Swimmer> _swimmers = [];
+    /// <summary>One of each kind: there is never more than one whale around.</summary>
+    readonly Dictionary<WhaleKind, Swimmer> _whales = [];
+
+    Swimmer NewWhale(WhaleKind kind)
+    {
+        var b = new Swimmer { Root = Whales.Of(kind, out var skins, out var hole), Skins = skins, Hole = hole, Whale = kind, Breath = Whales.Breath(kind) };
+        AddChild(b.Breath);
+        AddChild(b.Root);
+        return b;
+    }
+
+    int _curtain = 5;
+    /// <summary>All of them drawn for a few frames, too small to be seen, then put aside until their turn.</summary>
+    void Curtain()
+    {
+        if (_curtain == 0) return;
+        if (_whales.Count == 0) Rehearse();
+        _curtain--;
+        var cam = GetViewport().GetCamera3D();
+        foreach (var root in _spare.Select(s => s.Root).Concat(_whales.Values.Except(_swimmers.Values).Select(s => s.Root)))
+        {
+            root.Transform = new Transform3D(Basis.Identity.Scaled(Vector3.One * (_curtain > 0 ? 1e-3f : 1)), cam.GlobalPosition - cam.GlobalBasis.Z * 0.5f);
+            root.Visible = _curtain > 0;
+        }
+    }
 
     void SyncSwimmer(Animal a, float dt)
     {
         bool whale = a.Kind == AnimalKind.Whale;
         if (!_swimmers.TryGetValue(a.Id, out var b) || whale && b.Whale != a.Whale)
         {
-            b?.Root.QueueFree();
-            b?.Breath?.QueueFree();
-            if (whale)
-            {
-                b = new Swimmer { Root = Whales.Of(a.Whale, out var skins, out var hole), Skins = skins, Hole = hole, Whale = a.Whale, Breath = Whales.Breath(a.Whale) };
-                AddChild(b.Breath);
-            }
-            else b = new Swimmer { Root = SeaLife.Turtle(out var f), Flippers = f };
+            if (b != null) b.Root.Visible = false;
+            if (whale) b = _whales[a.Whale];
+            else { b = new Swimmer { Root = SeaLife.Turtle(out var f), Flippers = f }; AddChild(b.Root); }
             _swimmers[a.Id] = b;
-            AddChild(b.Root);
         }
         b.Root.Visible = a.State != AnimalState.Away;
         if (!b.Root.Visible) return;
@@ -114,6 +133,7 @@ public partial class AnimalsView : Node3D
 
     public void Sync(World w, float dt)
     {
+        Curtain();
         SyncLand(w, dt);
         foreach (var a in w.Fauna.Animals)
         {

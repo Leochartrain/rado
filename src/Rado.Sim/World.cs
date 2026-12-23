@@ -1234,6 +1234,8 @@ public sealed class World
     }
 
     /// <summary>The raft in front of the bay, this many metres from the waterline.</summary>
+    /// <summary>For measures: pulls the raft along.</summary>
+    public void Tow(Vector2 by) => Raft.Position += new Vector3(by.X, 0, by.Y);
     public void StageOffshore(float metres)
     {
         var p = Island.ToWorld(new Vector2(38 + metres, 0));

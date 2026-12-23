@@ -633,7 +633,8 @@ public partial class Main : Node3D
         _hud.Refresh(_world, _tool, hint, thing, _charging ? _charge : Mathf.Max(0, _removing), delta);
         var ahead = -_cam.GlobalBasis.Z;
         _hud.Compass.Refresh(_world, new(ahead.X, ahead.Z));
-        if (_frames.Count > 0) _scripts += System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+        _lastScript = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
+        if (_frames.Count > 0) _scripts += _lastScript;
         Automation(delta);
         if (_args.ContainsKey("selftest") && !_testing) { _testing = true; SelfTest(); }
     }

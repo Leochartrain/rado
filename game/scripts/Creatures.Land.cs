@@ -21,19 +21,38 @@ public partial class AnimalsView
         public Vector3 Up = Vector3.Up;
     }
     readonly Dictionary<int, Walker> _walkers = [];
+    /// <summary>Animals of the islands left behind, ready to live on the next one.</summary>
+    readonly List<Walker> _spare = [];
+
+    static Walker Born(AnimalKind kind, int id) => kind switch { AnimalKind.Goat => Goat(id), AnimalKind.Crab => Crab(id), _ => Parrot(id) };
+
+    /// <summary>Modelled once when the game starts: no hitch at the first landing, nor when a whale comes.</summary>
+    void Rehearse()
+    {
+        foreach (var (kind, n) in new[] { (AnimalKind.Goat, 4), (AnimalKind.Crab, 14), (AnimalKind.Parrot, 5) })
+            for (int i = 0; i < n; i++) { var b = Born(kind, i); AddChild(b.Root); _spare.Add(b); }
+        foreach (var kind in Enum.GetValues<WhaleKind>()) _whales[kind] = NewWhale(kind);
+    }
 
     void SyncLand(World w, float dt)
     {
-        foreach (int id in _walkers.Keys.Where(id => w.Fauna.Animals.All(a => a.Id != id || a.Kind != _walkers[id].Kind)).ToList()) { _walkers[id].Root.QueueFree(); _walkers.Remove(id); }
+        foreach (int id in _walkers.Keys.Where(id => w.Fauna.Animals.All(a => a.Id != id || a.Kind != _walkers[id].Kind)).ToList()) 
+        {
+            var gone = _walkers[id];
+            gone.Root.Visible = false;
+            _spare.Add(gone);
+            _walkers.Remove(id);
+        }
         foreach (var a in w.Fauna.Animals)
         {
             if (!LandLife.Lives(a.Kind)) continue;
             if (!_walkers.TryGetValue(a.Id, out var b))
             {
-                b = _walkers[a.Id] = a.Kind switch { AnimalKind.Goat => Goat(a.Id), AnimalKind.Crab => Crab(a.Id), _ => Parrot(a.Id) };
+                b = _spare.Find(s => s.Kind == a.Kind);
+                if (b != null) _spare.Remove(b); else { b = Born(a.Kind, a.Id); AddChild(b.Root); }
+                _walkers[a.Id] = b;
                 b.Yaw = a.Id * 2.4f;
                 b.Idle = a.Id * 1.7f;
-                AddChild(b.Root);
             }
             b.Root.Visible = a.State != AnimalState.Away;
             if (!b.Root.Visible) continue;

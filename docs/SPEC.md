@@ -56,7 +56,7 @@ Chaque système a ses règles dans `Rado.Sim` (C# pur, testé). Le client Godot 
 - **Plaque** = plancher + liaison (cordage, puis chevilles, puis ferrures) + flotteur (liège, tonnelet, verre soufflé). Chaque flotteur a un volume, une masse et une usure.
 - **Flottabilité** : calculée par plaque sur la surface Gerstner. Le centre de masse et le centre de poussée donnent le gîte et l'assiette. Un radeau mal chargé penche, et au-delà de 12° les objets non fixés glissent.
 - **Intégrité** : chaque liaison a des points de vie. La houle, les chocs et la Veilleuse les usent ; une liaison rompue détache la plaque, qui part au courant.
-- **Navigation** : une voile (vent), un gouvernail (cap relatif) et une ancre flottante (ralentit, stabilise) permettent de changer de veine, jamais de remonter un courant fort.
+- **Navigation** : une voile (vent), un gouvernail (cap relatif) et une ancre flottante (ralentit, stabilise) permettent de changer de veine. Une voile avance dans toutes les directions, lentement contre le vent : toute île visible peut être atteinte (ADR 0011).
 - **Repère** : le joueur et les objets posés vivent dans le repère du radeau (ADR 0004).
 
 ### 5.3 Grappin
@@ -118,6 +118,7 @@ Chaque animal **donne une information**. Le tableau du brief fait foi ; les règ
 
 ### 5.9 Îles et niveaux de la mer
 - **Six biomes** : granit et bruyère, salines, pinède noyée, ville en escaliers, cimetière de navires, îlot volcanique.
+- **Mer ouverte** : des îles de trois modèles (jungle, atoll, volcan) à des places fixes tirées de la graine, repérées sur une carte marine ; leurs ressources reviennent quand on s'éloigne (ADR 0011).
 - **Petites îles** générées à partir d'une graine (Terrain3D + éléments posés à la main), 30 à 120 m de diamètre.
 - **Sept Feux** faits à la main : six Feux, un par biome, plus le Feu-Mère, sous la tour de départ (voir la bible narrative).
 - **Sept niveaux de la mer** (0 = départ, 6 = après le dernier Feu). Chaque île est conçue et vérifiée à chaque niveau : `tools/capture` fait une image par niveau, et le contrôle refuse une île sans ces sept captures.

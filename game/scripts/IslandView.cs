@@ -116,6 +116,15 @@ public partial class IslandView(Landfall land) : Node3D
         return _work == null && (_ready || far >= NearIn);
     }
 
+    /// <summary>Everything at once and visible, whatever the distance: to have models, shaders and code ready before the first landing.</summary>
+    public void Rehearse()
+    {
+        _hurry = true;
+        foreach (var _ in Coarse()) { }
+        foreach (var _ in Detailed()) { }
+        if (_flames != null) _flames.Visible = true;
+    }
+
     void State(World w, float far, float time)
     {
         var isle = land.Isle;

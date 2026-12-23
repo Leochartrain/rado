@@ -1,5 +1,7 @@
 # ADR 0010 : une île à la fois, calculée puis dessinée
 
+> Le principe « une île à la fois » est remplacé par l'[ADR 0011](0011-archipel.md).
+
 **Décision.** Une seule île existe à un moment donné (`Island.cs`) : un centre, une orientation et une graine. Relief, arbres, choses à ramasser et campement s'en déduisent. La sauvegarde ne garde que ces trois valeurs et ce qui a été pris. La première est à 250 m dans le sens du vent, soit un peu plus de trois minutes de dérive ; quand elle est à 800 m derrière, la suivante attend 900 m plus loin.
 
 **Le relief n'existe qu'en C#.** Le client échantillonne `Island.HeightAt` dans un maillage. Contrairement au fond marin (ADR 0009), il n'y a pas de seconde formule dans un shader.
