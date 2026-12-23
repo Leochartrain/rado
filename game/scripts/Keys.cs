@@ -6,7 +6,7 @@ using Godot;
 namespace Rado.Client;
 
 /// <summary>Everything the player can bind to a key or a mouse button. Escape and the wheel stay fixed.</summary>
-public enum Act { Forward, Back, Left, Right, Up, Dive, Main, Second, Use, Turn, Remove, Bag, Help, Hook, Spear, Hammer, Paddle, Rod, Drink, Eat, Look }
+public enum Act { Forward, Back, Left, Right, Up, Dive, Main, Second, Use, Turn, Remove, Bag, Help, Hook, Spear, Hammer, Paddle, Rod, Drink, Eat, Look, Map }
 
 /// <summary>Key bindings, by physical position. Positive code: key; negative: mouse button.</summary>
 public static class Keys
@@ -17,14 +17,14 @@ public static class Keys
         [Act.Up] = (int)Key.Space, [Act.Dive] = (int)Key.Ctrl, [Act.Main] = -(int)MouseButton.Left, [Act.Second] = -(int)MouseButton.Right,
         [Act.Use] = (int)Key.E, [Act.Turn] = (int)Key.R, [Act.Remove] = (int)Key.X, [Act.Bag] = (int)Key.Tab, [Act.Help] = (int)Key.H,
         [Act.Hook] = (int)Key.Key1, [Act.Spear] = (int)Key.Key2, [Act.Hammer] = (int)Key.Key3, [Act.Paddle] = (int)Key.Key4,
-        [Act.Rod] = (int)Key.Key5, [Act.Drink] = (int)Key.Key6, [Act.Eat] = (int)Key.Key7, [Act.Look] = (int)Key.C,
+        [Act.Rod] = (int)Key.Key5, [Act.Drink] = (int)Key.Key6, [Act.Eat] = (int)Key.Key7, [Act.Look] = (int)Key.C, [Act.Map] = (int)Key.V,
     };
-    static readonly Dictionary<Act, int> Map = new(Defaults);
+    static readonly Dictionary<Act, int> Bound = new(Defaults);
 
-    public static int Code(Act a) => Map[a];
-    public static void Reset() { foreach (var (a, c) in Defaults) Map[a] = c; }
+    public static int Code(Act a) => Bound[a];
+    public static void Reset() { foreach (var (a, c) in Defaults) Bound[a] = c; }
 
-    public static bool Held(Act a) => Map[a] > 0 ? Input.IsPhysicalKeyPressed((Key)Map[a]) : Input.IsMouseButtonPressed((MouseButton)(-Map[a]));
+    public static bool Held(Act a) => Bound[a] > 0 ? Input.IsPhysicalKeyPressed((Key)Bound[a]) : Input.IsMouseButtonPressed((MouseButton)(-Bound[a]));
 
     /// <summary>The code of a press, 0 for anything that cannot be bound.</summary>
     public static int CodeOf(InputEvent e) => e switch
@@ -34,14 +34,14 @@ public static class Keys
         _ => 0,
     };
 
-    public static Act? Pressed(InputEvent e) => CodeOf(e) is var c and not 0 && Map.Any(m => m.Value == c) ? Map.First(m => m.Value == c).Key : null;
+    public static Act? Pressed(InputEvent e) => CodeOf(e) is var c and not 0 && Bound.Any(m => m.Value == c) ? Bound.First(m => m.Value == c).Key : null;
 
     /// <summary>An action already on that key takes the old one: nothing ever ends up unbound or doubled.</summary>
     public static void Bind(Act a, int code)
     {
         if (code == 0 || !Named(code)) return;
-        foreach (var other in Map.Where(m => m.Value == code).Select(m => m.Key).ToList()) Map[other] = Map[a];
-        Map[a] = code;
+        foreach (var other in Bound.Where(m => m.Value == code).Select(m => m.Key).ToList()) Bound[other] = Bound[a];
+        Bound[a] = code;
     }
 
     public static void Load(ConfigFile f)
@@ -51,13 +51,13 @@ public static class Keys
         // An action newer than the file takes its usual key, or a free one: the player's own choices stay.
         foreach (var (a, c) in Defaults)
             if (!read.ContainsKey(a)) read[a] = new[] { c, (int)Key.C, (int)Key.V, (int)Key.B, (int)Key.N, (int)Key.G, (int)Key.F, (int)Key.T }.Concat(Defaults.Values).First(k => !read.ContainsValue(k));
-        if (read.Values.Distinct().Count() == read.Count && read.Values.All(Named)) foreach (var (a, c) in read) Map[a] = c;
+        if (read.Values.Distinct().Count() == read.Count && read.Values.All(Named)) foreach (var (a, c) in read) Bound[a] = c;
     }
-    public static void Save(ConfigFile f) { foreach (var (a, c) in Map) f.SetValue("keys", a.ToString(), c); }
+    public static void Save(ConfigFile f) { foreach (var (a, c) in Bound) f.SetValue("keys", a.ToString(), c); }
 
     static bool Named(int code) => code < 0 ? -code is 1 or 2 or 3 or 8 or 9 : code != 0 && code != (int)Key.Escape && OS.GetKeycodeString((Key)code) != "";
 
-    public static string Name(Act a) => Name(Map[a]);
+    public static string Name(Act a) => Name(Bound[a]);
 
     static string Name(int code)
     {

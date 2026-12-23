@@ -242,6 +242,15 @@ public partial class Main
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
         Check("clicking again brings it back", _world.Fishing.State == LineState.In);
 
+        // The chart.
+        await Tap(Key.V); await Wait(0.2);
+        Check("[V] opens the chart and frees the mouse", _hud.Chart.Visible && !Playing);
+        var spot = _hud.Chart.Size * new Vector2(0.35f, 0.6f);
+        foreach (bool down in new[] { true, false }) { _hud.Chart._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = spot }); await Wait(0.05); }
+        Check("clicking on it sets a course", _world.Course is { } drawn && N.Vector2.Distance(drawn, new(player.Eyes.X, player.Eyes.Z)) > 50);
+        await Tap(Key.Escape);
+        Check("[Esc] closes the chart", !_hud.Chart.Visible && !_paused);
+
         // The raft: sail, rotation, dismantling, piece menu, paddle.
         int planks = _world.Inventory[Item.Plank];
         _pitch = -1.2f;

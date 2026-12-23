@@ -82,7 +82,7 @@ public static class Recipes
         Recipe.Still => [(Item.Plank, 5), (Item.Plastic, 6), (Item.Leaf, 3)],
         Recipe.Net => [(Item.Plank, 6), (Item.Rope, 6), (Item.Nail, 2)],
         Recipe.Streamer => [(Item.Plank, 2), (Item.Leaf, 2), (Item.Rope, 1)],
-        Recipe.Sail => [(Item.Plank, 9), (Item.Leaf, 8), (Item.Rope, 4)],
+        Recipe.Sail => [(Item.Plank, 6), (Item.Leaf, 6), (Item.Rope, 2)],
         Recipe.Anchor => [(Item.Plank, 3), (Item.Rope, 6), (Item.Stone, 5)],
         Recipe.Smelter => [(Item.Brick, 5), (Item.Plank, 4), (Item.Nail, 3)],
         Recipe.Lantern => [(Item.CopperIngot, 1), (Item.Glass, 1), (Item.Rope, 1)],

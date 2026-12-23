@@ -1,7 +1,7 @@
 namespace Rado.Sim;
 
 /// <summary>First steps offered to a new castaway, in order. Saved by name: rename with care.</summary>
-public enum Goal { Planks, Still, Spear, Bigger, Net, Grill, Sail, Dive, Desk, Hammock, Ashore, Chest, Hearth, Sleep, Explore }
+public enum Goal { Planks, Still, Sail, Spear, Bigger, Net, Grill, Dive, Desk, Hammock, Ashore, Chest, Hearth, Sleep, Explore }
 
 /// <summary>What has been achieved, in any order. They guide and never block anything.</summary>
 public sealed class Goals(World world)

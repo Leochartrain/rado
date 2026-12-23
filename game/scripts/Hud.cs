@@ -70,7 +70,8 @@ public partial class Hud : CanvasLayer
     public Button ButtonOf(Piece p) => _pieces[p].pick;
     public bool PiecesOpen { get => _pieceMenu.Visible; set { _pieceMenu.Visible = value; _studioFrames = 3; } }
     /// <summary>A window with buttons is open: the mouse is free.</summary>
-    public bool AnyOpen => InventoryOpen || PiecesOpen;
+    public bool AnyOpen => InventoryOpen || PiecesOpen || Chart.Visible;
+    public Chart Chart { get; } = new();
 
     /// <summary>Texts that name keys, after a change of bindings.</summary>
     public void ShowKeys()
@@ -144,7 +145,7 @@ public partial class Hud : CanvasLayer
         _goal.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _goal.CustomMinimumSize = new Vector2(320, 0);
 
-        Compass = new CompassStrip { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        Compass = new CompassStrip { MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(Compass);
         Place(Compass, Control.LayoutPreset.CenterTop, new Vector2(-240, 18), new Vector2(480, 68));
 
@@ -152,6 +153,7 @@ public partial class Hud : CanvasLayer
         BuildInventory(root);
         BuildPieces(root);
         ShowKeys();
+        root.AddChild(Chart);
     }
 
     // --- Hotbar ---------------------------------------------------------------------------------

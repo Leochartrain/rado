@@ -72,6 +72,7 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
             Check(body, "set.goals", s.ShowGoals, v => Set(() => s.ShowGoals = v));
             Check(body, "set.flashes", s.Flashes, v => Set(() => s.Flashes = v));
             Check(body, "set.fps", s.ShowFps, v => Set(() => s.ShowFps = v));
+            Check(body, "set.auto", s.AutoScale, v => Set(() => s.AutoScale = v));
             Slider(body, "set.scale", s.Scale, 0.5f, 1, 100, "%", v => Set(() => s.Scale = v));
             Slider(body, "set.fov", s.Fov, 60, 100, 1, "°", v => Set(() => s.Fov = v));
             Slider(body, "set.brightness", s.Brightness, 0.6f, 1.5f, 100, "%", v => Set(() => s.Brightness = v));

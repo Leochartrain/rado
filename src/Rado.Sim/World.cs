@@ -113,6 +113,8 @@ public sealed class World
     /// <summary>Islands drawn on the chart, in the order they were seen, and those walked on.</summary>
     public IReadOnlyList<long> Sighted => _sighted;
     public IReadOnlyList<long> Visited => _visited;
+    /// <summary>Those whose chest is open.</summary>
+    public IReadOnlyList<long> Emptied => _emptied;
     /// <summary>Where the player means to go, as marked on the chart.</summary>
     public Vector2? Course { get; set; }
     public Raft Raft { get; } = new();

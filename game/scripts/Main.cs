@@ -120,6 +120,7 @@ public partial class Main : Node3D
         _hud.PieceChosen += p => { _piece = p; Pieces(false); };
         _hud.ItemUsed += i => { if (i == Item.Water) _world.Drink(); else if (i == Item.Bait) _world.ThrowBait(); else _world.Eat(i); };
         _hud.StudyAsked += i => _world.Study(i);
+        _hud.Chart.Closed += () => OpenChart(false);
         AddChild(_menu = new PauseMenu(_settings));
         _menu.Resumed += () => Pause(false);
         _menu.Quit += Leave;
@@ -164,6 +165,7 @@ public partial class Main : Node3D
 
         switch (_args.GetValueOrDefault("menu"))
         {
+            case "map": _hud.Chart.Open(_world); if (_args.ContainsKey("course")) _world.Course = _world.Sea.Near(default, 900).Last().Centre; break;
             case "bag": _hud.InventoryOpen = true; if (_args.TryGetValue("recipe", out var shown)) _hud.ButtonOf(Enum.Parse<Recipe>(shown)); break;
             case "build": _tool = Tool.Hammer; break;
             case "pieces": _tool = Tool.Hammer; _hud.PiecesOpen = true; break;
@@ -187,12 +189,14 @@ public partial class Main : Node3D
     bool Automated => _args.ContainsKey("capture") || _args.ContainsKey("bench");
     float ArgF(string k, float d) => _args.TryGetValue(k, out var v) ? float.Parse(v, System.Globalization.CultureInfo.InvariantCulture) : d;
 
+    readonly Pace _pace = new();
+
     /// <summary>Settings to engine. Test runs keep the window they were given.</summary>
     void Apply()
     {
         var view = GetViewport();
         view.Msaa3D = _settings.Quality switch { 0 => Viewport.Msaa.Disabled, 1 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Msaa4X };
-        view.Scaling3DScale = _settings.Scale;
+        _pace.Start(view, _settings.Scale);
         _sun.ShadowEnabled = _settings.Quality > 0;
         RenderingServer.DirectionalShadowAtlasSetSize(_settings.Quality == 2 ? 4096 : 2048, true);
         _env.AdjustmentEnabled = Mathf.Abs(_settings.Brightness - 1) > 0.01f;
@@ -293,7 +297,7 @@ public partial class Main : Node3D
     {
         if (on == _paused) return;
         _paused = on;
-        _hud.InventoryOpen = _hud.PiecesOpen = false;
+        _hud.InventoryOpen = _hud.PiecesOpen = _hud.Chart.Visible = false;
         _placing = null;
         _menu.Open(on);
         _waitRelease = true;
@@ -305,6 +309,15 @@ public partial class Main : Node3D
     {
         _hud.InventoryOpen = open;
         _hud.PiecesOpen = false;
+        _waitRelease = true;
+        FreeMouse(open);
+    }
+
+    void OpenChart(bool open)
+    {
+        _hud.InventoryOpen = _hud.PiecesOpen = false;
+        if (open) _hud.Chart.Open(_world); else _hud.Chart.Visible = false;
+        _sounds.Play("leaves", -14);
         _waitRelease = true;
         FreeMouse(open);
     }
@@ -342,7 +355,8 @@ public partial class Main : Node3D
 
     void Escape()
     {
-        if (_hud.InventoryOpen) Bag(false);
+        if (_hud.Chart.Visible) OpenChart(false);
+        else if (_hud.InventoryOpen) Bag(false);
         else if (_hud.PiecesOpen) Pieces(false);
         else if (_placing != null) _placing = null;
         else if (_paused && _menu.OnSettings) _menu.ShowSettings(false);
@@ -351,6 +365,8 @@ public partial class Main : Node3D
 
     void OnAct(Act a)
     {
+        if (a == Act.Map) { OpenChart(!_hud.Chart.Visible); return; }
+        if (_hud.Chart.Visible) return;
         if (a == Act.Bag) { Bag(!_hud.InventoryOpen); return; }
         if (a == Act.Second && _hud.PiecesOpen) { Pieces(false); return; }
         if (!Playing) return;
@@ -539,7 +555,7 @@ public partial class Main : Node3D
             case GameEventKind.SteppedAshore: _sounds.Play("wade", -8); if (_landedOn != _world.Island.Seed) _hud.Say(T(_world.Island.Wild ? "ev.SteppedAshoreWild" : "ev.SteppedAshore"), 6); _landedOn = _world.Island.Seed; return;
             case GameEventKind.ParrotFlew: if (_world.Player.Ashore) _sounds.Play("parrot", -14); return;
             case GameEventKind.Beached: _sounds.Play("wade", -2); _hud.Say(T("ev.Beached"), 6); return;
-            case GameEventKind.LandAhead: _sounds.Play("gull", -8); _hud.Say(T("ev.LandAhead"), 6); return;
+            case GameEventKind.LandAhead: _sounds.Play("gull", -8); if (_world.Sea.Find(_world.Sighted[e.Count]) is { } land) _hud.Say(T("ev.LandAhead", Chart.NameOf(land), Chart.Toward(land.Centre - new N.Vector2(_world.Raft.Position.X, _world.Raft.Position.Z))), 6); return;
             case GameEventKind.SpringDrunk: _sounds.Play("drink"); break;
             case GameEventKind.ChestOpened: _sounds.Play("wood", 0); break;
             case GameEventKind.TreasureFound: _sounds.Play("wood", 0); _sounds.Play("sand", 0); break;
@@ -610,6 +626,7 @@ public partial class Main : Node3D
         DrawTools(dt);
         Aim();
         UpdateWeather(dt);
+        if (_settings.AutoScale && !_paused && !Automated) _pace.Watch(GetViewport(), dt);
         _hintAt = null;
         string hint = _hud.AnyOpen ? "" : Hint();
         Vector2? thing = _hintAt is { } seen && !_cam.IsPositionBehind(seen.G()) ? _cam.UnprojectPosition(seen.G()) : null;

@@ -4,11 +4,11 @@ using Rado.Sim;
 
 namespace Rado.Client;
 
-/// <summary>A strip at the top of the screen: cardinal points, where the wind blows, the nearest island, and the raft when away from it.</summary>
+/// <summary>A strip at the top of the screen: cardinal points, where the wind blows, the course drawn on the chart, the raft when away from it, and with a compass the nearest island.</summary>
 public partial class CompassStrip : Control
 {
     const float Span = 62; // degrees shown each side
-    static readonly Color Ivory = new(0.96f, 0.93f, 0.86f), Saffron = new(0.95f, 0.62f, 0.13f), Sea = new(0.36f, 0.75f, 0.80f);
+    static readonly Color Ivory = new(0.96f, 0.93f, 0.86f), Saffron = new(0.95f, 0.62f, 0.13f), Sea = new(0.36f, 0.75f, 0.80f), Red = new(1.0f, 0.42f, 0.32f);
     readonly string[] _points = Txt.T("compass.points").Split(' ');
     float _facing;
     World? _world;
@@ -18,8 +18,6 @@ public partial class CompassStrip : Control
 
     public void Refresh(World w, System.Numerics.Vector2 view)
     {
-        Visible = w.HasTool(Recipe.Compass);
-        if (!Visible) return;
         (_world, _facing) = (w, Bearing(view));
         QueueRedraw();
     }
@@ -55,6 +53,7 @@ public partial class CompassStrip : Control
         }
         var at = new System.Numerics.Vector2(w.Player.Eyes.X, w.Player.Eyes.Z);
         if (w.LandAt is { } land) Mark(Bearing(land - at), Saffron, Txt.T("compass.land", Mathf.RoundToInt(System.Numerics.Vector2.Distance(land, at) / 10) * 10), false);
+        if (w.Course is { } goal) Mark(Bearing(goal - at), Red, Txt.T("compass.course", Mathf.RoundToInt(System.Numerics.Vector2.Distance(goal, at) / 10) * 10), false);
         var home = new System.Numerics.Vector2(w.Raft.Position.X, w.Raft.Position.Z);
         if (!w.Player.Aboard) Mark(Bearing(home - at), Sea, Txt.T("compass.raft"), false);
         Mark(Bearing(w.Wind.Direction), Ivory with { A = 0.75f }, Txt.T("compass.wind"), true);

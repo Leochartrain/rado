@@ -215,7 +215,7 @@ public class SwimTests
 public class SharkTests
 {
     [Fact]
-    public void Other_kinds_come_in_time_and_only_after_a_long_retreat()
+    public void Other_kinds_come_from_the_first_day_but_only_after_a_long_retreat()
     {
         var w = new World(8);
         var seen = new HashSet<SharkKind>();
@@ -225,13 +225,11 @@ public class SharkTests
             for (int k = 0; k < 5; k++) w.Step(new Intents(false, Vector2.UnitX));
             seen.Add(w.Shark.Kind);
         }
-        for (int k = 0; k < 40; k++) Retreat();
-        Assert.Equal([SharkKind.Blue, SharkKind.Hammerhead], seen.Order());
-        // Two more days at sea.
-        var later = System.Text.Json.Nodes.JsonNode.Parse(w.Save().ToJson())!;
-        later["Time"] = w.Time + 2 * World.DayLengthSeconds;
-        w = new World(SaveData.FromJson(later.ToJsonString()));
-        for (int k = 0; k < 80; k++) Retreat();
+        for (int k = 0; k < 160; k++) Retreat();
+        Assert.True(w.Time < World.DayLengthSeconds / 4);
+        // Each has its waters.
+        Assert.True(SharkTraits.Common(SharkKind.White, 35, 400) > 5 * SharkTraits.Common(SharkKind.White, 10, 400));
+        Assert.True(SharkTraits.Common(SharkKind.Tiger, 20, 100) > 3 * SharkTraits.Common(SharkKind.Tiger, 20, 500));
         Assert.Equal(Enum.GetValues<SharkKind>(), seen.Order());
         var kind = w.Shark.Kind;
         (w.Shark.State, w.Shark.Timer, w.Shark.Position) = (SharkState.Flee, 0.01f, w.Raft.Position + new Vector3(15, -2, 0));

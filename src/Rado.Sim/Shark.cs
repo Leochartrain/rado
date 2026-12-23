@@ -8,17 +8,26 @@ public enum SharkState { Patrol, Approach, Bite, Stalk, Lunge, Flee }
 /// <summary>Kinds of sharks, from the usual one to the most feared.</summary>
 public enum SharkKind { Blue, Hammerhead, Tiger, White }
 
-/// <summary>What sets a shark apart. Size: compared to the blue shark. Bite: health taken. Gnaw: tile damage per second. From: seconds into the voyage before it shows up.</summary>
-public readonly record struct SharkTraits(float Size, int Courage, float Bite, float Gnaw, float Lunge, float Weight, float From)
+/// <summary>What sets a shark apart. Size: compared to the blue shark. Bite: health taken. Gnaw: tile damage per second.</summary>
+public readonly record struct SharkTraits(float Size, int Courage, float Bite, float Gnaw, float Lunge, float Weight)
 {
     public static SharkTraits Of(SharkKind k) => k switch
     {
         // Quick but shy.
-        SharkKind.Hammerhead => new(1.12f, 4, 18, 5, 6.0f, 28, 0),
+        SharkKind.Hammerhead => new(1.12f, 4, 18, 5, 6.0f, 28),
         // Slower, and it tears the raft apart.
-        SharkKind.Tiger => new(1.32f, 8, 26, 10, 4.7f, 22, World.DayLengthSeconds * 0.75f),
-        SharkKind.White => new(1.60f, 10, 34, 12, 5.0f, 12, World.DayLengthSeconds * 1.75f),
-        _ => new(1, 6, 22, 7, 5.2f, 38, 0),
+        SharkKind.Tiger => new(1.32f, 8, 26, 10, 4.7f, 22),
+        SharkKind.White => new(1.60f, 10, 34, 12, 5.0f, 12),
+        _ => new(1, 6, 22, 7, 5.2f, 38),
+    };
+
+    /// <summary>How common a kind is there: each has its waters, from the first day on. depth: metres of sea; land: metres to the nearest island.</summary>
+    public static float Common(SharkKind k, float depth, float land) => Of(k).Weight * k switch
+    {
+        SharkKind.Hammerhead => depth < 16 ? 2.2f : 0.8f,
+        SharkKind.Tiger => land < 260 ? 1.8f : 0.5f,
+        SharkKind.White => depth > 24 ? 2.2f : 0.3f,
+        _ => land > 200 ? 1.3f : 0.7f,
     };
 }
 
@@ -52,12 +61,14 @@ public sealed class Shark(World world)
 
     internal void Become(SharkKind kind) => (Kind, Courage) = (kind, SharkTraits.Of(kind).Courage);
 
-    /// <summary>Drawn among those that already sail these waters.</summary>
+    /// <summary>Drawn among those of these waters.</summary>
     void Another()
     {
-        var all = Enum.GetValues<SharkKind>().Where(k => SharkTraits.Of(k).From <= world.Time).ToList();
-        float r = world.Random.Range(0, all.Sum(k => SharkTraits.Of(k).Weight));
-        var next = all.FirstOrDefault(k => (r -= SharkTraits.Of(k).Weight) < 0);
+        var raft = world.Raft.Position;
+        float depth = -Seabed.HeightAt(raft.X, raft.Z), land = Vector2.Distance(new(raft.X, raft.Z), world.Island.Centre);
+        var all = Enum.GetValues<SharkKind>();
+        float r = world.Random.Range(0, all.Sum(k => SharkTraits.Common(k, depth, land)));
+        var next = all.FirstOrDefault(k => (r -= SharkTraits.Common(k, depth, land)) < 0);
         bool other = next != Kind;
         Become(next);
         if (other) world.Events.Enqueue(new(GameEventKind.SharkArrives));
