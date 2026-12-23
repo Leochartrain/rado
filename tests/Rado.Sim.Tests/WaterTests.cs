@@ -52,7 +52,7 @@ public class WaterTests
         Assert.False(w.Serve(Item.SeaWater));
         Assert.True(w.Craft(Recipe.Purifier, new Cell(new(1, 1), 0)));
         w.StagePlayer(new Vector3(1.5f, 0, 0.9f));
-        Assert.Equal(Station.Purifier, w.Raft.TileAt(w.InReach().Station!.Value)!.Station);
+        Assert.Equal(Station.Purifier, w.InReach().Fixture!.Station);
         Assert.True(w.Use());
         Assert.Equal((0, 0), (w.Inventory[Item.SeaWater], w.Inventory[Item.Plank]));
         Rich.Run(w, 31, Rich.Idle);
@@ -74,13 +74,14 @@ public class WaterTests
         foreach (var (item, n) in Recipes.Cost(Recipe.Still)) w.Inventory.Add(item, n);
         var cell = new Cell(new(1, 1), 0);
         Assert.True(w.Craft(Recipe.Still, cell));
-        w.Raft.TileAt(cell)!.StillWater = 2.5f;
-        Assert.False(w.CollectStill(cell));
+        var still = w.Raft.On(cell);
+        still.StillWater = 2.5f;
+        Assert.False(w.CollectStill(still));
         Assert.Contains(w.Events, e => e.Kind == GameEventKind.NoBottle);
         w.Inventory.Add(Item.Bottle, 1);
-        Assert.True(w.CollectStill(cell));
+        Assert.True(w.CollectStill(still));
         Assert.Equal((0, 2), (w.Inventory[Item.Bottle], w.Inventory[Item.Water]));
-        Assert.Equal(1.5f, w.Raft.TileAt(cell)!.StillWater, 0.01f);
+        Assert.Equal(1.5f, still.StillWater, 0.01f);
     }
 
     [Fact]

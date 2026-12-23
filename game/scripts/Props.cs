@@ -720,6 +720,8 @@ public static class Props
                 n.AddChild(new OmniLight3D { Name = "Light", Position = new Vector3(0.15f, 1.28f, 0), LightColor = new Color(1, 0.66f, 0.33f), OmniRange = 7, LightEnergy = 0 });
                 break;
         }
+        // Drawn around the middle of its foot.
+        if (Fixture.Lean(s) is var lean and not 0) foreach (var part in n.GetChildren().OfType<Node3D>()) part.Position -= new Vector3(lean, 0, 0);
         return n;
     }
 

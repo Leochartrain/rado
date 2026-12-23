@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 13;
+    public const int CurrentVersion = 14;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -58,8 +58,10 @@ public sealed record SaveData
     public required List<DebrisData> Debris { get; init; }
 
     public sealed record RaftData(Vector3 Position, Quaternion Rotation, float Yaw, Vector2 Velocity,
-        Vector3 Normal, List<TileData> Tiles, List<PieceData> Pieces);
-    public sealed record TileData(int Q, int R, int Level, Station Station, float StillWater, float Health, bool Armored, bool Open, float Turn, Item? Melting, float MeltLeft, bool Net, List<DebrisKind> Caught, List<Pile?>? Store);
+        Vector3 Normal, List<TileData> Tiles, List<PieceData> Pieces, List<FixtureData> Fixtures);
+    public sealed record TileData(int Q, int R, int Level, float Health, bool Armored, bool Net, List<DebrisKind> Caught);
+    /// <summary>Version 14: things stand where they were put, no longer one per square.</summary>
+    public sealed record FixtureData(Station Station, Vector3 At, float Turn, bool Open, float StillWater, Item? Melting, float MeltLeft, List<Pile?>? Store);
     public sealed record PieceData(Piece Piece, int Q, int R, int Level, int Side);
     public sealed record PlayerData(bool Swimming, bool Ashore, Vector3 Feet, float FallSpeed, Vector3 Head, Vector3 Velocity, float InWater);
     /// <summary>Beached: seconds left on the beach. Clear: seconds since the raft last touched it.</summary>
@@ -270,6 +272,28 @@ public sealed record SaveData
         },
         // The shark can be killed: it starts unharmed.
         [12] = save => save["Shark"]!["Life"] = SharkTraits.Of(Enum.Parse<SharkKind>((string)save["Shark"]!["Kind"]!)).Life,
+        [13] = save =>
+        {
+            // What a square carried stands on its own, in the same place and the same way round.
+            var raft = save["Raft"]!;
+            var all = new JsonArray();
+            foreach (var t in raft["Tiles"]!.AsArray())
+            {
+                string name = (string)t!["Station"]!;
+                if (name != "None")
+                {
+                    float turn = (float)t["Turn"]!, lean = Fixture.Lean(Enum.Parse<Station>(name));
+                    var at = Rado.Sim.Raft.Middle(new(new((int)t["Q"]!, (int)t["R"]!), (int)t["Level"]!)) + new Vector3(MathF.Cos(turn), 0, MathF.Sin(turn)) * lean;
+                    all.Add(new JsonObject
+                    {
+                        ["Station"] = name, ["At"] = JsonSerializer.SerializeToNode(at, Options), ["Turn"] = turn, ["Open"] = (bool)t["Open"]!, ["StillWater"] = (float)t["StillWater"]!,
+                        ["Melting"] = t["Melting"]?.DeepClone(), ["MeltLeft"] = (float)t["MeltLeft"]!, ["Store"] = t["Store"]?.DeepClone(),
+                    });
+                }
+                foreach (string gone in new[] { "Station", "StillWater", "Open", "Turn", "Melting", "MeltLeft", "Store" }) t.AsObject().Remove(gone);
+            }
+            raft["Fixtures"] = all;
+        },
     };
 
     static readonly JsonSerializerOptions Options = new()
@@ -295,7 +319,7 @@ public sealed record SaveData
                 node["Version"] = version + 1;
             }
             var data = node.Deserialize<SaveData>(Options) ?? throw new SaveException("empty");
-            if (data.Raft?.Tiles is null or { Count: 0 } || data.Raft.Pieces is null || data.ReefTaken is null || data.Hook is null || data.Debris is null || data.Bag is null || data.Worn is null || data.Weather is null || data.Animals is null
+            if (data.Raft?.Tiles is null or { Count: 0 } || data.Raft.Pieces is null || data.Raft.Fixtures is null || data.ReefTaken is null || data.Hook is null || data.Debris is null || data.Bag is null || data.Worn is null || data.Weather is null || data.Animals is null
                 || data.Player is null || data.Island?.Taken is null || data.Sea?.Sighted is null || data.Sea.Visited is null || data.Sea.Emptied is null || data.Shark is null || data.Raft.Tiles.All(t => t is not { Q: 0, R: 0, Level: 0 }))
                 throw new SaveException("missing part");
             return data;

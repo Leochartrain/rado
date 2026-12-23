@@ -66,8 +66,16 @@ public sealed class PlayerBody(World world)
         float x = Feet.X, z = Feet.Z;
         if (CanStep(x, z, x + wish.X, z, grounded)) x += wish.X;
         if (CanStep(x, z, x, z + wish.Y, grounded)) z += wish.Y;
+        // Furniture pushes the body aside; it slides around corners.
+        var free = raft.PushOut(new(x, z), Feet.Y, BodyRadius);
+        if (free != new Vector2(x, z))
+        {
+            if (CanStep(x, z, free.X, free.Y, grounded)) (x, z) = (free.X, free.Y);
+            else if (raft.Clearance(new(x, z), Feet.Y) < raft.Clearance(new(Feet.X, Feet.Z), Feet.Y) - 1e-4f) (x, z) = (Feet.X, Feet.Z);
+        }
         float y;
-        if (grounded && raft.GroundAt(x, z, Feet.Y) is { } floor) (y, FallSpeed) = (floor, 0);
+        // A real drop, from a table or a chest, is a fall and not a step.
+        if (grounded && raft.GroundAt(x, z, Feet.Y) is { } floor && floor > Feet.Y - 0.2f) (y, FallSpeed) = (floor, 0);
         else
         {
             FallSpeed -= 9.81f * dt;

@@ -17,13 +17,13 @@ public class CraftTests
         return w;
     }
 
-    static Tile Put(World w, Recipe r)
+    static Fixture Put(World w, Recipe r)
     {
         var cell = new Cell(new Square(-1, 0), 0);
         if (w.Raft.TileAt(cell) == null) Assert.True(w.Build(new Spot(Piece.Foundation, cell.Square)));
         Assert.True(w.Craft(r, cell));
         w.Player.PutOnDeck(cell.Square.ToLocal());
-        return w.Raft.TileAt(cell)!;
+        return w.Raft.On(cell);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class CraftTests
         foreach (var i in new[] { Item.Potato, Item.Beet, Item.Banana }) w.Inventory.TryTake([(i, w.Inventory[i])]);
         Assert.True(w.Use());
         Assert.Equal(Item.Coconut, tile.Melting);
-        Assert.Equal(Item.Coconut, new World(SaveData.FromJson(w.Save().ToJson())).Raft.AllTiles().Single(t => t.tile.Station == Station.Planter).tile.Melting);
+        Assert.Equal(Item.Coconut, new World(SaveData.FromJson(w.Save().ToJson())).Raft.All(Station.Planter).Single().Melting);
     }
 
     [Fact]

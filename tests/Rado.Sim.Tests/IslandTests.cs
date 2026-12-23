@@ -301,13 +301,13 @@ public class NightTests
         var bed = new Cell(new Square(1, 0), 0);
         Assert.True(w.Craft(Recipe.Hammock, bed));
         Assert.True(w.Craft(Recipe.Grill, new Cell(new Square(0, 0), 0)));
-        var grill = w.Raft.TileAt(new Cell(new Square(0, 0), 0))!;
+        var grill = w.Raft.All(Station.Grill).Single();
         (grill.Melting, grill.MeltLeft) = (Item.Fish, 25);
         w.Fauna.Animals.Clear();
         w.Player.PutOnDeck(new Square(1, 0).ToLocal() + new Vector2(0.4f, 0));
         w.Survival.Health = 40;
         float thirst = w.Survival.Thirst;
-        Assert.Equal(bed, w.InReach().Station);
+        Assert.Equal(Station.Hammock, w.InReach().Fixture!.Station);
         Assert.True(w.Use());
         Assert.InRange(w.Hour, 6.9f, 7.1f);
         Assert.True(w.IsDaylight && w.Survival.Health > 90);

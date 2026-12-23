@@ -168,22 +168,22 @@ public class BagTests
         var w = Rich.Deck(3, 3);
         var cell = new Cell(new Square(2, 0), 0);
         Assert.True(w.Craft(Recipe.Chest, cell));
-        var store = w.Raft.TileAt(cell)!.Store!;
+        var store = w.Raft.On(cell).Store!;
         Assert.Equal(20, store.Size);
         w.Inventory.Add(Item.Glass, 7);
         Assert.True(Inventory.Send(w.Inventory, Enumerable.Range(0, 25).First(s => w.Inventory.At(s).Item == Item.Glass && w.Inventory.At(s).Count > 0), store));
-        Assert.False(w.Dismantle(new Spot(Piece.Foundation, cell.Square)));
+        Assert.False(w.Dismantle(w.Raft.On(cell)));
         Assert.Contains(w.Events, e => e.Kind == GameEventKind.NotEmpty);
         var r = new World(SaveData.FromJson(w.Save().ToJson()));
-        Assert.Equal(7, r.Raft.TileAt(cell)!.Store![Item.Glass]);
-        Assert.Equal(20, r.Raft.TileAt(cell)!.Store!.Size);
+        Assert.Equal(7, r.Raft.On(cell).Store![Item.Glass]);
+        Assert.Equal(20, r.Raft.On(cell).Store!.Size);
         // Eaten by the shark: the contents float.
         r.Debris.Clear();
         r.Lose(cell.Square);
         Assert.Equal(7, r.Debris.Single(d => d.Kind == DebrisKind.Bundle).Content!.Sum(p => p.Count));
         Assert.True(Inventory.Send(store, 0, w.Inventory));
-        Assert.True(w.Dismantle(new Spot(Piece.Foundation, cell.Square)));
-        Assert.Null(w.Raft.TileAt(cell)!.Store);
+        Assert.True(w.Dismantle(w.Raft.On(cell)));
+        Assert.Empty(w.Raft.Fixtures);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public class BagTests
     {
         var w = new World(SaveData.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "save-v10.json"))));
         var old = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "save-v10.json")))!["Items"]!.AsObject();
-        var chests = w.Raft.AllTiles().Select(t => t.tile.Store).OfType<Inventory>().ToList();
+        var chests = w.Raft.Fixtures.Select(f => f.Store).OfType<Inventory>().ToList();
         Assert.NotEmpty(chests);
         var beside = w.Debris.Single(d => d.Kind == DebrisKind.Bundle).Content!;
         foreach (var (name, n) in old)

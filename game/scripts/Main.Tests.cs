@@ -53,6 +53,7 @@ public partial class Main
         if (_args.ContainsKey("lagoon")) { var c = _world.Island.Centre; _world.StageDive(c.X, c.Y, ArgF("lagoon", 1.5f)); }
         if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
         if (_args.ContainsKey("tree")) StageTree();
+        if (_args.ContainsKey("sizes")) foreach (var s in Enum.GetValues<Station>().Where(s => s != Station.None)) { var b = Hud.Bounds(Props.Station(s), Transform3D.Identity)!.Value; GD.Print($"SIZE {s} x {b.Position.X:0.00} {b.End.X:0.00} y {b.Position.Y:0.00} {b.End.Y:0.00} z {b.Position.Z:0.00} {b.End.Z:0.00}"); }
         if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];
         if (_args.ContainsKey("bag")) StageBag();
         if (_args.ContainsKey("gear")) { _world.StageRiches(40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass, Recipe.Spyglass }) _world.Craft(r); foreach (var i in new[] { Item.Flippers, Item.AirFlask, Item.DiveLamp }) _world.Worn.Add(i); }
@@ -64,12 +65,16 @@ public partial class Main
         if (_args.ContainsKey("animals")) _world.StageAnimals();
     }
 
-    /// <summary>"Chair", or "Chair@1:0" on a square, or "Chair@1:0:180" turned.</summary>
+    /// <summary>"Chair", or "Chair@1:0.4" in squares from the first one, or "Chair@1:0:180" turned, or "Vase@1:0:0:0.4" so high.</summary>
     void Place(string what)
     {
         var part = what.Split('@', ':');
-        int At(int k) => part.Length > k ? part[k].ToInt() : 0;
-        _world.Craft(Enum.Parse<Recipe>(part[0]), part.Length > 2 ? new Cell(new Square(At(1), At(2)), 0) : null, Mathf.DegToRad(At(3)));
+        float At(int k) => part.Length > k ? part[k].ToFloat() : 0;
+        var recipe = Enum.Parse<Recipe>(part[0]);
+        float turn = Mathf.DegToRad(At(3));
+        if (part.Length < 3) { _world.Craft(recipe); return; }
+        var at = _world.Raft.Settle(Recipes.Places(recipe), new N.Vector3(At(1) * Square.Side, At(4), At(2) * Square.Side), turn);
+        if (!_world.Craft(recipe, at, turn)) GD.Print($"NO ROOM for {what}");
     }
 
     /// <summary>A two-storey raft with everything on it, for captures and benchmarks.</summary>
@@ -97,16 +102,23 @@ public partial class Main
             B(Piece.Net, -3, r);
             for (int k = 0; k < 4 + r * 3; k++) _world.Raft.Tiles[new Square(-3, r)].Caught.Add((DebrisKind)(k * 5 % 7 % 4));
         }
-        void S(Recipe what, int q, int r, int level = 0, float turn = 0) => _world.Craft(what, new Cell(new Square(q, r), level), turn * Mathf.Pi / 2);
+        Fixture S(Recipe what, int q, int r, int level = 0, float turn = 0)
+        {
+            float a = turn * Mathf.Pi / 2;
+            var station = Recipes.Places(what);
+            _world.Craft(what, _world.Raft.Settle(station, Raft.Middle(new(new Square(q, r), level)) + new N.Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * Fixture.Lean(station), a), a);
+            return _world.Raft.Fixtures[^1];
+        }
         S(Recipe.Sail, 0, 0); S(Recipe.Streamer, -1, -2); S(Recipe.Anchor, -2, 2); S(Recipe.Smelter, 1, 1); S(Recipe.Lantern, 2, -2, 1);
         S(Recipe.Desk, 0, -2); S(Recipe.Grill, 1, 2); S(Recipe.Planter, 0, 2); S(Recipe.Planter, -1, 2);
         S(Recipe.Bed, 4, -2, 0, -1); S(Recipe.Cupboard, 2, -2, 0, -1); S(Recipe.Rug, 3, -2); S(Recipe.Clock, 4, -1, 0, 0); S(Recipe.Shelf, 2, -1, 0, 2);
         S(Recipe.Rocker, 4, -1, 1, 1); S(Recipe.PottedPlant, 4, -2, 1); S(Recipe.Table, 3, 1); S(Recipe.Chair, 2, 1, 0, 2); S(Recipe.Bench, 3, 2, 0, 1); S(Recipe.OilLamp, 4, 2); S(Recipe.Vase, 4, 0); S(Recipe.Flag, -2, -2);
-        if (_world.Raft.TileAt(new Cell(new Square(1, 2), 0)) is { } grill) (grill.Melting, grill.MeltLeft) = (Item.Fish, 20);
-        if (_world.Raft.TileAt(new Cell(new Square(0, 2), 0)) is { } bed) (bed.Melting, bed.MeltLeft) = (_args.ContainsKey("fruit") ? Item.Coconut : Item.Potato, 60);
-        if (_world.Raft.TileAt(new Cell(new Square(-1, 2), 0)) is { } bed2) (bed2.Melting, bed2.MeltLeft) = (_args.ContainsKey("fruit") ? Item.Banana : Item.Beet, 0);
-        if (_world.Raft.TileAt(new Cell(new Square(0, 0), 0)) is { Station: Station.Sail } sail) sail.Open = true;
-        if (_args.ContainsKey("anchored") && _world.Raft.TileAt(new Cell(new Square(-2, 2), 0)) is { } anchor) anchor.Open = true;
+        foreach (var grill in _world.Raft.All(Station.Grill)) (grill.Melting, grill.MeltLeft) = (Item.Fish, 20);
+        var beds = _world.Raft.All(Station.Planter).ToList();
+        (beds[0].Melting, beds[0].MeltLeft) = (_args.ContainsKey("fruit") ? Item.Coconut : Item.Potato, 60);
+        (beds[1].Melting, beds[1].MeltLeft) = (_args.ContainsKey("fruit") ? Item.Banana : Item.Beet, 0);
+        foreach (var sail in _world.Raft.All(Station.Sail)) sail.Open = true;
+        foreach (var anchor in _world.Raft.All(Station.Anchor)) anchor.Open = _args.ContainsKey("anchored");
         if (_args.ContainsKey("q")) { var at = new Square((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }
     }
 
@@ -344,7 +356,15 @@ public partial class Main
 
         // The desk, then fishing.
         _world.Craft(Recipe.Desk);
-        if (_world.Raft.AllTiles().First(t => t.tile.Station == Station.Desk) is var desk) player.PutOnDeck(desk.cell.Square.ToLocal());
+        async System.Threading.Tasks.Task Before(Fixture f)
+        {
+            player.PutOnDeck(new N.Vector2(f.At.X + (f.At.X < 0.8f ? 1 : -1) * (f.Bulk.X + 0.5f), f.At.Z));
+            await Wait(0.1);
+            var to = _raft.GlobalTransform * (f.At + N.Vector3.UnitY * f.Bulk.High * 0.6f).G() - _cam.GlobalPosition;
+            (_yaw, _pitch) = (Mathf.Atan2(-to.X, -to.Z) - RaftYaw, Mathf.Atan2(to.Y, new Vector2(to.X, to.Z).Length()));
+            await Wait(0.15);
+        }
+        await Before(_world.Raft.All(Station.Desk).First());
         await Take(Item.Hook); await Tap(Key.E); await Wait(0.2);
         Check("[E] at the desk opens the studies", _hud.InventoryOpen && _hud.Studying);
         await Press(_hud.StudyButton(Item.MetalIngot));
@@ -352,13 +372,13 @@ public partial class Main
         await Tap(Key.Escape);
         // A chest.
         _world.Craft(Recipe.Chest);
-        var chest = _world.Raft.AllTiles().First(t => t.tile.Station == Station.Chest);
-        player.PutOnDeck(chest.cell.Square.ToLocal());
+        var chest = _world.Raft.All(Station.Chest).First();
+        await Before(chest);
         await Tap(Key.E); await Wait(0.2);
-        Check("[E] opens the chest", _hud.InventoryOpen && _hud.Store == chest.tile.Store);
+        Check("[E] opens the chest", _hud.InventoryOpen && _hud.Store == chest.Store);
         int toStore = Enumerable.Range(0, Inventory.BarRoom).First(s => bag.At(s) is { Item: Item.Rope, Empty: false });
         await Drag(_hud.SlotAt(bag, toStore), Middle(_hud.SlotAt(bag, toStore)), shift: true);
-        Check("[Maj] and click puts things in it", chest.tile.Store![Item.Rope] == 2 && bag.At(toStore).Empty);
+        Check("[Maj] and click puts things in it", chest.Store![Item.Rope] == 2 && bag.At(toStore).Empty);
         await Tap(Key.E);
         Check("[E] again closes it", !_hud.InventoryOpen && _hud.Store == null);
         _world.Craft(Recipe.ReinforcedHook);
@@ -384,26 +404,25 @@ public partial class Main
         await Tap(Key.Tab); await Wait(0.2);
         await Press(_hud.ButtonOf(Recipe.Sail));
         Check("choosing the sail closes the bag and waits for a place", !_hud.InventoryOpen && _placing == Recipe.Sail && _world.Inventory[Item.Plank] == planks);
-        for (int i = 0; i < 60 && !(_aimTile is { } c && _world.Raft.CanEquip(c, Station.Sail)); i++) { _yaw += 0.2f; _pitch = -1.25f + i % 4 * 0.15f; await Wait(0.03); }
+        for (int i = 0; i < 60 && !_fits; i++) { _yaw += 0.2f; _pitch = -1.25f + i % 4 * 0.15f; await Wait(0.03); }
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
-        var sail = _world.Raft.AllTiles().FirstOrDefault(t => t.tile.Station == Station.Sail);
-        Check("clicking puts the sail up", sail.tile != null && _placing == null);
+        var sail = _world.Raft.All(Station.Sail).FirstOrDefault();
+        Check("clicking puts the sail up", sail != null && _placing == null);
         await Take(Item.Hook);
-        if (sail.tile != null)
+        if (sail != null)
         {
-            var at = sail.cell.Square.ToLocal();
-            player.PutOnDeck(at);
+            await Before(sail);
             var reach = _world.InReach();
             await Tap(Key.E);
-            Check($"[E] sets the sail (in reach: {(reach.Gull != null ? "gull" : reach.Station?.ToString() ?? "nothing")})", sail.tile.Open);
-            float turn = sail.tile.Turn;
+            Check($"[E] sets the sail (in reach: {(reach.Gull != null ? "gull" : reach.Fixture?.Station.ToString() ?? "nothing")})", sail.Open);
+            float turn = sail.Turn;
             _yaw += 1.3f;
             Hold(Key.R, true); await Wait(0.2); Hold(Key.R, false);
-            Check("[R] turns the sail with the view", Mathf.Abs(Mathf.AngleDifference(turn, sail.tile.Turn)) > 0.3f);
+            Check("[R] turns the sail with the view", Mathf.Abs(Mathf.AngleDifference(turn, sail.Turn)) > 0.3f);
             await Take(Item.Hammer);
-            _pitch = -1.5f; await Wait(0.1);
+            await Before(sail);
             Hold(Key.X, true); await Wait(1.0); Hold(Key.X, false);
-            Check("holding [X] takes the sail down", sail.tile.Station == Station.None);
+            Check("holding [X] takes the sail down", !_world.Raft.Fixtures.Contains(sail));
         }
         await Take(Item.Hammer);
         Click(MouseButton.Right, true); Click(MouseButton.Right, false); await Wait(0.2);

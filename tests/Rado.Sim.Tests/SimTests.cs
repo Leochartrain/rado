@@ -130,7 +130,7 @@ public class StationTests
         Assert.True(w.Craft(Recipe.Still, new Cell(default, 0)));
         for (int i = 0; i < 60 * 90; i++) w.Step(Idle);
         int before = w.Inventory[Item.Water], bottles = w.Inventory[Item.Bottle];
-        Assert.True(w.CollectStill(new Cell(default, 0)));
+        Assert.True(w.CollectStill(w.Raft.Fixtures[0]));
         Assert.True(w.Inventory[Item.Water] > before);
         Assert.Equal(before + bottles, w.Inventory[Item.Water] + w.Inventory[Item.Bottle]);
         Assert.True(w.Serve(Item.Water));

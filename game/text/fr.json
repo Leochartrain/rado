@@ -155,7 +155,7 @@
   "debris.SunkBarrel": "tonneau immergé",
   "build.turn": "[<Turn>] tourner",
   "build.remove": "[<Remove>] maintenir : démonter ({0})",
-  "place.hint": "<Main> : poser ({0}) · [<Turn>] : tourner · <Second> : annuler",
+  "place.hint": "<Main> : poser ({0}) · [<Turn>] ou molette : tourner · <Second> : annuler",
   "anchor.down": "[<Use>] Jeter l'ancre",
   "anchor.up": "[<Use>] Remonter l'ancre (le radeau est arrêté)",
   "smelter.wait": "Fonte en cours ({0} s)",
@@ -534,5 +534,6 @@
   "done.Tree": "un premier arbre abattu",
   "hint.chop": "[<Main>] Abattre : {0}",
   "tree.palm": "palmier",
-  "tree.jungle": "arbre"
+  "tree.jungle": "arbre",
+  "build.takeback": "[<Remove>] maintenir : reprendre ({0}), tout le matériau revient"
 }

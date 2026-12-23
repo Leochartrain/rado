@@ -41,16 +41,6 @@ public enum Station { None, SolarStill, Streamer, Sail, Anchor, Smelter, Lantern
 
 public sealed class Tile
 {
-    public Station Station
-    {
-        get => _station;
-        set => (_station, Store) = (value, Recipes.Room(value) is var room and > 0 ? new Inventory(room) : null);
-    }
-    Station _station;
-    /// <summary>What a chest holds. Null for everything else.</summary>
-    public Inventory? Store { get; private set; }
-    /// <summary>Water stored in a solar still (whole units are drinkable).</summary>
-    public float StillWater { get; set; }
     /// <summary>0..100. The shark eats it; one plank repairs it.</summary>
     public float Health { get; set; } = 100f;
     /// <summary>Metal plates under a foundation: the shark leaves it alone.</summary>
@@ -61,27 +51,14 @@ public sealed class Tile
     /// <summary>What the net has stopped, waiting to be taken.</summary>
     public List<DebrisKind> Caught { get; } = [];
     public bool HasRoom => Net && Caught.Count < NetRoom;
-    /// <summary>Sail set, or anchor on the bottom.</summary>
-    public bool Open { get; set; }
-    /// <summary>Where the sail pushes, or which way the rest was put down: radians in the raft's XZ plane.</summary>
-    public float Turn { get; set; }
-    /// <summary>What is melting, cooking or growing there, and for how many more seconds.</summary>
-    public Item? Melting { get; set; }
-    public float MeltLeft { get; set; }
 
-    internal SaveData.TileData Save(Cell c) => new(c.Square.Q, c.Square.R, c.Level, Station, StillWater, Health, Armored, Open, Turn, Melting, MeltLeft, Net, [.. Caught], Store?.Save());
+    internal SaveData.TileData Save(Cell c) => new(c.Square.Q, c.Square.R, c.Level, Health, Armored, Net, [.. Caught]);
     internal static Tile Load(SaveData.TileData t)
     {
-        var tile = Bare(t);
+        var tile = new Tile { Net = t.Net, Health = t.Health, Armored = t.Armored };
         tile.Caught.AddRange(t.Caught);
-        if (t.Store != null) tile.Store?.Load(t.Store);
         return tile;
     }
-    static Tile Bare(SaveData.TileData t) => new()
-    {
-        Net = t.Net,
-        Station = t.Station, StillWater = t.StillWater, Health = t.Health, Armored = t.Armored, Open = t.Open, Turn = t.Turn, Melting = t.Melting, MeltLeft = t.MeltLeft,
-    };
 }
 
 /// <summary>
@@ -135,7 +112,8 @@ public sealed partial class Raft
         [.. AllTiles().Select(t => t.tile.Save(t.cell))],
         [.. Edges.Select(e => new SaveData.PieceData(e.Value, e.Key.Square.Q, e.Key.Square.R, e.Key.Level, e.Key.Side))
             , .. Stairs.Select(s => new SaveData.PieceData(Piece.Stairs, s.Key.Square.Q, s.Key.Square.R, s.Key.Level, s.Value))
-            , .. Roofs.Select(r => new SaveData.PieceData(Piece.Roof, r.Square.Q, r.Square.R, r.Level, 0))]);
+            , .. Roofs.Select(r => new SaveData.PieceData(Piece.Roof, r.Square.Q, r.Square.R, r.Level, 0))],
+        [.. Fixtures.Select(f => f.Save())]);
 
     internal void Load(SaveData.RaftData d)
     {
@@ -146,6 +124,8 @@ public sealed partial class Raft
             if (t.Level == 0) Tiles[new Square(t.Q, t.R)] = Tile.Load(t);
             else Floors[new Cell(new Square(t.Q, t.R), t.Level)] = Tile.Load(t);
         }
+        Fixtures.Clear();
+        Fixtures.AddRange(d.Fixtures.Select(Fixture.Load));
         foreach (var p in d.Pieces) Add(new Spot(p.Piece, new Square(p.Q, p.R), p.Level, p.Side));
     }
 
@@ -201,10 +181,10 @@ public sealed partial class Raft
         Rotation = Quaternion.Normalize(tilt * Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw));
     }
 
-    public bool Anchored => AllTiles().Any(t => t.tile is { Station: Station.Anchor, Open: true });
+    public bool Anchored => Fixtures.Any(f => f is { Station: Station.Anchor, Open: true });
 
     /// <summary>World direction a sail pushes toward.</summary>
-    public Vector2 SailDirection(Tile sail) => new(MathF.Cos(sail.Turn - Yaw), MathF.Sin(sail.Turn - Yaw));
+    public Vector2 SailDirection(Fixture sail) => new(MathF.Cos(sail.Turn - Yaw), MathF.Sin(sail.Turn - Yaw));
     public float SailTurnFor(Vector2 world) => MathF.Atan2(world.Y, world.X) + Yaw;
 
     /// <summary>
@@ -215,10 +195,10 @@ public sealed partial class Raft
     {
         var sum = Vector2.Zero;
         int n = 0;
-        foreach (var (_, tile) in AllTiles())
+        foreach (var sail in Fixtures)
         {
-            if (tile is not { Station: Station.Sail, Open: true }) continue;
-            var dir = SailDirection(tile);
+            if (sail is not { Station: Station.Sail, Open: true }) continue;
+            var dir = SailDirection(sail);
             float d = Vector2.Dot(dir, wind.Direction);
             sum += dir * (d >= 0 ? 0.8f + 0.2f * d : 0.8f + 0.35f * d);
             n++;

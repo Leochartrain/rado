@@ -41,10 +41,11 @@ public class SaveTests
     public void Version_10_save_gets_the_price_of_its_net_back()
     {
         var w = Open("save-v10.json");
-        int All(Item i) => w.Inventory[i] + w.Raft.AllTiles().Sum(t => t.tile.Store?[i] ?? 0);
+        int All(Item i) => w.Inventory[i] + w.Raft.Fixtures.Sum(f => f.Store?[i] ?? 0);
         Assert.Equal((52, 77, 82), (All(Item.Plank), All(Item.Rope), All(Item.Nail)));
         Assert.DoesNotContain(w.Raft.AllTiles(), t => t.tile.Net);
-        Assert.Equal(3, w.Raft.AllTiles().Count(t => t.tile.Station is not (Station.None or Station.Chest)));
+        Assert.Equal(3, w.Raft.Fixtures.Count(f => f.Station != Station.Chest));
+        Assert.All(w.Raft.Fixtures, f => Assert.True(w.Raft.TileAt(f.Cell) is { Net: false })); // each on the square it had
         Assert.Equal(HookState.Idle, w.Hook.State);
         Assert.True(w.Hook.Reinforced);
         Assert.DoesNotContain(w.Debris, d => d.Hooked);
@@ -77,7 +78,7 @@ public class SaveTests
         var w = Open("save-v4.json");
         Assert.True(w.HasSpear && w.HasPaddle);
         Assert.True(w.Knows(Recipe.Smelter) && w.Knows(Recipe.ReinforcedHook) && !w.Knows(Recipe.AirFlask));
-        Assert.Contains(w.Raft.Tiles.Values, t => t.Station == Station.Smelter);
+        Assert.Contains(w.Raft.Fixtures, f => f.Station == Station.Smelter);
         Play(w, 0, 3000);
     }
 

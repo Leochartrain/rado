@@ -105,8 +105,9 @@ public partial class RaftView : Node3D
         _flame.EmissionEnergyMultiplier = 0.3f + night * 4f;
     }
 
-    sealed class CellNodes { public Node3D Node = null!; public Node3D? Station, Armor, Caught; public Station Kind; public int Things; }
+    sealed class CellNodes { public Node3D Node = null!; public Node3D? Armor, Caught; public int Things; }
     readonly Dictionary<Cell, CellNodes> _cells = [];
+    readonly Dictionary<Fixture, Node3D> _things = [];
     readonly Dictionary<Edge, (Piece piece, Node3D node)> _edges = [];
     readonly Dictionary<Cell, Node3D> _stairs = [], _roofs = [];
 
@@ -120,12 +121,6 @@ public partial class RaftView : Node3D
         {
             if (!_cells.TryGetValue(cell, out var n))
                 AddChild((_cells[cell] = n = new CellNodes { Node = cell.Level > 0 ? Props.Piece(Piece.Floor) : tile.Net ? Props.Piece(Piece.Net) : BuildTile(cell.Square) }).Node);
-            if (tile.Station != n.Kind)
-            {
-                n.Station?.QueueFree();
-                n.Station = null;
-                if ((n.Kind = tile.Station) != Station.None) n.Node.AddChild(n.Station = Props.Station(tile.Station));
-            }
             if (tile.Armored != (n.Armor != null))
             {
                 n.Armor?.QueueFree();
@@ -144,8 +139,18 @@ public partial class RaftView : Node3D
             var l = cell.Square.ToLocal();
             n.Node.Position = new Vector3(l.X, cell.Level * Raft.Storey - 0.05f * hurt, l.Y);
             n.Node.Rotation = new Vector3(hurt * 0.05f + Mathf.Sin(time * 31) * shake, 0, -hurt * 0.06f + Mathf.Sin(time * 27) * shake);
-            if (n.Station is not { } s) continue;
-            if (tile.Station is not (Station.Sail or Station.Streamer or Station.Flag)) s.Rotation = new Vector3(0, -tile.Turn, 0);
+        }
+        foreach (var tile in raft.Fixtures)
+        {
+            if (!_things.TryGetValue(tile, out var s))
+            {
+                AddChild(_things[tile] = s = Props.Station(tile.Station));
+                s.Rotation = new Vector3(0, -tile.Turn, 0);
+            }
+            // It follows the floor that gives way under the bites.
+            var floor = _cells.TryGetValue(tile.Cell, out var under) ? under.Node : null;
+            s.Position = floor == null ? tile.At.G() : floor.Transform * (tile.At - Raft.Middle(tile.Cell)).G();
+            if (tile.Station is not (Station.Sail or Station.Streamer or Station.Flag)) s.Rotation = new Vector3(floor?.Rotation.X ?? 0, -tile.Turn, floor?.Rotation.Z ?? 0);
             switch (tile.Station)
             {
                 case Station.Sail:
@@ -192,6 +197,7 @@ public partial class RaftView : Node3D
         foreach (var c in raft.Roofs)
             if (!_roofs.ContainsKey(c)) { AddChild(_roofs[c] = Props.Piece(Piece.Roof)); _roofs[c].Transform = Place(new Spot(Piece.Roof, c.Square, c.Level)); }
 
+        if (_things.Count > raft.Fixtures.Count) foreach (var f in _things.Keys.Where(f => !raft.Fixtures.Contains(f)).ToList()) { _things[f].QueueFree(); _things.Remove(f); }
         foreach (var c in _cells.Keys.Where(c => raft.TileAt(c) == null).ToList()) { _cells[c].Node.QueueFree(); _cells.Remove(c); }
         foreach (var e in _edges.Keys.Where(e => !raft.Edges.ContainsKey(e)).ToList()) { _edges[e].node.QueueFree(); _edges.Remove(e); }
         foreach (var c in _stairs.Keys.Where(c => !raft.Stairs.ContainsKey(c)).ToList()) { _stairs[c].QueueFree(); _stairs.Remove(c); }

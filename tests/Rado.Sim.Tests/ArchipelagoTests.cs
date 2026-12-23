@@ -161,7 +161,7 @@ public class ArchipelagoTests
         var w = Rich.Player(seed);
         w.Weather.Left = 99999;
         Assert.True(w.Craft(Recipe.Sail, new Cell(default, 0)));
-        w.Raft.Tiles[default].Open = true;
+        w.Raft.On(default(Square)).Open = true;
         var upwind = -w.Wind.Direction;
         var goal = w.Sea.Near(default, 1100).Where(l => l.Id != Archipelago.HomeId).MaxBy(l => Vector2.Dot(Vector2.Normalize(l.Centre), upwind))!;
         w.Course = goal.Centre;

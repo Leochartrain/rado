@@ -7,6 +7,10 @@ namespace Rado.Sim.Tests;
 
 static class Rich
 {
+    /// <summary>What stands there first.</summary>
+    public static Fixture On(this Raft r, Square s, int level = 0) => r.Fixtures.First(f => f.Cell == new Cell(s, level));
+    public static Fixture On(this Raft r, Cell c) => r.On(c.Square, c.Level);
+
     public static World Player(int seed)
     {
         var w = new World(seed);
@@ -143,7 +147,7 @@ public class SailTests
         foreach (var h in new Square[] { new(0, 0), new(1, 0) })
         {
             Assert.True(two.Craft(Recipe.Sail, new Cell(h, 0)));
-            two.Raft.Tiles[h].Open = true;
+            two.Raft.On(h).Open = true;
         }
         Rich.Run(two, 20, Rich.Idle);
         Assert.Equal(one.Raft.Velocity.Length(), two.Raft.Velocity.Length(), 0.01f);
@@ -154,7 +158,7 @@ public class SailTests
     {
         var w = Sailing(0);
         Assert.True(w.Craft(Recipe.Anchor, new Cell(new(1, 0), 0)));
-        w.Raft.Tiles[new(1, 0)].Open = true;
+        w.Raft.On(new Square(1, 0)).Open = true;
         Rich.Run(w, 8, Rich.Idle);
         var at = w.Raft.Position;
         Rich.Run(w, 30, Rich.Idle);
@@ -320,8 +324,10 @@ public class StructureTests
         int planks = w.Inventory[Item.Plank], bricks = w.Inventory[Item.Brick];
         Assert.True(w.Dismantle(new Spot(Piece.Posts, default, 0, 2)));
         Assert.Empty(w.Raft.Floors); Assert.Empty(w.Raft.Edges); Assert.Empty(w.Raft.Roofs);
-        Assert.Equal(planks + 1 + 1 + 1 + 1 + 2, w.Inventory[Item.Plank]);
-        Assert.Equal(bricks + 2, w.Inventory[Item.Brick]);
+        // Half of the pieces, all of the machine.
+        int Smelter(Item i) => Recipes.Cost(Recipe.Smelter).Where(c => c.item == i).Sum(c => c.n);
+        Assert.Equal(planks + 1 + 1 + 1 + 1 + Smelter(Item.Plank), w.Inventory[Item.Plank]);
+        Assert.Equal(bricks + Smelter(Item.Brick), w.Inventory[Item.Brick]);
     }
 
     [Fact]

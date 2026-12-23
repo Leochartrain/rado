@@ -185,7 +185,7 @@ public class NetTests
         Assert.False(w.Raft.CanBuild(new Spot(Piece.Net, default)));
         Assert.True(w.Build(new Spot(Piece.Net, Edge)));
         Assert.True(w.Build(new Spot(Piece.Net, new Square(3, 0)))); // next to another net
-        Assert.False(w.Raft.CanEquip(new Cell(Edge, 0), Station.Grill));
+        Assert.False(w.Raft.CanStand(Station.Grill, Raft.Middle(new(Edge, 0)), 0));
         Assert.False(w.Raft.CanBuild(new Spot(Piece.Armor, Edge)));
         var over = Edge.ToLocal();
         Assert.Equal(0, w.Raft.GroundAt(over.X, over.Y, 0.2f));
@@ -217,11 +217,11 @@ public class NetTests
         w.Step(Rich.Idle);
         int planks = w.Inventory[Item.Plank];
         w.StagePlayer(new Vector3(1.5f, 0, 0));
-        Assert.Equal(new Cell(Edge, 0), w.InReach().Station);
+        Assert.Equal(Edge, w.InReach().Net);
         Assert.True(w.Touch());
         Assert.True(w.Inventory[Item.Plank] >= planks + 2);
         Assert.Empty(w.Raft.Tiles[Edge].Caught);
-        Assert.Null(w.InReach().Station);
+        Assert.Null(w.InReach().Net);
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public sealed class Goals(World world)
             Goal.Bigger => (world.Raft.Tiles.Count, 10),
             Goal.Hammer => (world.Has(Item.Hammer) ? 1 : 0, 1),
             Goal.Spear => (world.HasSpear ? 1 : 0, 1),
-            Goal.Still => (world.Raft.AllTiles().Any(t => t.tile.Station is Station.Purifier or Station.SolarStill) ? 1 : 0, 1),
+            Goal.Still => (world.Raft.Fixtures.Any(f => f.Station is Station.Purifier or Station.SolarStill) ? 1 : 0, 1),
             Goal.Net => (world.Raft.Tiles.Values.Any(t => t.Net) ? 1 : 0, 1),
             Goal.Dive => (world.Reef.Gathered, 4),
             Goal.Ashore => (world.Player.Ashore ? 1 : 0, 1),
@@ -28,7 +28,7 @@ public sealed class Goals(World world)
             Goal.Hearth => (world.Island.Burning > 0 ? 1 : 0, 1),
             Goal.Explore => (world.Visited.Count, 3),
             Goal.Sleep or Goal.Tree => (0, 1), // told by the world on waking up, and when a trunk falls
-            _ => (world.Raft.AllTiles().Any(t => t.tile.Station == StationOf(g)) ? 1 : 0, 1),
+            _ => (world.Raft.Fixtures.Any(f => f.Station == StationOf(g)) ? 1 : 0, 1),
         };
         return (Math.Min(have, need), need);
     }

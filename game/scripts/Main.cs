@@ -61,8 +61,13 @@ public partial class Main : Node3D
     Recipe? _placing; // a station in hand, waiting for its place
     int _turn, _ahead;
     bool _sure; // the throw being prepared will reach something
-    /// <summary>Which way a thing is put down: away from the player, then a quarter turn at each press of [R].</summary>
-    float Facing => Raft.Normal((_ahead + _turn) % 4) is var n ? Mathf.Atan2(n.Y, n.X) : 0;
+    /// <summary>Which way a thing is put down: its front to the player, then as [R] and the wheel turn it. Straight on the raft when nearly so.</summary>
+    float Facing => Neat(_heading + _spin);
+    float _heading, _spin, _spinFor;
+    static float Neat(float a) => Mathf.Round(a / (Mathf.Pi / 4)) * (Mathf.Pi / 4) is var straight && Mathf.Abs(a - straight) < 0.17f ? straight : a;
+    N.Vector3 _place; // raft-local
+    bool _fits;
+    Fixture? _aimFixture;
     int? _landedOn;
     double _fullTold;
     float _removing;
@@ -104,7 +109,9 @@ public partial class Main : Node3D
             _world.Build(new Spot(Piece.Foundation, new Square(-1, 0)));
             foreach (var square in new Square[] { new(-1, 1), new(0, 2), new(1, 2) }) _world.Build(new Spot(Piece.Foundation, square));
             if (_args.ContainsKey("base")) StageBase();
+            if (_args.TryGetValue("deck", out var size)) { int wide = size.Split('x')[0].ToInt(), deep = size.Split('x')[1].ToInt(); _world.StageRiches(300); for (int ring = 0; ring < wide + deep; ring++) for (int q = 0; q < wide; q++) for (int r = 0; r < deep; r++) _world.Build(new Spot(Piece.Foundation, new Square(q, r))); }
             if (_args.TryGetValue("place", out var all)) foreach (var name in all.Split(',')) Place(name);
+            if (_args.ContainsKey("stand")) { var on = _args["stand"].Split(':'); _world.StagePlayer(new N.Vector3(on[0].ToFloat() * Square.Side, 0, on[1].ToFloat() * Square.Side)); }
         }
 
         BuildSky();
@@ -128,7 +135,7 @@ public partial class Main : Node3D
         {
             if (Recipes.Places(r) == Station.None) { _world.Craft(r); return; }
             Bag(false);
-            _placing = r;
+            (_placing, _spin) = (r, 0);
         };
         _hud.PieceChosen += p => { _piece = p; Pieces(false); };
         _hud.Handled += sound => _sounds.Play(sound == "drop" ? "wood" : sound == "pick" ? "leaves" : sound, sound == "splash" ? -8 : -18);
@@ -192,11 +199,12 @@ public partial class Main : Node3D
             case "keys": _menu.Open(true); _menu.OpenTab(2); break;
             case "spear": _world.Craft(Recipe.Spear); Hold(Item.Spear); break;
             case "dip": _world.Inventory.Add(Item.Bottle, 2); Hold(Item.Bottle); break;
-            case "chest": _world.Craft(Recipe.Chest); if (_world.Raft.AllTiles().First(t => t.tile.Store != null).tile.Store is { } full) { foreach (var i in Items.Loose.Take(12)) full.Add(i, 7 + (int)i); _hud.OpenChest(full, T("recipe.Chest")); } break;
+            case "chest": _world.Craft(Recipe.Chest); if (_world.Raft.Fixtures.First(f => f.Store != null).Store is { } full) { foreach (var i in Items.Loose.Take(12)) full.Add(i, 7 + (int)i); _hud.OpenChest(full, T("recipe.Chest")); } break;
             case "bundle": _world.StageBundle(4); break;
             case "pause": _menu.Open(true); break;
             case "settings": _menu.Open(true); _menu.ShowSettings(true); break;
         }
+        if (_args.TryGetValue("placing", out var inHand)) (_placing, _spin) = (Enum.Parse<Recipe>(inHand.Split(':')[0]), inHand.Contains(':') ? Mathf.DegToRad(inHand.Split(':')[1].ToFloat()) : 0);
         if (Automated && _args.ContainsKey("nohelp")) _hud.ToggleHelp();
         Apply();
         HideForBench();
@@ -260,7 +268,8 @@ public partial class Main : Node3D
     /// <summary>Along the bar, or through the pieces with the hammer.</summary>
     void Wheel(int way)
     {
-        if (_tool == Tool.Hammer && _placing == null) _piece = (Piece)Mathf.PosMod((int)_piece + way, Enum.GetValues<Piece>().Length);
+        if (_placing != null) _spin += way * Mathf.Pi / 12;
+        else if (_tool == Tool.Hammer) _piece = (Piece)Mathf.PosMod((int)_piece + way, Enum.GetValues<Piece>().Length);
         else Hold(Mathf.PosMod(_world.Inventory.Hand + way, Inventory.BarRoom));
     }
 
@@ -269,7 +278,7 @@ public partial class Main : Node3D
     {
         if (_placing is { } r)
         {
-            if (_aimTile is { } spot && _world.Craft(r, spot, Facing)) (_thrust, _placing) = (1, null);
+            if (_world.Craft(r, _place, Facing)) (_thrust, _placing) = (1, null);
             _waitRelease = true;
         }
         else if (_tool == Tool.Hammer)
@@ -444,7 +453,7 @@ public partial class Main : Node3D
             case >= Act.Slot1 and <= Act.Slot10: Hold(a - Act.Slot1); break;
             case Act.Help: _hud.ToggleHelp(); break;
             case Act.Use: if (_world.Touch()) _grab = 1; break;
-            case Act.Turn: _turn++; break;
+            case Act.Turn: _turn++; _spin = (Mathf.Floor(_spin / (Mathf.Pi / 4) + 0.01f) + 1) * Mathf.Pi / 4; break;
         }
     }
 
@@ -558,11 +567,11 @@ public partial class Main : Node3D
     /// <summary>Hold the key to take a piece apart: a slip must not cost a wall.</summary>
     void Dismantle(float dt)
     {
-        bool on = Playing && _tool == Tool.Hammer && _placing == null && _aimBuilt != null && Keys.Held(Act.Remove);
+        bool on = Playing && _tool == Tool.Hammer && _placing == null && (_aimBuilt != null || _aimFixture != null) && Keys.Held(Act.Remove);
         _removing = on ? _removing + dt / 0.7f : 0;
         if (_removing < 1) return;
         _removing = -0.6f; // breath between two pieces
-        if (_world.Dismantle(_aimBuilt!.Value)) _thrust = 1;
+        if (_aimFixture != null ? _world.Dismantle(_aimFixture) : _world.Dismantle(_aimBuilt!.Value)) _thrust = 1;
     }
 
     float RaftYaw => _raft.Basis.GetEuler().Y;
@@ -663,7 +672,7 @@ public partial class Main : Node3D
             case GameEventKind.FishCaught: _sounds.Play("catch", -4); return;
             case GameEventKind.DeskOpened: Bag(true); _hud.Studying = true; return;
             case GameEventKind.ChestUsed:
-                if (_world.InReach().Station is not { } at || _world.Raft.TileAt(at) is not { Store: { } store } chest) return;
+                if (_world.InReach().Fixture is not { Store: { } store } chest) return;
                 Bag(true);
                 _hud.OpenChest(store, T("recipe." + Recipes.Of(chest.Station)));
                 _sounds.Play("wood", -4);
@@ -815,6 +824,7 @@ public partial class Main : Node3D
     {
         _thrust = Mathf.MoveToward(_thrust, 0, dt / 0.42f);
         float go = Mathf.Sin(Mathf.Pow(1 - _thrust, 0.6f) * Mathf.Pi) * (_thrust > 0 ? 1 : 0);
+        _hands.Visible = _placing == null; // they are busy with what is being put down
         _spear.Visible = _tool == Tool.Spear;
         _spear.Position = new Vector3(0.26f - go * 0.10f, -0.22f + go * 0.03f, -0.30f - go * 0.55f);
         _spear.RotationDegrees = new Vector3(-84, 8 - go * 6, 0);
@@ -919,7 +929,7 @@ public partial class Main : Node3D
     /// <summary>What the hammer would act on: floor underfoot by the view ray, places and pieces by the rules of the sim.</summary>
     void Aim()
     {
-        (_aimTile, _aimSpot, _aimBuilt) = (null, null, null);
+        (_aimTile, _aimSpot, _aimBuilt, _aimFixture, _fits) = (null, null, null, null, false);
         var inv = _raft.GlobalTransform.AffineInverse();
         var o = inv * _cam.GlobalPosition;
         var d = (inv.Basis * -_cam.GlobalBasis.Z).Normalized();
@@ -930,11 +940,21 @@ public partial class Main : Node3D
             float floor = level * Raft.Storey;
             if (d.Y < -0.05f && o + d * ((floor - o.Y) / d.Y) is var hit && hit.DistanceTo(o) < 5 && new Cell(Square.FromLocal(hit.X, hit.Z), level) is var cell && raft.TileAt(cell) != null) _aimTile = cell;
             _ahead = Enumerable.Range(0, 4).MaxBy(s => Raft.Normal(s).X * d.X + Raft.Normal(s).Y * d.Z);
-            if (_placing == null)
+            if (_placing is { } what)
+            {
+                var thing = Recipes.Places(what);
+                _heading = Mathf.Atan2(d.Z, d.X);
+                _spinFor = Playing && Keys.Held(Act.Turn) ? _spinFor + (float)GetProcessDeltaTime() : 0;
+                if (_spinFor > 0.3f) _spin += (float)GetProcessDeltaTime() * 2.2f;
+                _place = raft.Settle(thing, raft.AimFloor(thing, _world.Player.Feet, o.S(), d.S()), Facing);
+                _fits = raft.CanStand(thing, _place, Facing);
+            }
+            else
             {
                 bool hurt = _aimTile is { Level: 0 } t && raft.Tiles[t.Square].Health < 99;
                 if (!hurt) _aimSpot = raft.AimFree(_piece, (_ahead + _turn) % 4, o.S(), d.S());
                 _aimBuilt = raft.AimBuilt(o.S(), d.S());
+                _aimFixture = raft.Seen(o.S(), d.S(), 4.2f)?.what;
             }
         }
         DrawGhost();
@@ -943,7 +963,7 @@ public partial class Main : Node3D
     void DrawGhost()
     {
         var station = _placing is { } r ? Recipes.Places(r) : Station.None;
-        bool show = station != Station.None ? _aimTile != null : _aimSpot != null;
+        bool show = station != Station.None ? _world.Player.Aboard && !_hud.AnyOpen : _aimSpot != null;
         string of = station != Station.None ? "station " + station : "piece " + _piece;
         if (show && of != _ghostOf)
         {
@@ -957,11 +977,9 @@ public partial class Main : Node3D
         bool ok;
         if (station != Station.None)
         {
-            var c = _aimTile!.Value;
-            _ghost.Transform = RaftView.Place(new Spot(Piece.Floor, c.Square, c.Level));
-            if (station is not (Station.Streamer or Station.Flag)) _ghost.Rotation = new Vector3(0, -Facing, 0);
-            if (station == Station.Sail) _ghost.Rotation = new Vector3(0, -_world.Raft.SailTurnFor(_world.Wind.Direction), 0);
-            ok = _world.Raft.CanEquip(c, station) && _world.Inventory.Has(Recipes.Cost(_placing!.Value));
+            _ghost.Position = _place.G();
+            _ghost.Rotation = new Vector3(0, station switch { Station.Streamer or Station.Flag => 0, Station.Sail => -_world.Raft.SailTurnFor(_world.Wind.Direction), _ => -Facing }, 0);
+            ok = _fits && _world.Inventory.Has(Recipes.Cost(_placing!.Value));
         }
         else
         {
@@ -1000,7 +1018,8 @@ public partial class Main : Node3D
         if (r.Place != IslandPlace.None) return T("hint." + r.Place);
         if (r.Find is { } find) return Gather(find.Item);
         if (r.Gull != null) return T("hint.gull", r.Gull.Fed);
-        if (r.Station is { } cell) return StationHint(_world.Raft.TileAt(cell)!);
+        if (r.Fixture is { } thing) return StationHint(thing);
+        if (r.Net is { } net) return T("net.empty", _world.Raft.Tiles[net].Caught.Count, Tile.NetRoom);
         if (r.Cache != null) return T("hint.cache");
         if (r.Node is { } node) return Gather(node.Item);
         var debris = r.Debris;
@@ -1014,10 +1033,8 @@ public partial class Main : Node3D
         if (_aimSpot == null && _aimTile is { Level: 0 } t && _world.Raft.Tiles[t.Square].Health < 99) return T("build.repair", (int)_world.Raft.Tiles[t.Square].Health);
         string text = T(_aimSpot != null ? "build.new" : "build.none", T("piece." + _piece)) + "   " + Hud.CostText(_world, Recipes.Cost(_piece), "  ");
         if (_piece == Piece.Stairs) text += "\n" + T("build.turn");
-        if (_aimBuilt is not { } b || !_world.Raft.CanRemove(b)) return text;
-        var busy = b.OnEdge || b.Piece is Piece.Stairs or Piece.Roof ? null : _world.Raft.TileAt(b.Cell);
-        string what = busy is { Station: not Station.None } ? "recipe." + Recipes.Of(busy.Station) : "piece." + b.Piece;
-        return text + "\n" + T("build.remove", T(what).ToLowerInvariant());
+        if (_aimFixture is { } thing) return text + "\n" + T("build.takeback", T("recipe." + Recipes.Of(thing.Station)).ToLowerInvariant());
+        return _aimBuilt is { } b && _world.Raft.CanRemove(b) ? text + "\n" + T("build.remove", T("piece." + b.Piece).ToLowerInvariant()) : text;
     }
 
     string FireHint()
@@ -1026,9 +1043,8 @@ public partial class Main : Node3D
         return _world.NextFor(Station.Grill) is { } raw ? T("fire.cook", T("item." + raw).ToLowerInvariant()) : T("fire.feed", Mathf.CeilToInt(_world.Island.Burning / 60));
     }
 
-    string StationHint(Tile tile)
+    string StationHint(Fixture tile)
     {
-        if (tile.Net) return T("net.empty", tile.Caught.Count, Tile.NetRoom);
         switch (tile.Station)
         {
             case Station.SolarStill:

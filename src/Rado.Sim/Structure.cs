@@ -66,13 +66,6 @@ public sealed partial class Raft
 
     bool Covered(Cell c) => Floors.ContainsKey(c) || Roofs.Contains(c);
 
-    /// <summary>Free for a station. A sail and a streamer need open sky.</summary>
-    public bool CanEquip(Cell c, Station s) => TileAt(c) is { Station: Station.None, Net: false } && !Stairs.ContainsKey(c)
-        && !(s is Station.Sail or Station.Streamer && Covered(new(c.Square, c.Level + 1)));
-
-    /// <summary>Clear floor under the sky, for birds.</summary>
-    public bool IsOpen(Cell c) => CanEquip(c, Station.Streamer);
-
     bool HeldFromBelow(Cell c)
     {
         for (int s = 0; s < 4; s++)
@@ -102,16 +95,16 @@ public sealed partial class Raft
     {
         if (s.Level is < 0 or > MaxLevel) return false;
         if (s.OnEdge)
-            return s.Level < MaxLevel && !Edges.ContainsKey(s.Edge) && (TileAt(new(s.Edge.Square, s.Level)) != null || TileAt(new(s.Edge.Other, s.Level)) != null);
+            return s.Level < MaxLevel && !Edges.ContainsKey(s.Edge) && !Fixtures.Any(f => f.Level == s.Level && !f.Bulk.Flat && f.Slab.Meets(Of(s.Edge))) && (TileAt(new(s.Edge.Square, s.Level)) != null || TileAt(new(s.Edge.Other, s.Level)) != null);
         switch (s.Piece)
         {
             case Piece.Foundation or Piece.Net: return s.Level == 0 && CanPlace(s.Square);
             case Piece.Armor: return s.Level == 0 && Tiles.TryGetValue(s.Square, out var t) && t is { Armored: false, Net: false };
             case Piece.Stairs:
-                return s.Level < MaxLevel && TileAt(s.Cell) is { Station: Station.None, Net: false } && !Stairs.ContainsKey(s.Cell) && !Covered(new(s.Square, s.Level + 1));
+                return s.Level < MaxLevel && TileAt(s.Cell) is { Net: false } && !IsBusy(s.Cell) && !Stairs.ContainsKey(s.Cell) && !Covered(new(s.Square, s.Level + 1));
             default:
                 if (s.Level == 0 || Covered(s.Cell) || Stairs.ContainsKey(new(s.Square, s.Level - 1))
-                    || TileAt(new(s.Square, s.Level - 1)) is { Station: Station.Sail or Station.Streamer }) return false;
+                    || Fixtures.Any(f => Fixture.NeedsSky(f.Station) && f.Cell == new Cell(s.Square, s.Level - 1))) return false;
                 if (HeldFromBelow(s.Cell)) return true;
                 var reach = Reach(s.Level);
                 return s.Square.Neighbors().Any(n => reach.TryGetValue(n, out int d) && d < Overhang);
@@ -240,7 +233,8 @@ public sealed partial class Raft
                 if (s <= y + step && s > (best ?? -1)) best = s;
             }
         }
-        return best;
+        // Onto a chest, one jumps: it is not a step.
+        return TopAt(x, z, y + MathF.Min(step, 0.1f)) is { } top && top > (best ?? -1) ? top : best;
     }
 
     /// <summary>The underside of stairs: too high to step on, too low to walk under.</summary>

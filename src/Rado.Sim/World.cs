@@ -50,7 +50,7 @@ public enum GameEventKind
 }
 
 /// <summary>What the use key would act on: at most one of them.</summary>
-public readonly record struct Reach(Animal? Gull = null, Cell? Station = null, ReefNode? Node = null, Debris? Debris = null, long? Cache = null,
+public readonly record struct Reach(Animal? Gull = null, Fixture? Fixture = null, Square? Net = null, ReefNode? Node = null, Debris? Debris = null, long? Cache = null,
     Animal? Beast = null, Find? Find = null, IslandPlace Place = IslandPlace.None);
 
 public readonly record struct GameEvent(GameEventKind Kind, Item? Item = null, int Count = 0, Recipe? Recipe = null);
@@ -182,6 +182,7 @@ public sealed class World
     {
         float t = WaveTime;
         if (intents.ViewDirection.LengthSquared() > 1e-6f) _view = Vector2.Normalize(intents.ViewDirection);
+        _lookY = Math.Clamp(intents.LookY, -0.999f, 0.999f);
         var weather = Weather.Now;
         Weather.Step(Dt, _rng);
         if (Weather.Now != weather) { Wind.Swing(_rng); Events.Enqueue(new(GameEventKind.WindTurns)); }
@@ -634,6 +635,7 @@ public sealed class World
     }
 
     Vector2 _view = Vector2.UnitX;
+    float _lookY;
 
     /// <summary>Into the water in front of the player, or on the ground ashore.</summary>
     void Spill(IReadOnlyList<Pile> piles)
@@ -682,14 +684,9 @@ public sealed class World
     /// <summary>The shark has eaten through: a square goes, with whatever stood on it.</summary>
     internal void Lose(Square square)
     {
-        var before = Raft.AllTiles().ToList();
         Raft.Remove(new Spot(Piece.Foundation, square));
-        foreach (var (cell, tile) in before)
-        {
-            if (Raft.TileAt(cell) == tile || tile.Store is not { IsEmpty: false } store) continue;
-            var c = cell.Square.ToLocal();
-            SpillAt(Flat(Raft.LocalToWorld(new(c.X, 0, c.Y))), [.. store.Save().OfType<Pile>()]);
-        }
+        foreach (var f in Raft.TakeStranded())
+            if (f.Store is { IsEmpty: false } store) SpillAt(Flat(Raft.LocalToWorld(f.At with { Y = 0 })), [.. store.Save().OfType<Pile>()]);
         Events.Enqueue(new(GameEventKind.TileLost));
     }
 
@@ -704,21 +701,22 @@ public sealed class World
         return true;
     }
 
-    public bool Craft(Recipe r, Cell? where = null, float? turn = null)
+    /// <summary>The same, as near as possible to the middle of a square.</summary>
+    public bool Craft(Recipe r, Cell where, float turn = 0) => Craft(r, Recipes.Places(r) is var s and not Station.None ? Raft.Settle(s, Raft.Middle(where), turn) : null, turn);
+
+    /// <summary>Makes it. What stands on the raft goes there (raft-local), or on the first free place found.</summary>
+    public bool Craft(Recipe r, Vector3? where = null, float turn = 0)
     {
         if (!Knows(r)) return false;
         if (Recipes.Places(r) is var station and not Station.None)
         {
-            Cell? spot = where ?? Raft.AllTiles().Select(t => (Cell?)t.cell).FirstOrDefault(c => Raft.CanEquip(c!.Value, station));
-            if (spot is not { } cell || !Raft.CanEquip(cell, station))
+            if ((where ?? Raft.Room(station)) is not { } at || !Raft.CanStand(station, at, turn))
             {
                 Events.Enqueue(new(GameEventKind.NoSpot));
                 return false;
             }
             if (!Pay(Recipes.Cost(r))) return false;
-            var tile = Raft.TileAt(cell)!;
-            (tile.Station, tile.Open, tile.Melting, tile.StillWater) = (station, false, null, 0);
-            tile.Turn = station == Station.Sail ? Raft.SailTurnFor(Wind.Direction) : turn ?? 0;
+            Raft.Fixtures.Add(new Fixture(station, at, station == Station.Sail ? Raft.SailTurnFor(Wind.Direction) : turn));
         }
         else
         {
@@ -744,8 +742,7 @@ public sealed class World
         return true;
     }
 
-    public bool DeskNear => Player.Aboard && Raft.AllTiles().Any(t => t.tile.Station == Station.Desk
-        && Vector3.Distance(new Spot(Piece.Floor, t.cell.Square, t.cell.Level).Centre, Player.Feet) < 2.2f);
+    public bool DeskNear => Player.Aboard && Raft.All(Station.Desk).Any(f => Vector3.Distance(f.At, Player.Feet) < 2.2f);
 
     /// <summary>Everything the desk can teach, for tests and staged scenes.</summary>
     public void LearnAll() => _studied.UnionWith(Recipes.Studies);
@@ -763,30 +760,34 @@ public sealed class World
         return false;
     }
 
-    /// <summary>Takes a piece apart, or the station standing on it first. Half the materials come back, fallen pieces included.</summary>
+    /// <summary>Takes a piece apart. Half the materials come back, fallen pieces included, and all of what stood on them.</summary>
     public bool Dismantle(Spot s)
     {
-        if (Raft.TileAt(s.Cell) is { Station: not Station.None } busy && s.Piece is Piece.Foundation or Piece.Floor or Piece.Armor)
-        {
-            if (busy.Store is { IsEmpty: false }) { Events.Enqueue(new(GameEventKind.NotEmpty)); return false; }
-            Refund(Recipes.Cost(Recipes.Of(busy.Station)));
-            busy.Station = Station.None;
-        }
-        else
-        {
-            if (!Raft.CanRemove(s)) { Events.Enqueue(new(GameEventKind.NoSpot)); return false; }
-            if (s.Piece == Piece.Net) Empty(Raft.Tiles[s.Square]);
-            var stations = Raft.AllTiles().Where(t => t.tile.Station != Station.None).ToList();
-            foreach (var piece in Raft.Remove(s).Append(s)) Refund(Recipes.Cost(piece.Piece));
-            foreach (var (cell, tile) in stations)
-            {
-                if (Raft.TileAt(cell) == tile) continue;
-                if (tile.Store is { } store) foreach (var p in store.Save().OfType<Pile>()) Give(p.Item, p.Count);
-                Refund(Recipes.Cost(Recipes.Of(tile.Station)));
-            }
-        }
+        if (!Raft.CanRemove(s)) { Events.Enqueue(new(GameEventKind.NoSpot)); return false; }
+        if (s.Piece == Piece.Net) Empty(Raft.Tiles[s.Square]);
+        foreach (var piece in Raft.Remove(s).Append(s)) Refund(Recipes.Cost(piece.Piece));
+        TakeBack(Raft.TakeStranded());
         Events.Enqueue(new(GameEventKind.Removed));
         return true;
+    }
+
+    /// <summary>Takes away a machine or a piece of furniture. It gives back all it cost: moving house is free.</summary>
+    public bool Dismantle(Fixture f)
+    {
+        if (f.Store is { IsEmpty: false }) { Events.Enqueue(new(GameEventKind.NotEmpty)); return false; }
+        if (!Raft.Fixtures.Remove(f)) return false;
+        TakeBack([f, .. Raft.TakeStranded()]);
+        Events.Enqueue(new(GameEventKind.Removed));
+        return true;
+    }
+
+    void TakeBack(List<Fixture> gone)
+    {
+        foreach (var f in gone)
+        {
+            if (f.Store is { } store) foreach (var p in store.Save().OfType<Pile>()) Give(p.Item, p.Count);
+            foreach (var (item, n) in Recipes.Cost(Recipes.Of(f.Station))) Give(item, n);
+        }
     }
 
     void Refund(IReadOnlyList<(Item item, int n)> cost)
@@ -805,7 +806,7 @@ public sealed class World
     {
         // The still boils in the sun and gathers the rain.
         float still = (IsDaylight ? (1 - Weather.Look.Cloud * 0.5f) / 60f : 0) + Weather.Look.Rain / 45f;
-        foreach (var (_, tile) in Raft.AllTiles())
+        foreach (var tile in Raft.Fixtures)
         {
             if (tile.MeltLeft > 0)
             {
@@ -826,7 +827,7 @@ public sealed class World
     /// <summary>What it takes besides: wood for a fire, water for a plant.</summary>
     public static Item Feeds(Station s) => s == Station.Planter ? Item.Water : Item.Plank;
 
-    bool UseSlow(Tile tile)
+    bool UseSlow(Fixture tile)
     {
         if (tile.MeltLeft > 0) return false;
         if (tile.Melting is { } done)
@@ -847,12 +848,7 @@ public sealed class World
     {
         if (!Player.Aboard || view.LengthSquared() < 1e-6f) return false;
         bool any = false;
-        foreach (var (_, tile) in Raft.AllTiles())
-        {
-            if (tile.Station != Station.Sail) continue;
-            tile.Turn = Raft.SailTurnFor(view);
-            any = true;
-        }
+        foreach (var sail in Raft.All(Station.Sail)) (sail.Turn, any) = (Raft.SailTurnFor(view), true);
         return any;
     }
 
@@ -879,15 +875,13 @@ public sealed class World
         {
             var gull = Fauna.Animals.Where(a => a is { Kind: AnimalKind.Gull, State: AnimalState.OnRaft, Tame: false })
                 .FirstOrDefault(a => Vector3.Distance(a.Perch, Player.Feet) < 1.9f);
-            var near = Raft.AllTiles().Where(t => Usable.Contains(t.tile.Station))
-                .Select(t => (t.cell, dist: Vector3.Distance(new Spot(Piece.Floor, t.cell.Square, t.cell.Level).Centre, Player.Feet)))
-                .Where(t => t.dist < 1.5f).OrderBy(t => t.dist).Take(1).ToList();
+            // The closer of the two: a bird across the deck must not take the key from the sail at hand.
+            var near = AtHand();
+            if (gull != null && GullFood != null && (near == null || Vector3.Distance(gull.Perch, Player.Feet) < MathF.Max(0.3f, near.Slab.Distance(Player.OnRaft)))) return new(Gull: gull);
+            if (near != null) return new(Fixture: near);
             // A net is emptied from the deck beside it.
-            if (near.Count == 0)
-                near.AddRange(Raft.Tiles.Where(t => t.Value.Caught.Count > 0 && Player.Feet.Y < 1).Select(t => (cell: new Cell(t.Key, 0), dist: t.Key.From(Player.OnRaft).distance)).Where(t => t.dist < 1.2f).OrderBy(t => t.dist).Take(1));
-            // The closer of the two: a bird across the tile must not take the key from the sail underfoot.
-            if (gull != null && GullFood != null && (near.Count == 0 || Vector3.Distance(gull.Perch, Player.Feet) < near[0].dist)) return new(Gull: gull);
-            if (near.Count > 0) return new(Station: near[0].cell);
+            var net = Raft.Tiles.Where(t => t.Value.Caught.Count > 0 && Player.Feet.Y < 1).Select(t => (at: t.Key, dist: t.Key.From(Player.OnRaft).distance)).Where(t => t.dist < 1.2f).OrderBy(t => t.dist).Take(1).ToList();
+            if (net.Count > 0) return new(Net: net[0].at);
         }
         // From the deck, reach from the waist; in the water, from the head.
         var from = Player.Eyes - (Player.Swimming ? Vector3.Zero : Vector3.UnitY * 1.2f);
@@ -895,6 +889,27 @@ public sealed class World
         if (Player.Swimming && Reef.Nearest(from, GrabReach) is { } node) return new(Node: node);
         return new(Debris: Debris.Where(d => !d.Hooked).Select(d => (d, dist: Vector3.Distance(d.Position, from)))
             .Where(x => x.dist < (Player.Swimming ? GrabReach : ScoopReach)).OrderBy(x => x.dist).FirstOrDefault().d);
+    }
+
+    /// <summary>The thing on board that the eyes meet, if it is of use; otherwise the nearest one, roughly in front.</summary>
+    Fixture? AtHand()
+    {
+        var level = MathF.Sqrt(1 - _lookY * _lookY);
+        var look = Vector3.Transform(new Vector3(_view.X * level, _lookY, _view.Y * level), Quaternion.Inverse(Raft.Rotation));
+        if (Raft.Seen(Player.Feet + Vector3.UnitY * PlayerBody.EyeHeight, look, 2.7f) is var (seen, _) && Usable.Contains(seen.Station)) return seen;
+        var way = Vector2.Normalize(new Vector2(look.X, look.Z));
+        Fixture? best = null;
+        float least = 1.2f;
+        foreach (var f in Raft.Fixtures)
+        {
+            if (!Usable.Contains(f.Station) || MathF.Abs(f.At.Y - Player.Feet.Y) > 1.3f) continue;
+            var to = f.Slab.At - Player.OnRaft;
+            float d = MathF.Max(0, f.Slab.Distance(Player.OnRaft)), side = to.Length() < 0.2f ? 1 : Vector2.Dot(to / to.Length(), way);
+            if (d > 0.3f && side < 0.35f) continue;
+            float cost = d + (1 - side) * 0.35f;
+            if (cost < least) (best, least) = (f, cost);
+        }
+        return best;
     }
 
     /// <summary>The nearest thing within an arm's length of someone on the island.</summary>
@@ -987,7 +1002,8 @@ public sealed class World
     {
         static Vector3 Up(Vector3 p, float h) => p + Vector3.UnitY * h;
         if (r.Gull is { } gull) return Raft.LocalToWorld(Up(gull.Perch, 0.4f));
-        if (r.Station is { } c) return Raft.LocalToWorld(Up(new Spot(Piece.Floor, c.Square, c.Level).Centre, Raft.TileAt(c)!.Net ? -0.1f : 0.7f));
+        if (r.Fixture is { } f) return Raft.LocalToWorld(Up(f.At, Math.Clamp(f.Bulk.High * 0.75f, 0.35f, 1.2f)));
+        if (r.Net is { } net) return Raft.LocalToWorld(Up(Raft.Middle(new(net, 0)), -0.1f));
         if (r.Beast is { } beast) return Up(beast.Position, beast.Kind == AnimalKind.Goat ? 0.9f : 0.2f);
         if (r.Node is { } node) return Up(node.Position, 0.15f);
         if (r.Find is { } find) return Up(find.Position, 0.15f);
@@ -1018,7 +1034,8 @@ public sealed class World
             Give(find.Item, find.Count);
             return true;
         }
-        if (r.Station is { } cell) return UseStation(cell);
+        if (r.Fixture is { } fixture) return UseStation(fixture);
+        if (r.Net is { } net) { Empty(Raft.Tiles[net]); return true; }
         if (r.Cache is { } cache) { OpenCache(cache); return true; }
         if (r.Node is { } node)
         {
@@ -1113,7 +1130,7 @@ public sealed class World
         Survival.Thirst = MathF.Max(MathF.Min(Survival.Thirst, 15), Survival.Thirst - seconds * Survival.ThirstPerSecond * 0.5f);
         Survival.Hunger = MathF.Max(MathF.Min(Survival.Hunger, 15), Survival.Hunger - seconds * Survival.HungerPerSecond * 0.5f);
         Survival.Health = MathF.Min(100, Survival.Health + hours * 6);
-        foreach (var (_, tile) in Raft.AllTiles()) if (tile.MeltLeft > 0) tile.MeltLeft = MathF.Max(0.01f, tile.MeltLeft - seconds);
+        foreach (var f in Raft.Fixtures) if (f.MeltLeft > 0) f.MeltLeft = MathF.Max(0.01f, f.MeltLeft - seconds);
         Island.Burning = MathF.Max(0, Island.Burning - seconds);
         Hook.Recall();
         Fishing.Drop();
@@ -1122,13 +1139,11 @@ public sealed class World
         return true;
     }
 
-    bool UseStation(Cell cell)
+    bool UseStation(Fixture tile)
     {
-        var tile = Raft.TileAt(cell)!;
-        if (tile.Net) { Empty(tile); return true; }
         switch (tile.Station)
         {
-            case Station.SolarStill: return CollectStill(cell);
+            case Station.SolarStill: return CollectStill(tile);
             case Station.Smelter or Station.Purifier or Station.Grill or Station.Planter: return UseSlow(tile);
             case Station.Hammock or Station.Bed: return Sleep();
             case Station.Desk: Events.Enqueue(new(GameEventKind.DeskOpened)); return true;
@@ -1222,9 +1237,8 @@ public sealed class World
     /// <summary>The brass flask holds two more breaths.</summary>
     public float BreathSeconds => Survival.BreathSeconds * (Wears(Item.AirFlask) ? 3 : 1);
 
-    public bool CollectStill(Cell cell)
+    public bool CollectStill(Fixture tile)
     {
-        if (Raft.TileAt(cell) is not { Station: Station.SolarStill } tile) return false;
         int n = (int)tile.StillWater;
         if (n == 0) return false;
         n = Inventory.TurnAll(Item.Bottle, Item.Water, n);
