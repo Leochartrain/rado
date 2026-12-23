@@ -155,6 +155,7 @@
   "debris.Leaf": "feuilles de palmier",
   "debris.Barrel": "tonneau",
   "debris.SunkBarrel": "tonneau immergé",
+  "build.choose": "<Second> : changer de pièce",
   "build.turn": "[<Turn>] tourner",
   "build.remove": "[<Remove>] maintenir : démonter ({0})",
   "place.hint": "<Main> : poser ({0}) · [<Turn>] ou molette : tourner · <Second> : annuler",

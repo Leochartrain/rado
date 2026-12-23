@@ -322,11 +322,10 @@ public partial class Main : Node3D
         if (Keys.Pressed(e) is { } act) OnAct(act);
     }
 
-    /// <summary>Along the bar, or through the pieces with the hammer.</summary>
+    /// <summary>Along the bar, whatever is in hand. Only what is being put down turns with it: that ends with a click.</summary>
     void Wheel(int way)
     {
         if (_placing != null) _spin += way * Mathf.Pi / 12;
-        else if (_tool == Tool.Hammer) _piece = (Piece)Mathf.PosMod((int)_piece + way, Enum.GetValues<Piece>().Length);
         else Hold(Mathf.PosMod(_world.Inventory.Hand + way, Inventory.BarRoom));
     }
 
@@ -1207,7 +1206,7 @@ public partial class Main : Node3D
         if (_placing is { } r) return T("place.hint", T("recipe." + r).ToLowerInvariant()) + "\n" + Hud.CostText(_world, Recipes.Cost(r), "  ");
         if (_aimSpot == null && _aimTile is { Level: 0 } t && _world.Raft.Tiles[t.Square].Health < 99) return T("build.repair", (int)_world.Raft.Tiles[t.Square].Health);
         string text = T(_aimSpot != null ? "build.new" : "build.none", T("piece." + _piece)) + "   " + Hud.CostText(_world, Recipes.Cost(_piece), "  ");
-        if (_piece == Piece.Stairs) text += "\n" + T("build.turn");
+        text += "\n" + T("build.choose") + (_piece == Piece.Stairs ? " · " + T("build.turn") : "");
         if (_aimFixture is { } thing) return text + "\n" + T("build.takeback", T("recipe." + Recipes.Of(thing.Station)).ToLowerInvariant());
         return _aimBuilt is { } b && _world.Raft.CanRemove(b) ? text + "\n" + T("build.remove", T("piece." + b.Piece).ToLowerInvariant()) : text;
     }

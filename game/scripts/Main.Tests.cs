@@ -481,6 +481,11 @@ public partial class Main
             Check("holding [X] takes the sail down", !_world.Raft.Fixtures.Contains(sail));
         }
         await Take(Item.Hammer);
+        var (slot, chosen) = (_world.Inventory.Hand, _piece);
+        Click(MouseButton.WheelDown, true); Click(MouseButton.WheelDown, false); await Wait(0.1);
+        Check("the wheel goes past the hammer", _world.Inventory.Hand == (slot + 1) % Inventory.BarRoom && _tool != Tool.Hammer && _piece == chosen);
+        Click(MouseButton.WheelUp, true); Click(MouseButton.WheelUp, false); await Wait(0.1);
+        Check("and comes back to it", _world.Inventory.Hand == slot && _tool == Tool.Hammer && _piece == chosen);
         Click(MouseButton.Right, true); Click(MouseButton.Right, false); await Wait(0.2);
         Check("right click with the hammer opens the pieces", _hud.PiecesOpen && !Playing);
         await Press(_hud.ButtonOf(Piece.Wall));
