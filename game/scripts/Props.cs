@@ -541,8 +541,8 @@ public static class Props
                 break;
             case Sim.Station.OilLamp:
                 Models.Stand(n, "wooden_crate_02", 0.50f);
-                Models.Stand(n, "vintage_oil_lamp", 0.46f, new Vector3(0, 0.40f, 0));
-                n.AddChild(new OmniLight3D { Name = "Light", Position = new Vector3(0, 0.95f, 0), LightColor = new Color(1, 0.72f, 0.40f), OmniRange = 6, LightEnergy = 0 });
+                Models.Stand(n, "vintage_oil_lamp", 0.46f, new Vector3(0, 0.195f, 0));
+                n.AddChild(new OmniLight3D { Name = "Light", Position = new Vector3(0, 0.75f, 0), LightColor = new Color(1, 0.72f, 0.40f), OmniRange = 6, LightEnergy = 0 });
                 break;
             case Sim.Station.Lantern:
                 Mats.Part(n, Mats.Cyl(0.04f, 1.5f, 10), Wood[1], new Vector3(-0.1f, 0.75f, 0));

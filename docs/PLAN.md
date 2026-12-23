@@ -198,3 +198,11 @@ Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras vi
 ## Phases suivantes
 
 Celles du brief, inchangées (1 à 8), avec un seul ajustement : la phase 1 reprend le PMV comme base au lieu de partir de zéro.
+
+## Radeau carré et décoration (2026-12-23, branche `phase-3-radeau-carre`)
+
+À la demande de Léo : grille carrée de 1,5 m, demi-mur, portillon, onglet Décoration (13 objets), débris qui remontent près du radeau quand la route est vide.
+
+**Mesure** 1080p : 121 img/s dans la partie de Léo, 102 sur une grande base meublée.
+
+**Reste à faire pour se rapprocher du genre** : échelle, toits en pente, fondations et planchers triangulaires, coffres de rangement, meubles à poser à plusieurs sur une plaque, accrochage aux murs, une vraie table haute, rangement du menu de construction par familles.
