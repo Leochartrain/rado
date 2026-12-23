@@ -276,6 +276,25 @@ public partial class IslandView : Node3D
         Many(Shapes.Lump(6, 0.10f, Vector3.One, 10), new StandardMaterial3D { AlbedoColor = new Color(0.26f, 0.30f, 0.09f), VertexColorUseAsAlbedo = true, Roughness = 0.6f }, nuts, true);
     }
 
+    /// <summary>A young palm or banana plant for the planter on the raft: about a metre tall.</summary>
+    public static Node3D Sapling(bool banana)
+    {
+        var n = new Node3D();
+        Mats.Part(n, Shapes.Tube(banana ? [new(0, 0.15f, 0), new(0.01f, 0.45f, 0), new(0, 0.72f, 0.02f)] : [new(0, 0.15f, 0), new(0.015f, 0.32f, 0), new(0.03f, 0.50f, 0)], banana ? [0.055f, 0.045f, 0.028f] : [0.065f, 0.045f, 0.032f], 10, 3),
+            new StandardMaterial3D { AlbedoColor = banana ? new Color(0.36f, 0.40f, 0.16f) : new Color(0.42f, 0.36f, 0.25f), Roughness = 0.9f });
+        var mesh = banana ? Paddle() : Frond();
+        var leaf = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/foliage.gdshader") };
+        leaf.SetShaderParameter("textured", 0f);
+        leaf.SetShaderParameter("sway", 0f);
+        leaf.SetShaderParameter("tint", banana ? new Vector3(0.13f, 0.26f, 0.045f) : new Vector3(0.105f, 0.190f, 0.035f));
+        for (int k = 0; k < 7; k++)
+        {
+            var part = Mats.Part(n, mesh, leaf, new Vector3(banana ? 0 : 0.03f, (banana ? 0.70f : 0.48f) - k * 0.008f, 0));
+            part.Basis = (new Basis(Vector3.Up, k * 2.4f) * new Basis(Vector3.Back, 0.55f - k * 0.10f)).Scaled(Vector3.One * (banana ? 0.72f : 0.36f));
+        }
+        return n;
+    }
+
     void Jungle(Island isle)
     {
         var canopy = Leaf("pachira_aquatica_01", new Color(1.5f, 1.5f, 1.2f), 0.02f, part: "_leaves");

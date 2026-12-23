@@ -166,7 +166,7 @@ public static class Recipes
     public static readonly IReadOnlyDictionary<Item, Item> Cooking = new Dictionary<Item, Item> { [Item.Fish] = Item.GrilledFish, [Item.Crab] = Item.GrilledCrab, [Item.Potato] = Item.BakedPotato };
 
     /// <summary>A planted vegetable gives several.</summary>
-    public static readonly IReadOnlyDictionary<Item, Item> Growing = new Dictionary<Item, Item> { [Item.Potato] = Item.Potato, [Item.Beet] = Item.Beet };
+    public static readonly IReadOnlyDictionary<Item, Item> Growing = new Dictionary<Item, Item> { [Item.Potato] = Item.Potato, [Item.Beet] = Item.Beet, [Item.Coconut] = Item.Coconut, [Item.Banana] = Item.Banana };
 
     /// <summary>What one unit does for thirst.</summary>
     public static float Quench(Item i) => i switch { Item.Water => 40, Item.Milk => 32, Item.Coconut => 22, Item.Banana => 4, _ => 0 };

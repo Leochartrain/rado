@@ -80,8 +80,8 @@ public partial class Main
         S(Recipe.Sail, -1, 0); S(Recipe.Streamer, 0, -2); S(Recipe.Anchor, -3, 1); S(Recipe.Smelter, 1, 1); S(Recipe.Lantern, 4, 0, 1);
         S(Recipe.Desk, -1, -2); S(Recipe.Grill, 0, 2); S(Recipe.Planter, -1, 2); S(Recipe.Planter, -2, 2);
         if (_world.Raft.TileAt(new Cell(new Hex(0, 2), 0)) is { } grill) (grill.Melting, grill.MeltLeft) = (Item.Fish, 20);
-        if (_world.Raft.TileAt(new Cell(new Hex(-1, 2), 0)) is { } bed) (bed.Melting, bed.MeltLeft) = (Item.Potato, 60);
-        if (_world.Raft.TileAt(new Cell(new Hex(-2, 2), 0)) is { } bed2) (bed2.Melting, bed2.MeltLeft) = (Item.Beet, 0);
+        if (_world.Raft.TileAt(new Cell(new Hex(-1, 2), 0)) is { } bed) (bed.Melting, bed.MeltLeft) = (_args.ContainsKey("fruit") ? Item.Coconut : Item.Potato, 60);
+        if (_world.Raft.TileAt(new Cell(new Hex(-2, 2), 0)) is { } bed2) (bed2.Melting, bed2.MeltLeft) = (_args.ContainsKey("fruit") ? Item.Banana : Item.Beet, 0);
         if (_world.Raft.TileAt(new Cell(new Hex(-1, 0), 0)) is { Station: Station.Sail } sail) sail.Open = true;
         if (_args.ContainsKey("anchored") && _world.Raft.TileAt(new Cell(new Hex(-3, 1), 0)) is { } anchor) anchor.Open = true;
         if (_args.ContainsKey("q")) { var at = new Hex((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }

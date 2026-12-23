@@ -115,6 +115,17 @@ public class CraftTests
     }
 
     [Fact]
+    public void A_coconut_from_the_island_grows_aboard()
+    {
+        var w = Rich(5);
+        var tile = Put(w, Recipe.Planter);
+        foreach (var i in new[] { Item.Potato, Item.Beet, Item.Banana }) w.Inventory.TryTake([(i, w.Inventory[i])]);
+        Assert.True(w.Use());
+        Assert.Equal(Item.Coconut, tile.Melting);
+        Assert.Equal(Item.Coconut, new World(SaveData.FromJson(w.Save().ToJson())).Raft.AllTiles().Single(t => t.tile.Station == Station.Planter).tile.Melting);
+    }
+
+    [Fact]
     public void Cooked_food_is_worth_the_trouble_and_raw_fish_is_not()
     {
         foreach (var (raw, made) in Recipes.Cooking) Assert.True(Recipes.Meal(made)!.Value.hunger > Recipes.Meal(raw)!.Value.hunger + 10);

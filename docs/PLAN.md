@@ -166,6 +166,7 @@ Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras vi
 - Boussole : cap, vent, terre la plus proche, radeau quand on en est loin (`CompassStrip.cs`).
 - Les débris n'apparaissent plus dans la jungle. Vagues calculées par quatre : un pas de simulation passe d'environ 97 à 50 µs en mer.
 - La nuit, le plancton brille dans le sillage et autour du nageur (`ocean.gdshader`). Mesure en mer, 1080p : 103 img/s le jour, 101 la nuit.
+- Dans l'eau, deux bras nagent la brasse à la place du grappin. Noix de coco et bananes se plantent dans le bac.
 - **Sauvegarde version 7** (objectifs), versions 1 à 6 encore lues.
 
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)

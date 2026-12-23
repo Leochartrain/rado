@@ -408,6 +408,7 @@ public partial class Main : Node3D
         if (Playing && _tool != Tool.Hammer && Keys.Held(Act.Turn)) _world.TurnSail(flat);
         if (held && !_waitRelease && _tool == Tool.Paddle && _world.Paddle(flat)) _thrust = 1;
         Dismantle((float)delta);
+        if (Automated && _args.ContainsKey("go")) move = new Vector2(0, 1);
         var (before, wasAt) = (_world.Player.OnRaft, _world.Player.Head);
         _world.Step(new Intents(reel, new N.Vector2(fwd.X, fwd.Z), new N.Vector2(move.X, move.Y), fwd.Y, up, dive));
         // After a catch or a landing, the click must be released before it can charge a new throw.
@@ -601,7 +602,7 @@ public partial class Main : Node3D
     {
         var hook = _world.Hook;
         bool outside = hook.State != HookState.Idle;
-        _held.Visible = !outside && _tool == Tool.Hook;
+        _held.Visible = !outside && _tool == Tool.Hook && !BareHands;
         // Charging lifts the hook over the shoulder; the throw snaps it forward.
         _held.Position = new Vector3(0.27f + _charge * 0.05f, -0.24f - _kick * 0.05f + _charge * 0.10f, -0.52f + _charge * 0.16f);
         _held.RotationDegrees = new Vector3(-20 + _charge * 42, 0, 12 - _charge * 8);
@@ -635,16 +636,49 @@ public partial class Main : Node3D
         _spear.Visible = _tool == Tool.Spear && _world.HasSpear;
         _spear.Position = new Vector3(0.26f - go * 0.10f, -0.22f + go * 0.03f, -0.30f - go * 0.55f);
         _spear.RotationDegrees = new Vector3(-84, 8 - go * 6, 0);
-        _hammer.Visible = _tool == Tool.Hammer;
+        _hammer.Visible = _tool == Tool.Hammer && !BareHands;
         _hammer.Position = new Vector3(0.27f - go * 0.08f, -0.24f, -0.50f - go * 0.10f);
         _hammer.RotationDegrees = new Vector3(-12 - go * 62, 0, 10);
         // The stroke: reach forward, pull back beside the hip.
-        _paddle.Visible = _tool == Tool.Paddle && _world.HasPaddle;
+        _paddle.Visible = _tool == Tool.Paddle && _world.HasPaddle && !BareHands;
         float pull = _thrust > 0 ? Mathf.Sin((1 - _thrust) * Mathf.Tau) : 0;
         _paddle.Position = new Vector3(0.30f, -0.16f - go * 0.16f, -0.52f - pull * 0.16f);
         _paddle.RotationDegrees = new Vector3(18 + pull * 38, 0, 24 - go * 18);
         DrawRod(dt);
+        DrawSwim(dt, go);
         if (_tool == Tool.Hook && go > 0) _held.Position += new Vector3(-0.05f, 0.02f, -0.30f) * go;
+    }
+
+    /// <summary>In the water, only the spear is of use: the hands swim.</summary>
+    bool BareHands => _world.Player.Swimming && !(_tool == Tool.Spear && _world.HasSpear);
+    readonly Node3D[] _swimmers = new Node3D[2];
+    float _strokes, _effort;
+
+    /// <summary>Breaststroke: glide, sweep outward, gather under the chest, reach forward. At rest, the hands only keep afloat.</summary>
+    void DrawSwim(float dt, float punch)
+    {
+        if (_swimmers[0] == null) for (int i = 0; i < 2; i++) _cam.AddChild(_swimmers[i] = new OpenHandModel(i * 2 - 1));
+        float speed = _world.Player.Velocity.Length();
+        _effort = Mathf.MoveToward(_effort, Mathf.SmoothStep(0.25f, 1.1f, speed), dt * 2.5f);
+        _strokes = (_strokes + dt * Mathf.Lerp(0.30f, 0.36f + speed * 0.12f, _effort)) % 1;
+        Vector3[] way = [new(0.075f, -0.17f, -0.60f), new(0.10f, -0.17f, -0.62f), new(0.40f, -0.20f, -0.50f), new(0.33f, -0.27f, -0.36f), new(0.10f, -0.29f, -0.36f)];
+        float at = _strokes * way.Length;
+        int k = (int)at;
+        Vector3 P(int i) => way[(i + way.Length) % way.Length];
+        var stroke = P(k).CubicInterpolate(P(k + 1), P(k - 1), P(k + 2), at - k);
+        float calm = _strokes * Mathf.Tau;
+        var rest = new Vector3(0.27f + 0.06f * Mathf.Sin(calm), -0.27f + 0.012f * Mathf.Cos(calm * 2), -0.46f + 0.03f * Mathf.Cos(calm));
+        var wrist = rest.Lerp(stroke, _effort);
+        // The palms push outward during the sweep.
+        float roll = Mathf.Lerp(0.25f * Mathf.Cos(calm), 0.9f * Mathf.SmoothStep(0.10f, 0.40f, wrist.X), _effort);
+        for (int i = 0; i < 2; i++)
+        {
+            float side = i * 2 - 1;
+            _swimmers[i].Visible = BareHands;
+            var hand = new Vector3(wrist.X * side, wrist.Y, wrist.Z) + (i == 1 ? new Vector3(-0.08f, 0.05f, -0.22f) * punch : Vector3.Zero);
+            var elbow = new Vector3(0.27f * side, -0.40f, 0.02f);
+            _swimmers[i].Transform = new Transform3D(Basis.LookingAt(hand - elbow) * new Basis(Vector3.Back, -roll * side), hand);
+        }
     }
 
     void DrawRod(float dt)

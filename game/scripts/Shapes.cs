@@ -144,9 +144,9 @@ public partial class ArmModel(float side, Vector3 forearm, float held = 0.0136f)
         AlbedoColor = c, Roughness = rough, NormalEnabled = true, NormalScale = depth, Uv1Triplanar = true, Uv1Scale = Vector3.One * scale,
         NormalTexture = new NoiseTexture2D { Width = 256, Height = 256, Seamless = true, AsNormalMap = true, BumpStrength = 5, Noise = new FastNoiseLite { Frequency = 0.03f } },
     };
-    static readonly StandardMaterial3D Leather = Fabric(new Color(0.20f, 0.125f, 0.075f), 0.62f, 16, 0.8f);
-    static readonly StandardMaterial3D Oilskin = Fabric(new Color(0.80f, 0.46f, 0.07f), 0.42f, 5, 0.7f);
-    static readonly StandardMaterial3D Wool = Fabric(new Color(0.72f, 0.67f, 0.56f), 1f, 30, 1.2f);
+    internal static readonly StandardMaterial3D Leather = Fabric(new Color(0.20f, 0.125f, 0.075f), 0.62f, 16, 0.8f);
+    internal static readonly StandardMaterial3D Oilskin = Fabric(new Color(0.80f, 0.46f, 0.07f), 0.42f, 5, 0.7f);
+    internal static readonly StandardMaterial3D Wool = Fabric(new Color(0.72f, 0.67f, 0.56f), 1f, 30, 1.2f);
 
     public override void _Ready()
     {
@@ -170,5 +170,25 @@ public partial class ArmModel(float side, Vector3 forearm, float held = 0.0136f)
         Mats.Part(this, Shapes.Tube([wrist + dir * 0.07f, wrist + dir * 0.20f, wrist + dir * 0.36f, elbow], [0.054f, 0.057f, 0.066f, 0.078f], 22, 10,
             (k, a) => 1 + 0.045f * Mathf.Sin(k * 34 + 1.6f * Mathf.Sin(a + k * 5)) * Mathf.SmoothStep(0.04f, 0.2f, k)), Oilskin);
         Mats.Part(this, Shapes.Tube([wrist + dir * 0.062f, wrist + dir * 0.082f], [0.058f, 0.058f], 22), Oilskin);
+    }
+}
+
+/// <summary>An open hand for swimming: fingers toward -Z, palm down, sleeve toward +Z. side: +1 right hand, -1 left hand.</summary>
+public partial class OpenHandModel(float side) : Node3D
+{
+    public override void _Ready()
+    {
+        // Palm: wide and flat. Fingers together, slightly cupped.
+        Mats.Part(this, Shapes.Tube([new(0, 0, 0.03f), new(0, 0.002f, -0.03f), new(0, 0, -0.085f), new(0, -0.004f, -0.105f)], [0.031f, 0.044f, 0.046f, 0.040f], 16, 5, (_, a) => Mathf.Lerp(1, 0.42f, Mathf.Abs(Mathf.Sin(a)))), ArmModel.Leather);
+        float[] length = [0.066f, 0.080f, 0.076f, 0.058f];
+        for (int i = 0; i < 4; i++)
+        {
+            float x = side * (i - 1.5f) * 0.0205f, l = length[i];
+            Mats.Part(this, Shapes.Tube([new(x, 0, -0.085f), new(x * 1.05f, -0.002f, -0.10f - l * 0.45f), new(x * 1.06f, -0.012f, -0.10f - l)], [0.0115f, 0.0108f, 0.0088f]), ArmModel.Leather);
+        }
+        Mats.Part(this, Shapes.Tube([new(-side * 0.026f, -0.004f, -0.015f), new(-side * 0.052f, -0.010f, -0.048f), new(-side * 0.056f, -0.014f, -0.085f)], [0.017f, 0.0135f, 0.0105f]), ArmModel.Leather);
+        Mats.Part(this, Shapes.Tube([new(0, 0, 0.02f), new(0, 0, 0.085f)], [0.034f, 0.041f], 18, 6, (_, a) => 1 + 0.035f * Mathf.Sin(a * 18)), ArmModel.Wool);
+        Mats.Part(this, Shapes.Tube([new(0, 0, 0.07f), new(0, 0, 0.20f), new(0, 0, 0.36f), new(0, 0, 0.52f)], [0.052f, 0.056f, 0.065f, 0.077f], 22, 10,
+            (k, a) => 1 + 0.045f * Mathf.Sin(k * 34 + 1.6f * Mathf.Sin(a + k * 5)) * Mathf.SmoothStep(0.04f, 0.2f, k)), ArmModel.Oilskin);
     }
 }
