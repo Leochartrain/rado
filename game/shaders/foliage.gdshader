@@ -33,7 +33,9 @@ void fragment() {
 		ALPHA_SCISSOR_THRESHOLD = 0.45;
 		NORMAL_MAP = texture(nor, UV).xyz;
 	} else {
-		c = mix(c, tip, smoothstep(0.72, 1.05, UV.x + abs(UV.y - 0.5) * 0.35)) * (0.82 + 0.36 * abs(UV.y - 0.5) * 2.0);
+		// Leaflets thinner than a pixel are read outside the triangle: without bounds they shine from afar.
+		vec2 at = clamp(UV, 0.0, 1.0);
+		c = mix(c, tip, smoothstep(0.72, 1.05, at.x + abs(at.y - 0.5) * 0.35)) * (0.82 + 0.36 * abs(at.y - 0.5) * 2.0);
 	}
 	c *= COLOR.rgb;
 	ALBEDO = c * sea_light(wpos.y);
