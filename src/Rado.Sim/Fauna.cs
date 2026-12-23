@@ -23,6 +23,8 @@ public sealed class Animal
     public int? Crate { get; set; }
     /// <summary>Raft-local perch.</summary>
     public Vector3 Perch { get; set; }
+    /// <summary>The bed a gull is after.</summary>
+    public Fixture? Prey { get; set; }
     public int Fed { get; set; }
     /// <summary>Where the turtle leads, or where a goat or a crab goes.</summary>
     public Vector3? Goal { get; set; }
@@ -43,6 +45,13 @@ public sealed class Fauna(World world)
     /// <summary>Speed, and depth of the body when it comes up to breathe: the back just breaks the surface.</summary>
     static (float speed, float breath) Manner(WhaleKind k) => k switch { WhaleKind.Sperm => (2.1f, -1.15f), WhaleKind.Blue => (2.6f, -1.35f), WhaleKind.Orca => (3.4f, -0.8f), _ => (2.4f, -1.0f) };
     const float RayDepth = 2.0f, FleeDistance = 0.9f;
+    /// <summary>A raid on the beds now and then: one shoos the bird by walking up to it, a scarecrow keeps it away.</summary>
+    const float ScareDistance = 2.0f, RaidSeconds = 16;
+    public const float ScarecrowReach = 5;
+    internal float RaidIn = 90;
+
+    /// <summary>Plants under the open sky that no scarecrow watches.</summary>
+    public IEnumerable<Fixture> Exposed => world.Raft.Fixtures.Where(f => f.IsBed && f.Jobs.Any(j => j.What != null) && !world.Raft.IsSheltered(f) && !world.Raft.All(Station.Scarecrow).Any(s => Vector3.Distance(s.At, f.At) < ScarecrowReach));
 
     public List<Animal> Animals { get; } = [];
 
@@ -52,6 +61,7 @@ public sealed class Fauna(World world)
         while (Animals.Count(a => a.Kind == AnimalKind.Gull) < Gulls) Animals.Add(Spawn(AnimalKind.Gull, rng));
         if (Animals.All(a => a.Kind != AnimalKind.Turtle)) Animals.Add(Spawn(AnimalKind.Turtle, rng));
         if (Animals.All(a => a.Kind != AnimalKind.Whale)) Animals.Add(Spawn(AnimalKind.Whale, rng));
+        RaidIn -= dt;
         var sea = world.Sea;
         foreach (var a in Animals)
             switch (a.Kind)
@@ -187,7 +197,7 @@ public sealed class Fauna(World world)
     void StepGull(Animal a, float dt, Rng rng, Vector2 player)
     {
         bool hide = !world.IsDaylight || world.Weather.StormSoon || world.Weather.Now == WeatherKind.Storm;
-        if (hide) { a.State = AnimalState.Away; a.Crate = null; }
+        if (hide) (a.State, a.Crate, a.Prey) = (AnimalState.Away, null, null);
         else if (a.State == AnimalState.Away) { a.State = AnimalState.Circle; a.Timer = rng.Range(20, 60); }
 
         var raft = world.Raft.Position;
@@ -205,6 +215,12 @@ public sealed class Fauna(World world)
                 Steer(a, raft + around * (16 + a.Id % 4 * 4) + new Vector3(0, height, 0), 8.5f, 1.5f, dt, Carry);
                 if (a.Timer > 0) break;
                 a.Timer = rng.Range(25, 60);
+                if (RaidIn <= 0 && !a.Tame && Exposed.OrderBy(_ => rng.Unit()).FirstOrDefault() is { } bed)
+                {
+                    RaidIn = rng.Range(110, 220);
+                    (a.Prey, a.State, a.Perch) = (bed, AnimalState.ToRaft, bed.At + Vector3.UnitY * bed.Bulk.High);
+                    break;
+                }
                 var crate = world.Debris.Where(d => d.Kind == DebrisKind.Barrel && !d.Hooked && Animals.All(o => o.Crate != d.Id))
                     .OrderBy(d => Vector3.DistanceSquared(d.Position, raft)).FirstOrDefault(d => Vector3.Distance(d.Position, raft) < 130);
                 if (crate != null && rng.Unit() < 0.7f) { a.State = AnimalState.ToCrate; a.Crate = crate.Id; }
@@ -234,10 +250,22 @@ public sealed class Fauna(World world)
                 float near = Vector2.Distance(player, new Vector2(a.Perch.X, a.Perch.Z));
                 if (a.State == AnimalState.ToRaft)
                 {
-                    if (Land(a, spot, dt, Carry)) { a.State = AnimalState.OnRaft; a.Timer = 25; }
+                    if (Land(a, spot, dt, Carry)) { a.State = AnimalState.OnRaft; a.Timer = a.Prey != null ? RaidSeconds : 25; if (a.Prey != null) world.Events.Enqueue(new(GameEventKind.GullOnCrops)); }
                     break;
                 }
                 (a.Position, a.Velocity) = (spot, Vector3.Zero);
+                if (a.Prey is { } prey)
+                {
+                    var meal = prey.Jobs.FirstOrDefault(j => j.What != null);
+                    if (meal == null || !world.Raft.Fixtures.Contains(prey) || near < ScareDistance) TakeOff(a, rng);
+                    else if (a.Timer <= 0)
+                    {
+                        meal.What = null;
+                        world.Events.Enqueue(new(GameEventKind.GullAteCrop));
+                        TakeOff(a, rng);
+                    }
+                    break;
+                }
                 if (near < FleeDistance && !a.Tame) { TakeOff(a, rng); break; }
                 if (a.Timer > 0) break;
                 if (a.Tame)
@@ -255,8 +283,7 @@ public sealed class Fauna(World world)
 
     static void TakeOff(Animal a, Rng rng)
     {
-        a.State = AnimalState.Circle;
-        a.Crate = null;
+        (a.State, a.Crate, a.Prey) = (AnimalState.Circle, null, null);
         a.Timer = rng.Range(60, 150);
         a.Velocity = new Vector3(a.Velocity.X, 3.5f, a.Velocity.Z);
     }

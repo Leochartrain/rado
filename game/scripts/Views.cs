@@ -107,7 +107,9 @@ public partial class RaftView : Node3D
 
     sealed class CellNodes { public Node3D Node = null!; public Node3D? Armor, Caught; public int Things; }
     readonly Dictionary<Cell, CellNodes> _cells = [];
-    readonly Dictionary<Fixture, Node3D> _things = [];
+    /// <summary>Places: where a machine shows what it works on. Shown: what is there now.</summary>
+    sealed class Thing { public Node3D Node = null!; public Node3D[] Places = []; public string?[] Shown = []; }
+    readonly Dictionary<Fixture, Thing> _things = [];
     readonly Dictionary<Edge, (Piece piece, Node3D node)> _edges = [];
     readonly Dictionary<Cell, Node3D> _stairs = [], _roofs = [];
 
@@ -142,11 +144,16 @@ public partial class RaftView : Node3D
         }
         foreach (var tile in raft.Fixtures)
         {
-            if (!_things.TryGetValue(tile, out var s))
+            if (!_things.TryGetValue(tile, out var thing))
             {
-                AddChild(_things[tile] = s = Props.Station(tile.Station));
-                s.Rotation = new Vector3(0, -tile.Turn, 0);
+                var made = Props.Station(tile.Station);
+                AddChild(made);
+                made.Rotation = new Vector3(0, -tile.Turn, 0);
+                Node3D[] places = made.HasNode("Content/0") ? [.. Enumerable.Range(0, tile.Jobs.Count).Select(k => made.GetNode<Node3D>($"Content/{k}"))] : [];
+                _things[tile] = thing = new Thing { Node = made, Places = places, Shown = new string?[places.Length] };
             }
+            var s = thing.Node;
+            Fill(thing, tile);
             // It follows the floor that gives way under the bites.
             var floor = _cells.TryGetValue(tile.Cell, out var under) ? under.Node : null;
             s.Position = floor == null ? tile.At.G() : floor.Transform * (tile.At - Raft.Middle(tile.Cell)).G();
@@ -162,24 +169,13 @@ public partial class RaftView : Node3D
                     var lid = s.GetNode<Node3D>("Box/Lid");
                     lid.Rotation = new Vector3(Mathf.MoveToward(lid.Rotation.X, tile.Store == open ? -1.75f : 0, 0.10f), 0, 0);
                     break;
-                case Station.Smelter: s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0; break;
+                case Station.Smelter or Station.Grill or Station.Pot: s.GetNode<Node3D>("Open").Visible = tile.Working; break;
                 case Station.Purifier:
-                    s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0;
-                    s.GetNode<Node3D>("Content/Bottle").Visible = tile.MeltLeft > 0;
-                    s.GetNode<Node3D>("Content/Water").Visible = tile.MeltLeft <= 0 && tile.Melting != null;
+                    s.GetNode<Node3D>("Open").Visible = tile.Working;
+                    s.GetNode<Node3D>("Content/Bottle").Visible = tile.Working;
+                    s.GetNode<Node3D>("Content/Water").Visible = tile.Jobs[0].Done;
                     break;
-                case Station.Grill:
-                    s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0;
-                    foreach (var part in s.GetNode("Content").GetChildren().Cast<Node3D>()) part.Visible = part.Name == $"{tile.Melting}{tile.MeltLeft <= 0}";
-                    break;
-                case Station.Planter:
-                    foreach (var part in s.GetNode("Content").GetChildren().Cast<Node3D>())
-                    {
-                        part.Visible = part.Name == $"{tile.Melting}";
-                        float grown = Mathf.Clamp(1 - tile.MeltLeft / 260f, 0, 1);
-                        part.Scale = new Vector3(1, 0.25f + 0.75f * grown, 1);
-                    }
-                    break;
+                case Station.Scarecrow: s.Rotation += new Vector3(0, Mathf.Sin(time * 1.3f) * 0.07f, Mathf.Sin(time * 0.9f) * 0.02f); break;
                 case Station.Streamer or Station.Flag: s.GetNode<Node3D>("Flag").Rotation = new Vector3(0, -(w.Wind.Angle + raft.Yaw) + Mathf.Sin(time * 0.9f) * 0.06f, 0); break;
                 case Station.Lantern or Station.OilLamp: s.GetNode<OmniLight3D>("Light").LightEnergy = _night * 1.8f; break;
             }
@@ -207,7 +203,7 @@ public partial class RaftView : Node3D
         foreach (var (c, kind) in raft.Roofs)
             if (!_roofs.ContainsKey(c)) { AddChild(_roofs[c] = kind == Piece.Slope ? Slope(raft, c) : Props.Piece(kind)); _roofs[c].Transform = Place(new Spot(kind, c.Square, c.Level)); }
 
-        if (_things.Count > raft.Fixtures.Count) foreach (var f in _things.Keys.Where(f => !raft.Fixtures.Contains(f)).ToList()) { _things[f].QueueFree(); _things.Remove(f); }
+        if (_things.Count > raft.Fixtures.Count) foreach (var f in _things.Keys.Where(f => !raft.Fixtures.Contains(f)).ToList()) { _things[f].Node.QueueFree(); _things.Remove(f); }
         foreach (var c in _cells.Keys.Where(c => raft.TileAt(c) == null).ToList()) { _cells[c].Node.QueueFree(); _cells.Remove(c); }
         foreach (var e in _edges.Keys.Where(e => !raft.Edges.ContainsKey(e)).ToList()) { _edges[e].node.QueueFree(); _edges.Remove(e); }
         foreach (var c in _stairs.Keys.Where(c => !raft.Stairs.ContainsKey(c)).ToList()) { _stairs[c].QueueFree(); _stairs.Remove(c); }
@@ -217,6 +213,25 @@ public partial class RaftView : Node3D
     (int, int, int) _built;
     readonly Dictionary<Cell, Node3D> _ladders = [];
     public static Node3D Slope(Raft raft, Cell c, Cell? added = null) => Props.Slope((u, v) => raft.RiseAt(c, u, v, added), s => raft.Eaves(c, s, added));
+
+    /// <summary>Puts on the grill, in the earth or in the pot what is there. Plants grow.</summary>
+    static void Fill(Thing thing, Fixture f)
+    {
+        for (int k = 0; k < thing.Places.Length; k++)
+        {
+            var job = f.Jobs[k];
+            string? now = job.What == null ? null : f.Station == Station.Grill ? $"{job.What} {job.Done}" : $"{job.What}";
+            if (thing.Shown[k] != now)
+            {
+                thing.Shown[k] = now;
+                foreach (var old in thing.Places[k].GetChildren()) old.QueueFree();
+                if (job.What is { } what) thing.Places[k].AddChild(Props.Working(f.Station, what, job.Done));
+            }
+            if (!f.IsBed || now == null) continue;
+            float grown = Mathf.Clamp(1 - job.Left / World.Seconds(f.Station), 0, 1);
+            thing.Places[k].Scale = new Vector3(0.55f + 0.45f * grown, 0.25f + 0.75f * grown, 0.55f + 0.45f * grown);
+        }
+    }
 
     static void Open(Node3D s, bool open) => (s.GetNode<Node3D>("Open").Visible, s.GetNode<Node3D>("Closed").Visible) = (open, !open);
 

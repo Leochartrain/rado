@@ -37,7 +37,8 @@ public enum Station { None, SolarStill, Streamer, Sail, Anchor, Smelter, Lantern
     // Things are put away in these.
     Crate, Chest, Trunk,
     Purifier,
-    Trophy }
+    Trophy,
+    Plot, Scarecrow, Pot }
 
 public sealed class Tile
 {

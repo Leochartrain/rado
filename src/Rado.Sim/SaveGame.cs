@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 14;
+    public const int CurrentVersion = 15;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -31,6 +31,10 @@ public sealed record SaveData
     public required SharkData Shark { get; init; }
     public required WeatherData Weather { get; init; }
     public required List<AnimalData> Animals { get; init; }
+
+    // Version 15: what a good meal does, and machines with several places.
+    public required Perk Perk { get; init; }
+    public required float PerkLeft { get; init; }
 
     // Version 3: Raft-like resources, wind, sea floor, storeys.
     // Version 4: jellyfish, turtle, whale.
@@ -61,7 +65,8 @@ public sealed record SaveData
         Vector3 Normal, List<TileData> Tiles, List<PieceData> Pieces, List<FixtureData> Fixtures);
     public sealed record TileData(int Q, int R, int Level, float Health, bool Armored, bool Net, List<DebrisKind> Caught);
     /// <summary>Version 14: things stand where they were put, no longer one per square.</summary>
-    public sealed record FixtureData(Station Station, Vector3 At, float Turn, bool Open, float StillWater, Item? Melting, float MeltLeft, List<Pile?>? Store);
+    public sealed record FixtureData(Station Station, Vector3 At, float Turn, bool Open, float StillWater, List<JobData> Jobs, List<Pile?>? Store);
+    public sealed record JobData(Item? What, float Left);
     public sealed record PieceData(Piece Piece, int Q, int R, int Level, int Side);
     public sealed record PlayerData(bool Swimming, bool Ashore, Vector3 Feet, float FallSpeed, Vector3 Head, Vector3 Velocity, float InWater);
     /// <summary>Beached: seconds left on the beach. Clear: seconds since the raft last touched it.</summary>
@@ -293,6 +298,16 @@ public sealed record SaveData
                 foreach (string gone in new[] { "Station", "StillWater", "Open", "Turn", "Melting", "MeltLeft", "Store" }) t.AsObject().Remove(gone);
             }
             raft["Fixtures"] = all;
+        },
+        [14] = save =>
+        {
+            (save["Perk"], save["PerkLeft"]) = ("None", 0f);
+            foreach (var f in save["Raft"]!["Fixtures"]!.AsArray())
+            {
+                f!["Jobs"] = f["Melting"] is { } what ? new JsonArray(new JsonObject { ["What"] = what.DeepClone(), ["Left"] = (float)f["MeltLeft"]! }) : new JsonArray();
+                f.AsObject().Remove("Melting");
+                f.AsObject().Remove("MeltLeft");
+            }
         },
     };
 

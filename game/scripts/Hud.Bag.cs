@@ -228,16 +228,16 @@ public partial class Hud
         row.AddThemeConstantOverride("separation", 18);
         panel.AddChild(row);
         var tabs = new VBoxContainer();
-        tabs.AddThemeConstantOverride("separation", 8);
+        tabs.AddThemeConstantOverride("separation", 6);
         row.AddChild(tabs);
         var lists = new Control { CustomMinimumSize = new Vector2(350, 0) };
         row.AddChild(lists);
         foreach (var page in Enum.GetValues<Craftbook>())
         {
-            var tab = Slot(82);
+            var tab = Slot(74);
             tab.TooltipText = T("tab." + page);
             tabs.AddChild(tab);
-            var icon = Framed(Picture(TabModel(page)), 68);
+            var icon = Framed(Picture(TabModel(page)), 60);
             icon.SetAnchorsPreset(Control.LayoutPreset.FullRect);
             tab.AddChild(icon);
             var scroll = new ScrollContainer { Visible = false, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -301,7 +301,7 @@ public partial class Hud
 
     static Node3D TabModel(Craftbook page) => page switch
     {
-        Craftbook.Materials => Props.Item(Item.Rope), Craftbook.Tools => new HammerModel(), Craftbook.Living => Props.Station(Station.Purifier), Craftbook.Storage => Props.Station(Station.Chest),
+        Craftbook.Materials => Props.Item(Item.Rope), Craftbook.Tools => new HammerModel(), Craftbook.Living => Props.Station(Station.Purifier), Craftbook.Cooking => Props.Station(Station.Pot), Craftbook.Storage => Props.Station(Station.Chest),
         Craftbook.Sailing => RaisedSail(), Craftbook.Decor => Props.Station(Station.Chair), _ => ItemModel(Item.Backpack),
     };
 
@@ -477,8 +477,9 @@ public partial class Hud
         }
         bool knows = w.Knows(_picked);
         _bigAbout.Text = knows ? T("make." + _picked) : T("craft.locked", string.Join(", ", Recipes.Study(_picked).Where(i => !w.Studied.Contains(i)).Select(i => T("item." + i).ToLowerInvariant())));
-        _make.Text = T(!knows ? "craft.unknown" : Recipes.Places(_picked) != Station.None ? "craft.place" : "craft.make");
-        _make.Disabled = !knows || !w.Inventory.Has(cost);
+        bool dish = Recipes.Page(_picked) == Craftbook.Cooking, pot = !dish || w.FreePot != null;
+        _make.Text = T(!knows ? "craft.unknown" : Recipes.Places(_picked) != Station.None ? "craft.place" : !dish ? "craft.make" : pot ? "craft.cook" : "craft.nopot");
+        _make.Disabled = !knows || !pot || !w.Inventory.Has(cost);
     }
 
     void RefreshStudy(World w)

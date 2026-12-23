@@ -54,6 +54,16 @@ public readonly record struct Slab(Vector2 At, float X, float Z, float Turn)
 /// </summary>
 public readonly record struct Bulk(float X, float Z, float High, bool Flat = false, bool Top = false, bool Small = false);
 
+/// <summary>One thing melting, cooking or growing, and the seconds it still needs.</summary>
+public sealed class Job
+{
+    public Item? What { get; set; }
+    public float Left { get; set; }
+    public bool Busy => What != null && Left > 0;
+    public bool Done => What != null && Left <= 0;
+    public void Start(Item what, float seconds) => (What, Left) = (what, seconds);
+}
+
 /// <summary>A machine, a chest, a piece of furniture. It stands anywhere on a floor, turned any way.</summary>
 public sealed class Fixture
 {
@@ -61,6 +71,7 @@ public sealed class Fixture
     {
         (Station, At, Turn) = (station, at, turn);
         if (Recipes.Room(station) is var room and > 0) Store = new Inventory(room);
+        Jobs = [.. Enumerable.Range(0, Places(station)).Select(_ => new Job())];
     }
 
     public Station Station { get; }
@@ -74,9 +85,12 @@ public sealed class Fixture
     public float StillWater { get; set; }
     /// <summary>Sail set, or anchor on the bottom.</summary>
     public bool Open { get; set; }
-    /// <summary>What is melting, cooking or growing there, and for how many more seconds.</summary>
-    public Item? Melting { get; set; }
-    public float MeltLeft { get; set; }
+    /// <summary>What is melting, cooking or growing there: as many at once as it has places.</summary>
+    public IReadOnlyList<Job> Jobs { get; }
+    public bool Working => Jobs.Any(j => j.Busy);
+    static int Places(Station s) => s switch { Station.Plot => 3, Station.Grill => 2, Station.Smelter or Station.Purifier or Station.Planter or Station.Pot => 1, _ => 0 };
+    /// <summary>Something grows in it.</summary>
+    public bool IsBed => Station is Station.Planter or Station.Plot;
 
     public Bulk Bulk => Of(Station);
     public Slab Slab => new(new(At.X, At.Z), Bulk.X, Bulk.Z, Turns ? Turn : 0);
@@ -91,7 +105,7 @@ public sealed class Fixture
     public static Bulk Of(Station s) => s switch
     {
         Station.SolarStill => new(0.40f, 0.35f, 0.87f), Station.Purifier => new(0.50f, 0.32f, 0.88f), Station.Smelter => new(0.43f, 0.43f, 1.0f),
-        Station.Grill => new(0.40f, 0.40f, 0.46f), Station.Planter => new(0.44f, 0.31f, 0.30f, Top: true), Station.Desk => new(0.43f, 0.28f, 0.76f),
+        Station.Grill => new(0.40f, 0.40f, 0.46f), Station.Planter => new(0.44f, 0.31f, 0.30f, Top: true), Station.Plot => new(0.33f, 0.72f, 0.36f, Top: true), Station.Scarecrow => new(0.14f, 0.14f, 1.9f), Station.Pot => new(0.42f, 0.42f, 1.15f), Station.Desk => new(0.43f, 0.28f, 0.76f),
         Station.Sail => new(0.12f, 0.12f, 3.2f), Station.Streamer => new(0.06f, 0.06f, 2.1f), Station.Flag => new(0.10f, 0.10f, 3.0f), Station.Anchor => new(0.35f, 0.34f, 0.5f),
         Station.Hammock => new(1.0f, 0.36f, 1.2f), Station.Bed => new(0.42f, 0.97f, 0.62f, Top: true), Station.Lantern => new(0.10f, 0.08f, 1.5f), Station.OilLamp => new(0.11f, 0.13f, 0.6f, Small: true),
         Station.Table => new(0.64f, 0.24f, 0.40f, Top: true), Station.Chair => new(0.25f, 0.21f, 0.95f), Station.Bench => new(0.28f, 0.67f, 1.0f), Station.Rocker => new(0.42f, 0.36f, 1.1f),
@@ -112,10 +126,11 @@ public sealed class Fixture
 
     public static bool NeedsSky(Station s) => s is Station.Sail or Station.Streamer or Station.Flag;
 
-    internal SaveData.FixtureData Save() => new(Station, At, Turn, Open, StillWater, Melting, MeltLeft, Store?.Save());
+    internal SaveData.FixtureData Save() => new(Station, At, Turn, Open, StillWater, [.. Jobs.Select(j => new SaveData.JobData(j.What, j.Left))], Store?.Save());
     internal static Fixture Load(SaveData.FixtureData d)
     {
-        var f = new Fixture(d.Station, d.At, d.Turn) { Open = d.Open, StillWater = d.StillWater, Melting = d.Melting, MeltLeft = d.MeltLeft };
+        var f = new Fixture(d.Station, d.At, d.Turn) { Open = d.Open, StillWater = d.StillWater };
+        foreach (var (job, was) in f.Jobs.Zip(d.Jobs)) (job.What, job.Left) = (was.What, was.Left);
         if (d.Store != null) f.Store?.Load(d.Store);
         return f;
     }
@@ -223,6 +238,9 @@ public sealed partial class Raft
     }
 
     bool IsBusy(Cell c) => Fixtures.Any(f => f.Level == c.Level && !f.Bulk.Flat && f.Slab.Meets(new(c.Square.ToLocal(), Square.Half - 0.02f, Square.Half - 0.02f, 0)));
+
+    /// <summary>A roof or a floor above it.</summary>
+    public bool IsSheltered(Fixture f) => Covered(new(f.Cell.Square, f.Level + 1));
 
     /// <summary>Clear floor under the sky, for birds.</summary>
     public bool IsOpen(Cell c) => IsFloor(c.Square.ToLocal(), c.Level) && !Covered(new(c.Square, c.Level + 1)) && !Fixtures.Any(f => f.Level == c.Level && f.Slab.Distance(c.Square.ToLocal()) < 0.3f);

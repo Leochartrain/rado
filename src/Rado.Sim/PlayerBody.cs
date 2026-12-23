@@ -11,6 +11,8 @@ public sealed class PlayerBody(World world)
 {
     public const float EyeHeight = 1.62f;
     const float WalkSpeed = 2.4f, SwimSpeed = 1.9f, DiveSpeed = 2.4f, JumpSpeed = 3.4f;
+    /// <summary>Quicker after the right meal.</summary>
+    float Pace => world.Survival.Perk == Perk.Swift ? 1.25f : 1;
     const float FeetRadius = 0.12f, BodyRadius = 0.2f, HullBottom = -0.75f, HullMargin = 0.22f, ClimbReach = 0.95f;
 
     public bool Swimming { get; internal set; }
@@ -65,7 +67,7 @@ public sealed class PlayerBody(World world)
         if (wish.LengthSquared() > 1) wish = Vector2.Normalize(wish);
         Rungs ??= Grab(wish, grounded);
         if (Rungs is { } ladder) { Climb(dt, ladder, wish, i.Up); return; }
-        wish *= WalkSpeed * dt;
+        wish *= WalkSpeed * Pace * dt;
         // On foot the deck edge stops the feet, one axis at a time so that they slide along it. So do walls, always.
         float x = Feet.X, z = Feet.Z;
         if (CanStep(x, z, x + wish.X, z, grounded)) x += wish.X;
@@ -214,7 +216,7 @@ public sealed class PlayerBody(World world)
         }
         var wish = view * i.Move.Y + new Vector2(-view.Y, view.X) * i.Move.X;
         if (wish.LengthSquared() > 1) wish = Vector2.Normalize(wish);
-        wish *= LandSpeed * float.Lerp(1, 0.45f, Math.Clamp(-here / WadeIn, 0, 1));
+        wish *= LandSpeed * Pace * float.Lerp(1, 0.45f, Math.Clamp(-here / WadeIn, 0, 1));
         var walk = Vector2.Lerp(new(Velocity.X, Velocity.Z), wish, MathF.Min(1, dt * 12));
         var from = new Vector2(feet.X, feet.Z);
         var to = from;
@@ -277,7 +279,7 @@ public sealed class PlayerBody(World world)
         if (i.Up) wish.Y += 1;
         if (i.Down) wish.Y -= 1;
         if (wish.LengthSquared() > 1) wish = Vector3.Normalize(wish);
-        wish *= (surface ? SwimSpeed : DiveSpeed) * (world.Wears(Item.Flippers) ? 1.4f : 1);
+        wish *= (surface ? SwimSpeed : DiveSpeed) * Pace * (world.Wears(Item.Flippers) ? 1.4f : 1);
         if (surface || sub < 0.3f && wish.Y >= 0) wish.Y = Math.Clamp((sub + 0.13f) * 4f, -3, 3); // floats, eyes above water
         else if (wish.LengthSquared() < 0.01f) wish.Y = 0.18f; // lungs lift a diver at rest
         Velocity = Vector3.Lerp(Velocity, wish, MathF.Min(1, dt * (surface ? 5f : 2.6f)));

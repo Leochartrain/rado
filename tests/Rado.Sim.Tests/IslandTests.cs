@@ -302,7 +302,7 @@ public class NightTests
         Assert.True(w.Craft(Recipe.Hammock, bed));
         Assert.True(w.Craft(Recipe.Grill, new Cell(new Square(0, 0), 0)));
         var grill = w.Raft.All(Station.Grill).Single();
-        (grill.Melting, grill.MeltLeft) = (Item.Fish, 25);
+        grill.Jobs[0].Start(Item.Fish, 25);
         w.Fauna.Animals.Clear();
         w.Player.PutOnDeck(new Square(1, 0).ToLocal() + new Vector2(0.4f, 0));
         w.Survival.Health = 40;
@@ -313,7 +313,7 @@ public class NightTests
         Assert.True(w.IsDaylight && w.Survival.Health > 90);
         Assert.InRange(w.Survival.Thirst, thirst - 25, thirst - 10);
         IslandTests.Run(w, 1);
-        Assert.InRange(grill.MeltLeft, -0.1f, 0);
+        Assert.InRange(grill.Jobs[0].Left, -0.1f, 0);
         Assert.False(w.Use()); // it is day
         Assert.InRange(w.Hour, 6.9f, 7.2f);
     }

@@ -151,10 +151,11 @@ public class FixtureTests
         Assert.True(w.Craft(Recipe.Chest, P(1.1f, 0.2f), 0.7f));
         w.Raft.Fixtures[0].Store!.Add(Item.Rope, 3);
         Assert.True(w.Craft(Recipe.Grill, P(2.2f, -0.1f), 2));
-        (w.Raft.Fixtures[1].Melting, w.Raft.Fixtures[1].MeltLeft) = (Item.Fish, 12);
+        w.Raft.Fixtures[1].Jobs[1].Start(Item.Fish, 12);
         var again = new World(SaveData.FromJson(w.Save().ToJson())).Raft;
-        Assert.Equal(w.Raft.Fixtures.Select(f => (f.Station, f.At, f.Turn, f.Melting, f.MeltLeft)), again.Fixtures.Select(f => (f.Station, f.At, f.Turn, f.Melting, f.MeltLeft)));
+        Assert.Equal(w.Raft.Fixtures.Select(f => (f.Station, f.At, f.Turn)), again.Fixtures.Select(f => (f.Station, f.At, f.Turn)));
         Assert.Equal(3, again.Fixtures[0].Store![Item.Rope]);
+        Assert.Equal((null, Item.Fish, 12), (again.Fixtures[1].Jobs[0].What, again.Fixtures[1].Jobs[1].What, again.Fixtures[1].Jobs[1].Left));
     }
 
     [Theory] [InlineData(0)] [InlineData(0.6f)] [InlineData(2.2f)]

@@ -12,6 +12,8 @@ public partial class NeedsView : Control
     const float Row = 40, Long = 214;
     readonly float[] _shown = [1, 1, 1], _late = [1, 1, 1];
     double _time;
+    Perk _perk;
+    float _perkLeft;
 
     public void Refresh(Survival s, float dt)
     {
@@ -26,11 +28,14 @@ public partial class NeedsView : Control
             _late[i] = Mathf.Max(_shown[i], Mathf.MoveToward(_late[i], _shown[i], dt * 0.25f));
             moved |= Mathf.Abs(was - _shown[i] - _late[i]) > 0.0005f;
         }
+        if ((int)_perkLeft != (int)s.PerkLeft || _perk != s.Perk) moved = true;
+        (_perk, _perkLeft) = (s.Perk, s.PerkLeft);
         if (moved) QueueRedraw();
     }
 
     public override void _Draw()
     {
+        DrawPerk();
         for (int i = 0; i < 3; i++)
         {
             bool low = _shown[i] < 0.25f;
@@ -46,6 +51,24 @@ public partial class NeedsView : Control
             if (_late[i] > _shown[i] + 0.004f) Pill(bar with { Size = new Vector2(bar.Size.X * _late[i], bar.Size.Y) }, Ivory with { A = 0.55f });
             Pill(bar with { Size = new Vector2(bar.Size.X * Mathf.Clamp(_shown[i], 0, 1), bar.Size.Y) }, ink);
         }
+    }
+
+    /// <summary>What the last good meal does, above the bars, and the time left.</summary>
+    void DrawPerk()
+    {
+        if (_perk == Perk.None) return;
+        var at = new Vector2(20, 20 - Row);
+        var ink = new Color(0.62f, 0.78f, 0.42f);
+        var box = new StyleBoxFlat { BgColor = Back };
+        box.SetCornerRadiusAll(17);
+        DrawStyleBox(box, new Rect2(at.X - 17, at.Y - 17, Long + 46, 34));
+        // A bowl, and its steam.
+        var bowl = at + new Vector2(3, 1);
+        DrawColoredPolygon([.. Enumerable.Range(0, 13).Select(k => k / 12f * Mathf.Pi).Select(a => bowl + new Vector2(Mathf.Cos(a) * 11, Mathf.Sin(a) * 9))], ink);
+        foreach (float x in new[] { -5f, 0, 5 }) DrawPolyline([.. Enumerable.Range(0, 6).Select(k => bowl + new Vector2(x + Mathf.Sin(k * 1.4f) * 1.6f, -3 - k * 1.7f))], ink, 1.6f, true);
+        var font = GetThemeDefaultFont();
+        DrawString(font, at + new Vector2(24, 6), Txt.T("perk." + _perk), HorizontalAlignment.Left, -1, 17, Ivory);
+        DrawString(font, at + new Vector2(24, 6), $"{(int)_perkLeft / 60}:{(int)_perkLeft % 60:00}", HorizontalAlignment.Right, Long - 12, 17, ink);
     }
 
     void Pill(Rect2 r, Color c)

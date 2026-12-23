@@ -112,6 +112,8 @@ public partial class Main : Node3D
             if (_args.ContainsKey("hut")) StageHut();
             if (_args.TryGetValue("deck", out var size)) { int wide = size.Split('x')[0].ToInt(), deep = size.Split('x')[1].ToInt(); _world.StageRiches(300); for (int ring = 0; ring < wide + deep; ring++) for (int q = 0; q < wide; q++) for (int r = 0; r < deep; r++) _world.Build(new Spot(Piece.Foundation, new Square(q, r))); }
             if (_args.TryGetValue("place", out var all)) foreach (var name in all.Split(',')) Place(name);
+            if (_args.ContainsKey("busy")) StageWork();
+            if (_args.TryGetValue("eat", out var dish)) { var meal = Enum.Parse<Item>(dish); _world.Inventory.Add(meal); if (_world.Inventory.Grab(meal)) _world.Consume(_world.Inventory, _world.Inventory.Hand); }
             if (_args.ContainsKey("stand")) { var on = _args["stand"].Split(':'); _world.StagePlayer(new N.Vector3(on[0].ToFloat() * Square.Side, 0, on[1].ToFloat() * Square.Side)); }
         }
 
@@ -662,7 +664,7 @@ public partial class Main : Node3D
             case GameEventKind.Stung: _sounds.Play("hurt", -6); _hud.Hurt(); _kick = 0.6f; break;
             case GameEventKind.PlayerBitten: _sounds.Play("hurt", 2); _hud.Hurt(); _kick = 2; break;
             case GameEventKind.RayLeapt or GameEventKind.Drowning: break;
-            case GameEventKind.GullStole or GameEventKind.GullTamed or GameEventKind.GullFed: _sounds.Play("gull", -4); break;
+            case GameEventKind.GullStole or GameEventKind.GullTamed or GameEventKind.GullFed or GameEventKind.GullOnCrops or GameEventKind.GullAteCrop: _sounds.Play("gull", -4); break;
             case GameEventKind.HookCaught: _sounds.Play("catch", -2); _kick = 0.6f; return;
             case GameEventKind.HookOnDeck: _sounds.Play("wood", -4); return;
             case GameEventKind.Built or GameEventKind.Crafted or GameEventKind.CrateOpened or GameEventKind.BarrelOpened or GameEventKind.Repaired: _sounds.Play("wood"); break;
@@ -672,6 +674,8 @@ public partial class Main : Node3D
             case GameEventKind.FishGone: break;
             case GameEventKind.FishCaught: _sounds.Play("catch", -4); return;
             case GameEventKind.DeskOpened: Bag(true); _hud.Studying = true; return;
+            case GameEventKind.PotOpened: Bag(true); _hud.ButtonOf(Recipe.GardenSoup); return;
+            case GameEventKind.Invigorated: _sounds.Play("gain", -8); _hud.Say(T("ev.Invigorated." + (Perk)e.Count, (int)(Recipes.PerkSeconds / 60)), 6); return;
             case GameEventKind.ChestUsed:
                 if (_world.InReach().Fixture is not { Store: { } store } chest) return;
                 Bag(true);
@@ -1056,11 +1060,14 @@ public partial class Main : Node3D
             case Station.Desk: return T("desk.open");
             case Station.Crate or Station.Chest or Station.Trunk: return T("chest.open", T("recipe." + Recipes.Of(tile.Station)).ToLowerInvariant());
             case Station.Hammock or Station.Bed: return T(_world.IsBedtime ? "bed.sleep" : "bed.early");
-            case Station.Smelter or Station.Purifier or Station.Grill or Station.Planter:
-                string kind = tile.Station.ToString().ToLowerInvariant();
-                if (tile.MeltLeft > 0) return T(kind + ".wait", Mathf.CeilToInt(tile.MeltLeft));
-                if (tile.Melting is { } done) return T("smelter.ready", T("item." + Recipes.Turns(tile.Station)[done]).ToLowerInvariant());
-                return _world.NextFor(tile.Station) is { } raw ? T(kind + ".start", T("item." + raw).ToLowerInvariant()) : T(kind + ".empty");
+            case Station.Scarecrow: return "";
+            case Station.Smelter or Station.Purifier or Station.Grill or Station.Planter or Station.Plot or Station.Pot:
+                string kind = (tile.Station == Station.Plot ? Station.Planter : tile.Station).ToString().ToLowerInvariant();
+                if (tile.Jobs.FirstOrDefault(j => j.Done) is { What: { } done }) return T("smelter.ready", T("item." + (tile.Station == Station.Pot ? done : Recipes.Turns(tile.Station)[done])).ToLowerInvariant());
+                string wait = tile.Working ? T(kind + ".wait", Mathf.CeilToInt(tile.Jobs.Where(j => j.Busy).Min(j => j.Left))) : "";
+                if (tile.Jobs.All(j => j.What != null)) return wait;
+                string start = tile.Station == Station.Pot ? T("pot.start") : _world.NextFor(tile.Station) is { } raw ? T(kind + ".start", T("item." + raw).ToLowerInvariant()) : wait == "" ? T(kind + ".empty") : "";
+                return start == "" || wait == "" ? start + wait : start + "\n" + wait;
             default:
                 if (!tile.Open) return T("sail.set");
                 float d = N.Vector2.Dot(_world.Raft.SailDirection(tile), _world.Wind.Direction);

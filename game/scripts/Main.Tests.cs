@@ -84,6 +84,22 @@ public partial class Main
         if (!_world.Craft(recipe, at, turn)) GD.Print($"NO ROOM for {what}");
     }
 
+    /// <summary>--busy[=FishStew]: every machine at work, the pot on that dish.</summary>
+    void StageWork()
+    {
+        foreach (var f in _world.Raft.Fixtures)
+            for (int k = 0; k < f.Jobs.Count; k++)
+                switch (f.Station)
+                {
+                    case Station.Grill: f.Jobs[k].Start(k == 0 ? Item.Fish : Item.SharkMeat, k == 0 ? 12 : 0); break;
+                    case Station.Plot: f.Jobs[k].Start(k == 0 ? Item.Potato : k == 1 ? Item.Beet : Item.Potato, k * 90); break;
+                    case Station.Planter: f.Jobs[k].Start(Item.Beet, 30); break;
+                    case Station.Pot: f.Jobs[k].Start(Enum.TryParse<Item>(_args["busy"], out var dish) ? dish : Item.GardenSoup, 30); break;
+                    case Station.Purifier: f.Jobs[k].Start(Item.SeaWater, 20); break;
+                    case Station.Smelter: f.Jobs[k].Start(Item.MetalOre, 20); break;
+                }
+    }
+
     /// <summary>A house with its porch, under one thatched roof, and a lookout with its ladder.</summary>
     void StageHut()
     {
@@ -134,10 +150,10 @@ public partial class Main
         S(Recipe.Desk, 0, -2); S(Recipe.Grill, 1, 2); S(Recipe.Planter, 0, 2); S(Recipe.Planter, -1, 2);
         S(Recipe.Bed, 4, -2, 0, -1); S(Recipe.Cupboard, 2, -2, 0, -1); S(Recipe.Rug, 3, -2); S(Recipe.Clock, 4, -1, 0, 0); S(Recipe.Shelf, 2, -1, 0, 2);
         S(Recipe.Rocker, 4, -1, 1, 1); S(Recipe.PottedPlant, 4, -2, 1); S(Recipe.Table, 3, 1); S(Recipe.Chair, 2, 1, 0, 2); S(Recipe.Bench, 3, 2, 0, 1); S(Recipe.OilLamp, 4, 2); S(Recipe.Vase, 4, 0); S(Recipe.Flag, -2, -2);
-        foreach (var grill in _world.Raft.All(Station.Grill)) (grill.Melting, grill.MeltLeft) = (Item.Fish, 20);
+        foreach (var grill in _world.Raft.All(Station.Grill)) { grill.Jobs[0].Start(Item.Fish, 20); grill.Jobs[1].Start(Item.Crab, 0); }
         var beds = _world.Raft.All(Station.Planter).ToList();
-        (beds[0].Melting, beds[0].MeltLeft) = (_args.ContainsKey("fruit") ? Item.Coconut : Item.Potato, 60);
-        (beds[1].Melting, beds[1].MeltLeft) = (_args.ContainsKey("fruit") ? Item.Banana : Item.Beet, 0);
+        beds[0].Jobs[0].Start(_args.ContainsKey("fruit") ? Item.Coconut : Item.Potato, 60);
+        beds[1].Jobs[0].Start(_args.ContainsKey("fruit") ? Item.Banana : Item.Beet, 0);
         foreach (var sail in _world.Raft.All(Station.Sail)) sail.Open = true;
         foreach (var anchor in _world.Raft.All(Station.Anchor)) anchor.Open = _args.ContainsKey("anchored");
         if (_args.ContainsKey("q")) { var at = new Square((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }

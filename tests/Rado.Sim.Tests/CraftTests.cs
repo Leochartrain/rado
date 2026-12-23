@@ -105,13 +105,15 @@ public class CraftTests
         int before = w.Inventory[gives], feed = w.Inventory[World.Feeds(tile.Station)];
         Assert.True(w.Use());
         Assert.Equal(feed - 1, w.Inventory[World.Feeds(tile.Station)]);
-        Assert.False(w.Use()); // not ready
+        // The grill has room for a second one; then nothing more until it is ready.
+        for (int k = 1; k < tile.Jobs.Count; k++) Assert.True(w.Use());
+        Assert.False(w.Use());
         for (int i = 0; i < 60 * seconds; i++) { foreach (var a in w.Fauna.Animals) if (a.Kind == AnimalKind.Gull) a.State = AnimalState.Away; w.Step(Idle); }
-        Assert.True(tile.MeltLeft <= 0);
+        Assert.True(tile.Jobs.All(j => j.Done));
         int ready = w.Inventory[gives];
         Assert.True(w.Use());
-        Assert.Equal(ready + count, w.Inventory[gives]);
-        Assert.Null(tile.Melting);
+        Assert.Equal(ready + count * tile.Jobs.Count, w.Inventory[gives]);
+        Assert.True(tile.Jobs.All(j => j.What == null));
     }
 
     [Fact]
@@ -121,8 +123,8 @@ public class CraftTests
         var tile = Put(w, Recipe.Planter);
         foreach (var i in new[] { Item.Potato, Item.Beet, Item.Banana }) w.Inventory.TryTake([(i, w.Inventory[i])]);
         Assert.True(w.Use());
-        Assert.Equal(Item.Coconut, tile.Melting);
-        Assert.Equal(Item.Coconut, new World(SaveData.FromJson(w.Save().ToJson())).Raft.All(Station.Planter).Single().Melting);
+        Assert.Equal(Item.Coconut, tile.Jobs[0].What);
+        Assert.Equal(Item.Coconut, new World(SaveData.FromJson(w.Save().ToJson())).Raft.All(Station.Planter).Single().Jobs[0].What);
     }
 
     [Fact]
