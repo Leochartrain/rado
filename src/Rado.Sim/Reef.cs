@@ -9,7 +9,6 @@ public readonly record struct ReefNode(long Id, Item Item, Vector3 Position, flo
 public sealed class Reef(int salt)
 {
     public const float Cell = 6f;
-    const int Remembered = 500;
     static readonly Item[] Kinds = [Item.Sand, Item.Clay, Item.Stone, Item.Seaweed, Item.Scrap, Item.MetalOre, Item.CopperOre];
 
     /// <summary>Kelp gives seaweed, slopes give stone, and the deep gives ore.</summary>
@@ -24,10 +23,16 @@ public sealed class Reef(int salt)
         _ => 3 + slope * 9 + (height < -24 ? 18 : 0),
     };
 
-    internal Island? Island { get; set; }
-    readonly List<long> _taken = [];
-    public IReadOnlyList<long> Taken => _taken;
-    public bool IsTaken(long id) => _taken.Contains(id);
+    /// <summary>Beyond these distances what was taken is there again: out of sight for the floor, out of the way for the wrecks.</summary>
+    const float NodeBack = 80, CacheBack = 300;
+
+    internal Archipelago? Sea { get; set; }
+    readonly Dictionary<long, Vector2> _taken = [];
+    /// <summary>What was taken, and where.</summary>
+    public IReadOnlyDictionary<long, Vector2> Taken => _taken;
+    public bool IsTaken(long id) => _taken.ContainsKey(id);
+    /// <summary>How many things were ever gathered down there.</summary>
+    public int Gathered { get; private set; }
     /// <summary>Changes each time something is taken, so that views know when to refresh.</summary>
     public int Version { get; private set; }
 
@@ -41,9 +46,9 @@ public sealed class Reef(int salt)
         {
             float x = (cx + rng.Unit()) * Cell, z = (cz + rng.Unit()) * Cell, pick = rng.Range(0, 100), turn = rng.Range(0, MathF.Tau);
             long id = ((long)cx & 0xFFFFFF) << 32 | ((long)cz & 0xFFFFFF) << 4 | (long)i;
-            if (_taken.Contains(id)) continue;
+            if (_taken.ContainsKey(id)) continue;
             // In the lagoon things lie on its white sand; on land the island has its own.
-            float land = Island?.HeightAt(x, z) ?? -99;
+            float land = Sea?.HeightAt(x, z) ?? -99;
             if (land > -0.8f) continue;
             float h = MathF.Max(land, Seabed.HeightAt(x, z)), slope = Seabed.SlopeAt(x, z), kelp = Seabed.KelpAt(x, z);
             pick *= Kinds.Sum(k => Weight(k, h, slope, kelp)) / 100;
@@ -67,12 +72,26 @@ public sealed class Reef(int salt)
         return best;
     }
 
-    internal void Take(long id)
+    internal void Take(long id, Vector2 at)
     {
-        _taken.Add(id);
-        if (_taken.Count > Remembered) _taken.RemoveAt(0);
+        _taken[id] = at;
+        Gathered++;
         Version++;
     }
 
-    internal void Load(IEnumerable<long> taken) => _taken.AddRange(taken);
+    /// <summary>Everything far from here is there again.</summary>
+    internal void Renew(Vector3 here)
+    {
+        if (_taken.Count == 0) return;
+        var p = new Vector2(here.X, here.Z);
+        var back = _taken.Where(t => Vector2.Distance(t.Value, p) > (t.Key < 0 ? CacheBack : NodeBack)).Select(t => t.Key).ToList();
+        foreach (long id in back) _taken.Remove(id);
+        if (back.Count > 0) Version++;
+    }
+
+    internal void Load(IEnumerable<SaveData.TakenData> taken, int gathered)
+    {
+        foreach (var t in taken) _taken[t.Id] = new(t.X, t.Z);
+        Gathered = gathered;
+    }
 }

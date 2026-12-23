@@ -13,10 +13,13 @@ public readonly record struct Growth(Vector3 Foot, float Size, float Turn, int K
 public enum FindKind { Coconut, Bananas, Driftwood, Leaves, Stones, Clay, Seaweed, Iron, Copper }
 /// <summary>Something to pick up. It is there again after Regrow seconds.</summary>
 public readonly record struct Find(int Id, FindKind Kind, Item Item, int Count, Vector3 Position, float Turn, float Regrow);
+/// <summary>Jungle: a hill, a spring, palms and trees. Atoll: a ring of white sand open on a lagoon. Volcano: black sand, ore, and a lake in the crater.</summary>
+public enum IslandKind { Jungle, Atoll, Volcano }
 public enum IslandPlace { None, Spring, Chest, Journal, Fire, Bed, Treasure }
 
 /// <summary>
-/// The desert island: a bay, a beach, palms, a jungle with a spring, a hill, and what a castaway left behind (ADR 0010).
+/// A desert island: a bay, a beach, palms, a jungle with a spring, a hill, and on the first one what a castaway left behind (ADR 0010).
+/// Other kinds have another relief and other riches (ADR 0011).
 /// Computed from a seed, so the save only holds where it is and what was taken. Local +X is the bay, turned toward whoever arrives.
 /// </summary>
 public sealed class Island
@@ -31,12 +34,14 @@ public sealed class Island
 
     public Vector2 Centre { get; }
     public float Turn { get; }
+    public IslandKind Kind { get; }
+    public long Id { get; init; }
+    /// <summary>An atoll has no fresh water.</summary>
+    public bool HasSpring => Kind != IslandKind.Atoll;
     /// <summary>Negative for a wild island: the save needs nothing more.</summary>
     public int Seed { get; }
     /// <summary>Nobody ever lived there: no camp, another relief, and ore in the ground.</summary>
     public bool Wild => Seed < 0;
-    /// <summary>The castaway lived on one island only: those after it are wild, each its own.</summary>
-    public static int SeedAfter(int seed) => -(Math.Abs(seed) + 1);
     readonly float _cos, _sin, _p0, _p1, _p2, _campLevel;
 
     public IReadOnlyList<Palm> Palms { get; }
@@ -67,9 +72,9 @@ public sealed class Island
     public int Page { get; internal set; }
     public const int Pages = 5, ChestId = 1000, DigsNeeded = 3;
 
-    public Island(Vector2 centre, float turn, int seed)
+    public Island(Vector2 centre, float turn, int seed, IslandKind kind = IslandKind.Jungle)
     {
-        (Centre, Turn, Seed) = (centre, turn, seed);
+        (Centre, Turn, Seed, Kind) = (centre, turn, seed, kind);
         (_cos, _sin) = (MathF.Cos(turn), MathF.Sin(turn));
         var rng = new Rng(unchecked((ulong)(seed * 7919L + 17)));
         (_p0, _p1, _p2) = (rng.Range(0, MathF.Tau), rng.Range(0, MathF.Tau), rng.Range(0, MathF.Tau));
@@ -80,16 +85,22 @@ public sealed class Island
             (Hill, Knoll, Pond) = (Spun(Hill), Spun(Knoll), Spun(Pond));
             _hillTop = rng.Range(7f, 17f);
         }
+        if (Kind == IslandKind.Volcano)
+        {
+            Hill = Pond = new(rng.Range(-5f, 1f), rng.Range(-4f, 4f));
+            _hillTop = rng.Range(19f, 24f);
+        }
         _campLevel = Natural(Camp);
 
-        Spring = At(Pond) with { Y = SpringLevel };
+        Spring = Kind switch { IslandKind.Atoll => new(Centre.X, -60, Centre.Y), IslandKind.Volcano => At(Pond) with { Y = _hillTop * 0.9f - 2.0f }, _ => At(Pond) with { Y = SpringLevel } };
         Hut = At(Camp + new Vector2(-2.4f, 0));
         Chest = At(Camp + new Vector2(-3.2f, 0.9f));
         Journal = At(Camp + new Vector2(-1.2f, -1.9f));
         Bed = At(Camp + new Vector2(-3.3f, -1.7f));
         Fire = At(Camp + new Vector2(2.6f, 0.6f));
 
-        var taken = new List<(Vector2 p, float r)> { (Pond, 5.2f) };
+        var taken = new List<(Vector2 p, float r)>();
+        if (HasSpring) taken.Add((Pond, Kind == IslandKind.Volcano ? 9 : 5.2f));
         if (!Wild) taken.AddRange([(Camp, 6.2f), (Camp + new Vector2(7, 0), 3)]);
         bool Free(Vector2 p, float r) => taken.All(t => Vector2.Distance(t.p, p) > t.r + r);
         Vector2? Place(float from, float to, float room)
@@ -98,14 +109,16 @@ public sealed class Island
             {
                 float a = rng.Range(0, MathF.Tau), d = Shore(a) - rng.Range(from, to);
                 var p = new Vector2(MathF.Cos(a), MathF.Sin(a)) * MathF.Max(0, d);
+                // A ring is narrow in places, and open at the pass.
+                if (Kind == IslandKind.Atoll && Depth(p) < MathF.Min(from, 2.5f)) continue;
                 if (d > 0 && Free(p, room)) { taken.Add((p, room)); return p; }
             }
             return null;
         }
 
         var palms = new List<Palm>();
-        for (int i = 0; i < 46; i++)
-            if (Place(3.5f, i < 34 ? 13 : 24, 1.35f) is { } p)
+        for (int i = 0; i < (Kind == IslandKind.Volcano ? 15 : 46); i++)
+            if (Place(Kind == IslandKind.Atoll ? 2.6f : 3.5f, i < 34 ? 13 : 24, 1.35f) is { } p)
             {
                 var foot = At(p);
                 float tall = rng.Range(6.2f, 9.6f), lean = rng.Range(0.3f, 3.4f), swing = rng.Range(-0.7f, 0.7f);
@@ -130,28 +143,31 @@ public sealed class Island
                 }
             return all;
         }
-        Boulders = Many(17, 6, 44, 1.6f, 0.7f, 2.3f, 0);
-        Trees = Many(38, 13, 40, 1.35f, 3.4f, 6.4f, 0.3f);
-        Bananas = Many(10, 12, 30, 1.2f, 0.9f, 1.25f, 0.2f);
+        // A volcano throws its rocks everywhere, down to the beach.
+        var (rocks, near, far) = Kind switch { IslandKind.Atoll => (6, 1.2f, 6f), IslandKind.Volcano => (42, 1.5f, 34f), _ => (17, 6f, 44f) };
+        Boulders = Many(rocks, near, far, Kind == IslandKind.Jungle ? 1.6f : 1.3f, 0.7f, Kind == IslandKind.Atoll ? 1.2f : 2.3f, 0);
+        Trees = Many(Kind switch { IslandKind.Atoll => 0, IslandKind.Volcano => 11, _ => 38 }, Kind == IslandKind.Volcano ? 7 : 13, Kind == IslandKind.Volcano ? 17 : 40, 1.35f, 3.4f, Kind == IslandKind.Volcano ? 4.8f : 6.4f, 0.3f);
+        Bananas = Many(Kind == IslandKind.Jungle ? 10 : 0, 12, 30, 1.2f, 0.9f, 1.25f, 0.2f);
 
         var finds = new List<Find>();
         void Add(FindKind kind, Item item, int n, Vector3 at, float regrow) => finds.Add(new Find(finds.Count, kind, item, n, at, rng.Range(0, MathF.Tau), regrow));
         Vector3 Beside(Vector3 p, float d) { float a = rng.Range(0, MathF.Tau); return Stand(p.X + MathF.Cos(a) * d, p.Z + MathF.Sin(a) * d); }
-        for (int i = 0; i < 12; i++) Add(FindKind.Coconut, Item.Coconut, 1, Beside(Palms[i * 2 % Palms.Count].Foot, rng.Range(0.8f, 1.7f)), 700);
+        bool jungle = Kind == IslandKind.Jungle, atoll = Kind == IslandKind.Atoll;
+        for (int i = 0; i < (jungle ? 12 : atoll ? 20 : 6); i++) Add(FindKind.Coconut, Item.Coconut, 1, Beside(Palms[i * 2 % Palms.Count].Foot, rng.Range(0.8f, 1.7f)), 700);
         foreach (var b in Bananas) Add(FindKind.Bananas, Item.Banana, 2, b.Foot + new Vector3(0, 1.45f * b.Size, 0), 900);
-        for (int i = 0; i < 7; i++) Add(FindKind.Leaves, Item.Leaf, 2, Beside(Palms[(i * 3 + 1) % Palms.Count].Foot, rng.Range(1.0f, 2.2f)), 600);
+        for (int i = 0; i < (jungle ? 7 : atoll ? 12 : 3); i++) Add(FindKind.Leaves, Item.Leaf, 2, Beside(Palms[(i * 3 + 1) % Palms.Count].Foot, rng.Range(1.0f, 2.2f)), 600);
         void Scatter(int n, float from, float to, FindKind kind, Item item, int count, float regrow)
         {
             for (int i = 0; i < n; i++) if (Place(from, to, 0.6f) is { } p) Add(kind, item, count, At(p), regrow);
         }
-        Scatter(9, 0.8f, 5, FindKind.Driftwood, Item.Plank, 2, 1200);
-        Scatter(5, 0.2f, 1.6f, FindKind.Seaweed, Item.Seaweed, 2, 900);
-        Scatter(8, 4, 34, FindKind.Stones, Item.Stone, 2, 1500);
-        for (int i = 0; i < 5; i++) { float a = i * 1.26f + 0.4f; Add(FindKind.Clay, Item.Clay, 2, At(Pond + new Vector2(MathF.Cos(a), MathF.Sin(a)) * 4.7f), 1500); }
-        if (Wild)
+        Scatter(jungle ? 9 : atoll ? 15 : 7, 0.8f, 5, FindKind.Driftwood, Item.Plank, 2, 1200);
+        Scatter(atoll ? 10 : 5, 0.2f, 1.6f, FindKind.Seaweed, Item.Seaweed, 2, 900);
+        Scatter(jungle ? 8 : atoll ? 4 : 18, atoll ? 2 : 4, atoll ? 6 : 34, FindKind.Stones, Item.Stone, 2, 1500);
+        if (jungle) for (int i = 0; i < 5; i++) { float a = i * 1.26f + 0.4f; Add(FindKind.Clay, Item.Clay, 2, At(Pond + new Vector2(MathF.Cos(a), MathF.Sin(a)) * 4.7f), 1500); }
+        if (Wild && !atoll)
         {
-            Scatter(6, 6, 34, FindKind.Iron, Item.MetalOre, 2, 1800);
-            Scatter(5, 10, 40, FindKind.Copper, Item.CopperOre, 2, 1800);
+            Scatter(jungle ? 6 : 14, 6, 34, FindKind.Iron, Item.MetalOre, 2, 1800);
+            Scatter(jungle ? 5 : 11, jungle ? 10 : 6, jungle ? 40 : 34, FindKind.Copper, Item.CopperOre, 2, 1800);
         }
         Finds = finds;
 
@@ -159,7 +175,7 @@ public sealed class Island
         if (!Wild) foreach (float s in new[] { -1f, 1f }) for (int k = 0; k < 3; k++) _solids.Add((ToWorld(Camp + new Vector2(-1.4f - k * 1.05f, s * 2.35f)), 0.45f));
         Ship = Wreck();
         // Drawn last: nothing else on the island moves because of it.
-        if (Wild) Treasure = At(Place(4.5f, 9, 1.5f) ?? Place(3, 30, 0.9f) ?? Vector2.Zero);
+        if (Wild) Treasure = At(Place(atoll ? 3 : 4.5f, 9, atoll ? 0.8f : 1.5f) ?? Place(3, 30, 0.9f) ?? Vector2.Zero);
     }
 
     // --- Ground -------------------------------------------------------------------------------
@@ -181,24 +197,45 @@ public sealed class Island
     /// <summary>Distance from the centre to the waterline at this local angle.</summary>
     float Shore(float a)
     {
+        if (Kind == IslandKind.Atoll) return 50 + 3 * MathF.Sin(2 * a + _p0) + 2 * MathF.Sin(3 * a + _p1);
         float front = MathF.IEEERemainder(a, MathF.Tau) / 0.42f;
-        return 45 + 4.5f * MathF.Sin(2 * a + _p0) + 2.6f * MathF.Sin(3 * a + _p1) + 1.2f * MathF.Sin(5 * a + _p2) - 8 * MathF.Exp(-front * front);
+        return (Kind == IslandKind.Volcano ? 43 : 45) + 4.5f * MathF.Sin(2 * a + _p0) + 2.6f * MathF.Sin(3 * a + _p1) + 1.2f * MathF.Sin(5 * a + _p2) - 8 * MathF.Exp(-front * front);
+    }
+
+    /// <summary>Half the width of an atoll's ring at this local angle. Negative where the pass opens it to the sea.</summary>
+    float Band(float a)
+    {
+        float pass = MathF.IEEERemainder(a, MathF.Tau) / 0.36f;
+        return 8.5f + 2 * MathF.Sin(2 * a + _p1) + 1.3f * MathF.Sin(4 * a + _p2) - 23 * MathF.Exp(-pass * pass);
+    }
+
+    /// <summary>Metres to the nearest waterline, negative in the water.</summary>
+    float Depth(Vector2 l)
+    {
+        float a = MathF.Atan2(l.Y, l.X), shore = Shore(a);
+        if (Kind != IslandKind.Atoll) return shore - l.Length();
+        float half = Band(a);
+        return half - MathF.Abs(l.Length() - (shore - MathF.Max(half, 5)));
     }
 
     /// <summary>Metres inland, negative at sea.</summary>
-    public float Inland(float x, float z)
-    {
-        var l = ToLocal(x, z);
-        return Shore(MathF.Atan2(l.Y, l.X)) - l.Length();
-    }
+    public float Inland(float x, float z) => Depth(ToLocal(x, z));
 
     float Natural(Vector2 l)
     {
-        float t = Shore(MathF.Atan2(l.Y, l.X)) - l.Length();
+        float t = Depth(l);
+        if (Kind == IslandKind.Atoll) return Ring(l, t);
         if (t <= 0)
         {
             float u = -t;
             return MathF.Max(Sink, -(0.09f * u + 0.085f * MathF.Pow(MathF.Max(0, u - 14), 1.5f)));
+        }
+        if (Kind == IslandKind.Volcano)
+        {
+            // A cone with ridges running down to the sea.
+            float d = Vector2.Distance(l, Hill), cone = d / 18.5f, around = MathF.Atan2(l.Y - Hill.Y, l.X - Hill.X);
+            return 0.115f * MathF.Min(t, 9) + (_hillTop * MathF.Exp(-cone * cone) + 0.8f * MathF.Sin(5 * around + _p2 + d * 0.06f) * Smooth(9, 17, d)
+                + 0.35f * MathF.Sin(l.X * 0.43f + _p1) * MathF.Sin(l.Y * 0.39f + _p2) * Smooth(9, 14, d)) * Smooth(1.5f, 12, t);
         }
         float hill = Vector2.Distance(l, Hill) / 13, knoll = Vector2.Distance(l, Knoll) / 9;
         return 0.115f * MathF.Min(t, 9) + 1.6f * Smooth(8, 22, t)
@@ -206,10 +243,26 @@ public sealed class Island
             + (_hillTop * MathF.Exp(-hill * hill) + 3.5f * MathF.Exp(-knoll * knoll)) * Smooth(3, 17, t);
     }
 
+    /// <summary>White sand all around, high enough for the storms, and a shallow lagoon inside.</summary>
+    float Ring(Vector2 l, float t)
+    {
+        if (t > 0) return 0.115f * MathF.Min(t, 3) + 1.9f * Smooth(1.5f, 7.5f, t) + 0.22f * MathF.Sin(l.X * 0.31f + _p1) * MathF.Sin(l.Y * 0.27f + _p2) * Smooth(3, 7, t);
+        float u = -t, a = MathF.Atan2(l.Y, l.X), middle = Shore(a) - MathF.Max(Band(a), 5);
+        float sea = 0.16f * u + 0.085f * MathF.Pow(MathF.Max(0, u - 14), 1.5f), lagoon = MathF.Min(0.16f * u, 3.6f + 0.5f * MathF.Sin(l.X * 0.17f) * MathF.Sin(l.Y * 0.19f));
+        return MathF.Max(Sink, -(sea + (lagoon - sea) * Smooth(-6, 6, middle - l.Length())));
+    }
+
     float HeightLocal(Vector2 l)
     {
         float h = Natural(l), camp = Vector2.Distance(l, Camp), pond = Vector2.Distance(l, Pond);
         if (camp < 13 && !Wild) h += (_campLevel - h) * Smooth(13, 5.2f, camp);
+        if (Kind == IslandKind.Atoll) return h;
+        if (Kind == IslandKind.Volcano)
+        {
+            // The crater: a rim, and a lake below it.
+            float level = _hillTop * 0.9f - 2.0f;
+            return pond < 9.5f ? h + (level - 0.75f + 0.75f * MathF.Min(1.3f, pond * pond / (SpringRadius * SpringRadius)) - h) * Smooth(9.5f, 4.8f, pond) : h;
+        }
         if (pond < 7) h += (SpringLevel - 0.75f + 0.75f * MathF.Min(1.3f, pond * pond / (SpringRadius * SpringRadius)) - h) * Smooth(7, 4.6f, pond);
         return h;
     }
@@ -248,6 +301,8 @@ public sealed class Island
     internal Vector3 Somewhere(Rng rng, float from, float to)
     {
         float a = rng.Range(0, MathF.Tau), d = MathF.Max(3, Shore(a) - rng.Range(from, to));
+        // Not in the pass of an atoll.
+        for (int k = 0; k < 20 && Depth(new Vector2(MathF.Cos(a), MathF.Sin(a)) * d) < 0.2f; k++) (a, d) = (rng.Range(0, MathF.Tau), Shore(a) - MathF.Min(to, rng.Range(from, 6)));
         var w = Collide(ToWorld(new Vector2(MathF.Cos(a), MathF.Sin(a)) * d), 0.5f);
         return Stand(w.X, w.Y);
     }
@@ -259,6 +314,18 @@ public sealed class Island
     /// <summary>Strokes already given over the treasure. Kept with what was taken, so a hole stays open.</summary>
     public int Digs => Enumerable.Range(1, DigsNeeded).Count(k => _taken.ContainsKey(ChestId + k));
     internal void Take(int id, double back) => _taken[id] = back;
+    /// <summary>Chest or treasure already found.</summary>
+    public bool Emptied => ChestOpen || Digs == DigsNeeded;
+    /// <summary>Nobody is here any more: everything grows back. An open chest stays open.</summary>
+    internal bool Renew()
+    {
+        bool full = Emptied;
+        var back = _taken.Keys.Where(k => k < ChestId || !full).ToList();
+        foreach (int k in back) _taken.Remove(k);
+        Burning = 0;
+        return back.Count > 0;
+    }
+    internal void Empty() { if (Wild) for (int k = 1; k <= DigsNeeded; k++) Take(ChestId + k, double.MaxValue); else Take(ChestId, double.MaxValue); }
     internal void Load(IReadOnlyDictionary<int, double> taken, int page, float burning) { Burning = burning; foreach (var (k, v) in taken) _taken[k] = v; Page = page; }
 
     // --- The ship -------------------------------------------------------------------------------
@@ -276,6 +343,6 @@ public sealed class Island
         var bow = new HullPart(b + new Vector3(0, 1.3f, 0), Tilt(-0.95f, 0.10f), Wrecks.Break, 14, false);
         Vector3 Hold(float x, float y, float z) { var w = stern.ToWorld(new(x, y, z)); return w with { Y = MathF.Max(w.Y, HeightAt(w.X, w.Z) + 0.22f) }; }
         var beside = b + Vector3.Normalize(new Vector3(Centre.X - b.X, 0, Centre.Y - b.Z)) * 4.5f;
-        return new Wreck((1L << 60) + ((long)Seed << 8), at, true, [stern, bow], [Hold(-5.5f, -1.0f, 0.2f), Hold(-2.6f, -1.2f, -0.5f), Stand(beside.X, beside.Z) + new Vector3(0, 0.2f, 0)]);
+        return new Wreck((1L << 60) + (Id << 4), at, true, [stern, bow], [Hold(-5.5f, -1.0f, 0.2f), Hold(-2.6f, -1.2f, -0.5f), Stand(beside.X, beside.Z) + new Vector3(0, 0.2f, 0)]);
     }
 }

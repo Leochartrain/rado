@@ -52,7 +52,7 @@ public sealed class Fauna(World world)
         while (Animals.Count(a => a.Kind == AnimalKind.Gull) < Gulls) Animals.Add(Spawn(AnimalKind.Gull, rng));
         if (Animals.All(a => a.Kind != AnimalKind.Turtle)) Animals.Add(Spawn(AnimalKind.Turtle, rng));
         if (Animals.All(a => a.Kind != AnimalKind.Whale)) Animals.Add(Spawn(AnimalKind.Whale, rng));
-        var sea = world.Island;
+        var sea = world.Sea;
         foreach (var a in Animals)
             switch (a.Kind)
             {

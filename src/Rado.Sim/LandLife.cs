@@ -8,9 +8,11 @@ namespace Rado.Sim;
 /// </summary>
 public sealed class LandLife(World world)
 {
-    public const int Goats = 4, Crabs = 9, Parrots = 5;
+    /// <summary>Who lives there depends on the island.</summary>
+    static (int goats, int crabs, int parrots) Living(IslandKind k) => k switch { IslandKind.Atoll => (0, 14, 2), IslandKind.Volcano => (3, 5, 2), _ => (4, 9, 5) };
     public const float MilkEvery = 420f, FeedReach = 2.1f, GrabReach = 1.6f;
-    const float Near = 220f;
+    const float Near = 200f;
+    long? _of;
 
     public static bool Lives(AnimalKind k) => k is AnimalKind.Goat or AnimalKind.Crab or AnimalKind.Parrot;
 
@@ -18,13 +20,15 @@ public sealed class LandLife(World world)
     {
         var isle = world.Island;
         var all = world.Fauna.Animals;
+        if (_of != isle.Id) { if (_of != null) all.RemoveAll(a => Lives(a.Kind)); _of = isle.Id; }
         bool here = isle.Covers(world.Raft.Position.X, world.Raft.Position.Z, Near - Island.Reach);
         if (!here) { all.RemoveAll(a => Lives(a.Kind)); return; }
         if (!all.Any(a => Lives(a.Kind)))
         {
-            for (int i = 0; i < Goats; i++) Add(AnimalKind.Goat, isle.Somewhere(rng, 10, 26), rng);
-            for (int i = 0; i < Crabs; i++) Add(AnimalKind.Crab, isle.Somewhere(rng, 0.3f, 4), rng);
-            for (int i = 0; i < Parrots; i++)
+            var (goats, crabs, parrots) = Living(isle.Kind);
+            for (int i = 0; i < goats; i++) Add(AnimalKind.Goat, isle.Somewhere(rng, 10, 26), rng);
+            for (int i = 0; i < crabs; i++) Add(AnimalKind.Crab, isle.Somewhere(rng, 0.3f, 4), rng);
+            for (int i = 0; i < parrots; i++)
             {
                 int palm = i * 7 % isle.Palms.Count;
                 Add(AnimalKind.Parrot, Perch(palm), rng).Crate = palm;
@@ -171,6 +175,8 @@ public sealed class LandLife(World world)
         var next = world.Island.Collide(new Vector2(a.Position.X + v.X * dt, a.Position.Z + v.Z * dt), 0.12f);
         // Stays between the wet sand and the first palms.
         float inland = world.Island.Inland(next.X, next.Y);
+        // On a ring, never into the pass nor the lagoon: it stops there.
+        if (world.Island.Kind == IslandKind.Atoll && inland < 0.1f) { a.Velocity = Vector3.Zero; return; }
         if (inland is < 0.1f or > 6)
         {
             var o = Vector2.Normalize(next - world.Island.Centre);

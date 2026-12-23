@@ -187,22 +187,6 @@ public class IslandTests
     }
 
     [Fact]
-    public void Another_island_waits_ahead_once_the_first_is_far_behind()
-    {
-        var w = Calm(8);
-        var first = w.Island;
-        w.Raft.Position = new Vector3(first.Centre.X + World.NextIsland + 80, 0, first.Centre.Y);
-        w.Step(Idle);
-        Assert.NotEqual(first.Centre, w.Island.Centre);
-        Assert.InRange(Vector2.Distance(w.Island.Centre, Flat(w.Raft.Position)), World.NextIsland - 5, World.NextIsland + 5);
-        Assert.Equal(w.Island.Seed, new World(SaveData.FromJson(w.Save().ToJson())).Island.Seed);
-        // It stays there: once, a new one was made at every step, and nobody could ever reach it.
-        var second = w.Island;
-        Run(w, 5);
-        Assert.Same(second, w.Island);
-    }
-
-    [Fact]
     public void A_line_cast_from_the_beach_lands_in_the_water()
     {
         var w = OnLand(9, 40, 1);
@@ -379,7 +363,7 @@ public class WildIslandTests
         int seed = 0;
         for (int n = 0; n < 40; n++)
         {
-            seed = Island.SeedAfter(seed);
+            seed--;
             var i = new Island(new Vector2(100, -40), n * 0.7f, seed);
             Assert.True(i.Wild);
             Assert.True(i.Palms.Count > 30 && i.Trees.Count > 12 && i.Bananas.Count > 5 && i.Boulders.Count > 9, $"{n}: {i.Palms.Count} {i.Trees.Count} {i.Bananas.Count} {i.Boulders.Count}");

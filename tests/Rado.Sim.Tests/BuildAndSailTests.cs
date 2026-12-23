@@ -114,12 +114,12 @@ public class SailTests
     }
 
     [Fact]
-    public void The_sail_drives_downwind_faster_than_across_and_never_upwind()
+    public void The_sail_goes_anywhere_and_slower_against_the_wind()
     {
         float with = Sailing(0).Raft.Velocity.Length(), slanted = Sailing(45).Raft.Velocity.Length(), across = Sailing(90).Raft.Velocity.Length();
         Assert.True(with > Raft.Drift * 1.4f && with > slanted && slanted > across && across > 0.3f, $"{with} {slanted} {across}");
-        foreach (float a in new[] { 100f, 135, 180, 225 }) Assert.InRange(Downwind(Sailing(a)), -0.02f, 0.1f);
-        Assert.InRange(Sailing(180).Raft.Velocity.Length(), 0, 0.03f);
+        float against = -Downwind(Sailing(180));
+        Assert.InRange(against, 1, across - 0.5f);
     }
 
     [Fact]

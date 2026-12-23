@@ -101,12 +101,20 @@ public sealed class World
     public Reef Reef { get; }
     public Wrecks Wrecks { get; }
     public Crags Crags { get; }
+    /// <summary>Every island of the sea.</summary>
+    public Archipelago Sea { get; private set; } = null!;
+    /// <summary>The nearest one: whatever happens on land happens there.</summary>
     public Island Island { get; private set; } = null!;
     public LandLife LandLife { get; }
-    /// <summary>How far ahead the first island lies, then the next ones once it is out of sight.</summary>
-    public const float FirstIsland = 250f, NextIsland = 900f;
+    /// <summary>How far downwind of the start the castaway's island lies.</summary>
+    public const float FirstIsland = 250f;
     float _beached, _clear = 999;
-    bool _landSeen;
+    readonly List<long> _sighted = [], _visited = [], _emptied = [];
+    /// <summary>Islands drawn on the chart, in the order they were seen, and those walked on.</summary>
+    public IReadOnlyList<long> Sighted => _sighted;
+    public IReadOnlyList<long> Visited => _visited;
+    /// <summary>Where the player means to go, as marked on the chart.</summary>
+    public Vector2? Course { get; set; }
     public Raft Raft { get; } = new();
     public Hook Hook { get; } = new();
     public Inventory Inventory { get; } = new();
@@ -151,7 +159,7 @@ public sealed class World
         (Reef, Wrecks) = (new Reef(seed), new Wrecks(seed));
         Crags = new Crags(Wrecks);
         LandLife = new LandLife(this);
-        SetIsland(new Island(Wind.Direction * FirstIsland, Wind.Angle + MathF.PI, Math.Abs(seed)));
+        SetSea(new Archipelago(seed, new Landfall(Archipelago.HomeId, Wind.Direction * FirstIsland, Wind.Angle + MathF.PI, Math.Abs(seed), IslandKind.Jungle)));
         Inventory.Add(Item.Water, 1);
         Inventory.Add(Item.Potato, 2);
         Inventory.Add(Item.Plank, 4);
@@ -189,7 +197,7 @@ public sealed class World
         Island.Burning = MathF.Max(0, Island.Burning - Dt);
         Fishing.Step(Dt);
         StepBody();
-        if (Math.Floor(Time * 2) != Math.Floor((Time + Dt) * 2)) Goals.Check();
+        if (Math.Floor(Time * 2) != Math.Floor((Time + Dt) * 2)) { Goals.Check(); Travel(); }
         int barrels = Debris.Count(d => d.Kind == DebrisKind.SunkBarrel);
         if (Debris.Count - barrels < TargetDebris) SpawnDebris(initial: false, intents.ViewDirection);
         for (; barrels < TargetBarrels; barrels++) SpawnBarrel(initial: false);
@@ -207,9 +215,10 @@ public sealed class World
         Weather = new(Weather.Now, Weather.Next, Weather.Left, Weather.Look),
         Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal, a.Whale))],
         Items = new(Inventory.Counts),
-        Island = new(Island.Centre, Island.Turn, Island.Seed, new(Island.Taken), Island.Page, _beached, _clear, Raft.ShoreWay, Island.Burning),
+        Island = new(Island.Id, new(Island.Taken), Island.Page, _beached, _clear, Raft.ShoreWay, Island.Burning),
+        Sea = new(Sea.Home.Centre, Sea.Home.Turn, Sea.Home.Seed, Sea.Home.Kind, [.. _sighted], [.. _visited], [.. _emptied], Course),
         Goals = [.. Goals.Done.Order()],
-        WindAngle = Wind.Angle, WindTarget = Wind.Target, ReefSalt = _reefSalt, ReefTaken = [.. Reef.Taken],
+        WindAngle = Wind.Angle, WindTarget = Wind.Target, ReefSalt = _reefSalt, ReefTaken = [.. Reef.Taken.Select(t => new SaveData.TakenData(t.Key, t.Value.X, t.Value.Y))], Gathered = Reef.Gathered,
         Raft = Raft.Save(),
         Hook = new(Hook.State, Hook.Position, Hook.Velocity, Hook.DebrisId, Hook.Strain, Hook.RopeLength, Hook.StrainMax, Hook.Reinforced),
         Debris = [.. Debris.Select(d => new SaveData.DebrisData(d.Id, d.Kind, d.Position, d.Velocity, d.Yaw, d.YawRate, d.Hooked, d.Depth))],
@@ -243,12 +252,16 @@ public sealed class World
         (Reef, Wrecks) = (new Reef(s.ReefSalt), new Wrecks(s.ReefSalt));
         Crags = new Crags(Wrecks);
         LandLife = new LandLife(this);
-        var isle = new Island(s.Island.Centre, s.Island.Turn, s.Island.Seed);
-        isle.Load(s.Island.Taken, s.Island.Page, s.Island.Burning);
-        SetIsland(isle);
+        SetSea(new Archipelago(s.ReefSalt, new Landfall(Archipelago.HomeId, s.Sea.Home, s.Sea.Turn, s.Sea.Seed, s.Sea.Kind)));
+        _sighted.AddRange(s.Sea.Sighted);
+        _visited.AddRange(s.Sea.Visited);
+        _emptied.AddRange(s.Sea.Emptied);
+        Course = s.Sea.Course;
+        foreach (long id in _emptied) Sea.Find(id)?.Isle.Empty();
+        Island = (Sea.Find(s.Island.Id) ?? Sea.Home).Isle;
+        Island.Load(s.Island.Taken, s.Island.Page, s.Island.Burning);
         (_beached, _clear, Raft.ShoreWay) = (s.Island.Beached, s.Island.Clear, s.Island.Way);
-        _landSeen = isle.Covers(s.Raft.Position.X, s.Raft.Position.Z, SightedAt - Island.Reach);
-        Reef.Load(s.ReefTaken);
+        Reef.Load(s.ReefTaken, s.Gathered);
         (Survival.Thirst, Survival.Hunger, Survival.Health, Survival.Breath) = (s.Thirst, s.Hunger, s.Health, s.Breath);
         foreach (var (item, n) in s.Items) Inventory.Add(item, n);
         Raft.Load(s.Raft);
@@ -267,16 +280,50 @@ public sealed class World
     /// <summary>Where the compass says there is land. None without a compass, or while standing on it.</summary>
     public Vector2? LandAt => HasTool(Recipe.Compass) && !Player.Ashore ? Island.Centre : null;
 
+    static Vector2 Flat(Vector3 v) => new(v.X, v.Z);
+    Vector2 Here => Flat(Player.Aboard ? Raft.Position : Player.Head);
+
     /// <summary>The solid ground, sea floor or island.</summary>
-    public float GroundAt(float x, float z) => MathF.Max(Seabed.HeightAt(x, z), Island.HeightAt(x, z));
+    public float GroundAt(float x, float z) => Sea.GroundAt(x, z);
 
-    const float SightedAt = 230f, HullDraught = 0.5f;
+    /// <summary>An island shows on the horizon from here, and grows back what was taken from there.</summary>
+    public const float SightedAt = 420f, RenewedAt = 200f;
+    const float HullDraught = 0.5f;
 
-    internal void SetIsland(Island isle)
+    internal void SetSea(Archipelago sea)
     {
-        Island = isle;
-        (Wrecks.Island, Reef.Island) = (isle, isle);
-        _landSeen = false;
+        Sea = sea;
+        (Wrecks.Sea, Reef.Sea) = (sea, sea);
+        Island = sea.Nearest(Flat(Raft.Position)).Isle;
+    }
+
+    /// <summary>A sea with this island only, for tests.</summary>
+    internal void SetIsland(Island isle) => SetSea(new Archipelago(_reefSalt, Landfall.Of(isle), only: true));
+
+    /// <summary>Twice a second: which island is the nearest, what comes into sight, and what grows back once nobody is there.</summary>
+    void Travel()
+    {
+        var at = Here;
+        var near = Sea.Nearest(at);
+        float far = Vector2.Distance(at, Island.Centre);
+        if (near.Id != Island.Id && Vector2.Distance(at, near.Centre) < far - 10)
+        {
+            Island.Renew();
+            Island = near.Isle;
+            (_beached, _clear) = (0, 999);
+        }
+        else if (far > RenewedAt) Island.Renew();
+        Reef.Renew(Player.Head is var head && Player.Aboard ? Raft.Position : head);
+        foreach (var l in Sea.Near(at, SightedAt))
+        {
+            if (_sighted.Contains(l.Id)) continue;
+            _sighted.Add(l.Id);
+            Events.Enqueue(new(GameEventKind.LandAhead, Count: _sighted.Count - 1));
+        }
+        if (Player.Ashore && !_visited.Contains(Island.Id)) _visited.Add(Island.Id);
+        if (Island.Emptied && !_emptied.Contains(Island.Id)) _emptied.Add(Island.Id);
+        // Arrived.
+        if (Course is { } goal && Vector2.Distance(goal, at) < 70) Course = null;
     }
 
     /// <summary>The raft and the beach: it runs aground, waits for whoever went ashore, then slides free along the shore.</summary>
@@ -286,15 +333,6 @@ public sealed class World
         float far = Vector2.Distance(at, Island.Centre);
         (Raft.Shore, Raft.Held) = (null, Player.Ashore);
         _clear = MathF.Min(999, _clear + Dt);
-        if (!_landSeen && far < SightedAt) { _landSeen = true; Events.Enqueue(new(GameEventKind.LandAhead)); }
-        if (far > NextIsland + 60 && Player.Aboard)
-        {
-            // Out of sight behind: another one waits beyond the horizon, somewhere ahead.
-            float a = MathF.Atan2(Raft.Velocity.Y, Raft.Velocity.X) + Range(-0.12f, 0.12f);
-            SetIsland(new Island(at + new Vector2(MathF.Cos(a), MathF.Sin(a)) * NextIsland, a + MathF.PI, Island.SeedAfter(Island.Seed)));
-            (_beached, _clear) = (0, 999);
-            return;
-        }
         if (far > Island.Reach) return;
         foreach (var p in Island.Ship.Parts) Raft.PushOff(new(p.Position.X, p.Position.Z), 4.2f);
         // It still follows the shore a little further out than it touches: otherwise the wind pins it there.
@@ -347,7 +385,7 @@ public sealed class World
                 d.Yaw += d.YawRate * Dt;
             }
             if (d.Depth == 0 && !d.Hooked) Fend(d);
-            if (!d.Hooked && Island.HeightAt(d.Position.X, d.Position.Z) is var sand && sand > -0.3f)
+            if (!d.Hooked && Sea.HeightAt(d.Position.X, d.Position.Z) is var sand && sand > -0.3f)
             {
                 // Washed ashore.
                 (d.Velocity, d.YawRate) = (Vector2.Zero, 0);
@@ -421,13 +459,13 @@ public sealed class World
             if (initial)
             {
                 p = raft + up * Range(-25, 170) + side * (Range(-16, 16) + Range(-16, 16));
-                if (Vector2.Distance(p, raft) < 6 || Island.HeightAt(p.X, p.Y) > -2) continue;
+                if (Vector2.Distance(p, raft) < 6 || Sea.HeightAt(p.X, p.Y) > -2) continue;
             }
             else
             {
                 // Triangular spread: most debris aims at the raft, some passes wide.
                 p = raft + up * Range(110, 180) + side * (Range(-15, 15) + Range(-15, 15));
-                if (Island.HeightAt(p.X, p.Y) > -2) continue;
+                if (Sea.HeightAt(p.X, p.Y) > -2) continue;
                 // Never pop into view: outside a 100-degree cone unless far away.
                 var to = Vector2.Normalize(p - raft);
                 if (view.LengthSquared() > 0.1f && Vector2.Dot(to, Vector2.Normalize(view)) > 0.64f
@@ -457,7 +495,7 @@ public sealed class World
         var p = raft + (initial ? new Vector2(MathF.Cos(a), MathF.Sin(a)) * Range(12, 70)
             : up * Range(65, 90) + new Vector2(-up.Y, up.X) * Range(-20, 20));
         float depth = Range(3.5f, 8f);
-        if (Island.HeightAt(p.X, p.Y) > -3) return; // the island is in the way: later
+        if (Sea.HeightAt(p.X, p.Y) > -3) return; // the island is in the way: later
         Debris.Add(new Debris
         {
             Id = _nextId++, Kind = DebrisKind.SunkBarrel, Position = new Vector3(p.X, -depth, p.Y), Velocity = c,
@@ -756,12 +794,18 @@ public sealed class World
         return true;
     }
 
-    /// <summary>The sail within reach follows the view while the turn key is held.</summary>
+    /// <summary>Every sail follows the view while the turn key is held, from anywhere on board.</summary>
     public bool TurnSail(Vector2 view)
     {
-        if (InReach().Station is not { } cell || Raft.TileAt(cell) is not { Station: Station.Sail } sail || view.LengthSquared() < 1e-6f) return false;
-        sail.Turn = Raft.SailTurnFor(view);
-        return true;
+        if (!Player.Aboard || view.LengthSquared() < 1e-6f) return false;
+        bool any = false;
+        foreach (var (_, tile) in Raft.AllTiles())
+        {
+            if (tile.Station != Station.Sail) continue;
+            tile.Turn = Raft.SailTurnFor(view);
+            any = true;
+        }
+        return any;
     }
 
     /// <summary>A stroke toward where the player looks.</summary>
@@ -812,7 +856,7 @@ public sealed class World
         }
         // Measured from the rim, so that the clay around it stays within reach.
         float rim = Vector2.Distance(new(at.X, at.Z), new(Island.Spring.X, Island.Spring.Z)) - Island.SpringRadius;
-        if (rim < 1.3f) best = (MathF.Max(0.3f, rim + 0.3f), new(Place: IslandPlace.Spring));
+        if (Island.HasSpring && rim < 1.3f && MathF.Abs(Island.Spring.Y - at.Y) < 2.6f) best = (MathF.Max(0.3f, rim + 0.3f), new(Place: IslandPlace.Spring));
         if (!Island.Wild)
         {
             if (!Island.ChestOpen) Try(Island.Chest, 1.9f, () => new(Place: IslandPlace.Chest));
@@ -844,7 +888,7 @@ public sealed class World
     /// <summary>Old brass gears lie only here.</summary>
     void OpenCache(long id)
     {
-        Reef.Take(id);
+        Reef.Take(id, Flat(Player.Head));
         Events.Enqueue(new(GameEventKind.CacheOpened));
         Give(Item.Gear, _rng.Unit() < 0.35f ? 2 : 1);
         Item[] loot = [Item.Scrap, Item.Scrap, Item.Nail, Item.Rope, Item.Glass, Item.Glass, Item.MetalIngot, Item.CopperIngot, Item.Water];
@@ -929,7 +973,7 @@ public sealed class World
         if (r.Cache is { } cache) { OpenCache(cache); return true; }
         if (r.Node is { } node)
         {
-            Reef.Take(node.Id);
+            Reef.Take(node.Id, Flat(node.Position));
             Inventory.Add(node.Item, 2);
             Events.Enqueue(new(GameEventKind.Collected, node.Item, 2));
             return true;
@@ -1070,7 +1114,7 @@ public sealed class World
     {
         StrikeCooldown = MathF.Max(0, StrikeCooldown - Dt);
         _stingIn = MathF.Max(0, _stingIn - Dt);
-        if (Player.Underwater && _stingIn <= 0 && Jellies.Touching(Player.Head - Vector3.UnitY * 0.4f, Time, Island) != null)
+        if (Player.Underwater && _stingIn <= 0 && Jellies.Touching(Player.Head - Vector3.UnitY * 0.4f, Time, Sea) != null)
         {
             _stingIn = 2.5f;
             Survival.Health = MathF.Max(0, Survival.Health - Jellies.Sting);
@@ -1196,7 +1240,12 @@ public sealed class World
         Debris.Clear();
     }
 
-    public void StageWild() => SetIsland(new Island(Island.Centre, Island.Turn, Island.SeedAfter(Island.Seed)));
+    /// <summary>A wild island of this kind in place of the castaway's.</summary>
+    public void StageWild(IslandKind kind = IslandKind.Jungle)
+    {
+        var home = Sea.Home;
+        SetSea(new Archipelago(_reefSalt, new Landfall(home.Id, home.Centre, home.Turn, -(Math.Abs(home.Seed) + 1), kind)));
+    }
 
     public void StageFire() => Island.Burning = FireMost;
 

@@ -25,8 +25,8 @@ public sealed class Wrecks(int salt)
 
     readonly Dictionary<(int, int), Wreck?> _known = [];
 
-    /// <summary>The island keeps the ordinary wrecks away, and brings its own.</summary>
-    internal Island? Island { get; set; }
+    /// <summary>Islands keep the ordinary wrecks away, and each brings its own.</summary>
+    internal Archipelago? Sea { get; set; }
 
     public Wreck? InCell(int cx, int cz)
     {
@@ -37,11 +37,11 @@ public sealed class Wrecks(int salt)
 
     public IEnumerable<Wreck> Near(float x, float z, float radius)
     {
-        if (Island is { } isle && Vector2.Distance(new(isle.Ship.Position.X, isle.Ship.Position.Z), new(x, z)) < radius) yield return isle.Ship;
+        if (Sea != null) foreach (var l in Sea.Near(new(x, z), radius + 80)) if (Vector2.Distance(new(l.Isle.Ship.Position.X, l.Isle.Ship.Position.Z), new(x, z)) < radius) yield return l.Isle.Ship;
         int x0 = (int)MathF.Floor((x - radius) / Cell), x1 = (int)MathF.Floor((x + radius) / Cell), z0 = (int)MathF.Floor((z - radius) / Cell), z1 = (int)MathF.Floor((z + radius) / Cell);
         for (int i = x0; i <= x1; i++)
             for (int j = z0; j <= z1; j++)
-                if (InCell(i, j) is { } w && Island?.Covers(w.Position.X, w.Position.Z, 25) != true && Vector2.Distance(new(w.Position.X, w.Position.Z), new(x, z)) < radius) yield return w;
+                if (InCell(i, j) is { } w && Sea?.Covers(w.Position.X, w.Position.Z, 25) != true && Vector2.Distance(new(w.Position.X, w.Position.Z), new(x, z)) < radius) yield return w;
     }
 
     Wreck? Make(int cx, int cz)

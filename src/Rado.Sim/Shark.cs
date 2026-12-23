@@ -148,7 +148,7 @@ public sealed class Shark(World world)
                 if (Vector3.Distance(Position, raft) > 40) Another();
                 break;
         }
-        Position = world.Island.Offshore(Position, 21);
+        Position = world.Sea.Offshore(Position, 21);
         float floor = Seabed.HeightAt(Position.X, Position.Z) + 0.8f;
         if (Position.Y < floor) Position = Position with { Y = floor };
         // A shark left behind by the drift catches up out of sight.

@@ -1,14 +1,14 @@
 namespace Rado.Sim;
 
 /// <summary>First steps offered to a new castaway, in order. Saved by name: rename with care.</summary>
-public enum Goal { Planks, Still, Spear, Bigger, Net, Grill, Sail, Dive, Desk, Hammock, Ashore, Chest, Hearth, Sleep }
+public enum Goal { Planks, Still, Spear, Bigger, Net, Grill, Sail, Dive, Desk, Hammock, Ashore, Chest, Hearth, Sleep, Explore }
 
 /// <summary>What has been achieved, in any order. They guide and never block anything.</summary>
 public sealed class Goals(World world)
 {
     readonly HashSet<Goal> _done = [];
     public IReadOnlySet<Goal> Done => _done;
-    /// <summary>The first one left that can still be done, or none: the castaway's camp does not come back.</summary>
+    /// <summary>The first one left that can still be done, or none: the castaway's camp is on one island only.</summary>
     public Goal? Next => Enum.GetValues<Goal>().Where(g => !_done.Contains(g) && !(world.Island.Wild && g is (Goal.Chest or Goal.Hearth))).Select(g => (Goal?)g).FirstOrDefault();
 
     /// <summary>How far along: reached when have equals need.</summary>
@@ -19,10 +19,11 @@ public sealed class Goals(World world)
             Goal.Planks => (world.Inventory[Item.Plank], 8),
             Goal.Bigger => (world.Raft.Tiles.Count, 10),
             Goal.Spear => (world.HasSpear ? 1 : 0, 1),
-            Goal.Dive => (world.Reef.Taken.Count, 4),
+            Goal.Dive => (world.Reef.Gathered, 4),
             Goal.Ashore => (world.Player.Ashore ? 1 : 0, 1),
-            Goal.Chest => (world.Island.Taken.ContainsKey(Island.ChestId) ? 1 : 0, 1),
+            Goal.Chest => (!world.Island.Wild && world.Island.ChestOpen ? 1 : 0, 1),
             Goal.Hearth => (world.Island.Burning > 0 ? 1 : 0, 1),
+            Goal.Explore => (world.Visited.Count, 3),
             Goal.Sleep => (0, 1), // told by the world on waking up
             _ => (world.Raft.AllTiles().Any(t => t.tile.Station == StationOf(g)) ? 1 : 0, 1),
         };

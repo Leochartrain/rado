@@ -72,7 +72,7 @@ public sealed partial class Raft
     public const float Freeboard = 0.28f;
     /// <summary>Speed of the raft with no sail (m/s). It outruns the debris, which therefore comes from ahead.</summary>
     public const float Drift = 1.3f;
-    public const float SailSpeed = 2.3f;
+    public const float SailSpeed = 2.9f;
     /// <summary>Someone is overboard: the lifeline trails in the water and the raft goes no faster than the sea.</summary>
     public bool Trailing { get; internal set; }
     /// <summary>Direction away from the shore the raft touches, if any.</summary>
@@ -185,8 +185,8 @@ public sealed partial class Raft
     public float SailTurnFor(Vector2 world) => MathF.Atan2(world.Y, world.X) + Yaw;
 
     /// <summary>
-    /// Velocity under sail, null with no sail set. Full speed downwind, a third of it across the wind;
-    /// a sail turned against the wind only holds the raft back. More sails do not go faster.
+    /// Velocity under sail, null with no sail set. It goes wherever the sail points: full speed downwind, a little less across,
+    /// slowly against the wind, as if it tacked (ADR 0011). More sails do not go faster.
     /// </summary>
     public Vector2? SailPush(Wind wind)
     {
@@ -197,7 +197,7 @@ public sealed partial class Raft
             if (tile is not { Station: Station.Sail, Open: true }) continue;
             var dir = SailDirection(tile);
             float d = Vector2.Dot(dir, wind.Direction);
-            sum += d >= 0 ? dir * (0.35f + 0.65f * d) : (dir - wind.Direction * d) * 0.35f * (1 + d);
+            sum += dir * (d >= 0 ? 0.8f + 0.2f * d : 0.8f + 0.35f * d);
             n++;
         }
         return n == 0 ? null : sum / n * SailSpeed * (0.8f + 0.5f * wind.Strength);

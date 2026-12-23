@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -41,13 +41,15 @@ public sealed record SaveData
     public required List<Item> Studied { get; init; }
     // Version 6: the island.
     public required IslandData Island { get; init; }
+    public required SeaData Sea { get; init; }
     // Version 7: goals. None listed: found out from the rest.
     public required List<Goal>? Goals { get; init; }
     // Version 8: kinds of sharks and whales.
     public required float WindAngle { get; init; }
     public required float WindTarget { get; init; }
     public required int ReefSalt { get; init; }
-    public required List<long> ReefTaken { get; init; }
+    public required List<TakenData> ReefTaken { get; init; }
+    public int Gathered { get; init; }
 
     public required Dictionary<Item, int> Items { get; init; }
     public required RaftData Raft { get; init; }
@@ -60,7 +62,10 @@ public sealed record SaveData
     public sealed record PieceData(Piece Piece, int Q, int R, int Level, int Side);
     public sealed record PlayerData(bool Swimming, bool Ashore, Vector3 Feet, float FallSpeed, Vector3 Head, Vector3 Velocity, float InWater);
     /// <summary>Beached: seconds left on the beach. Clear: seconds since the raft last touched it.</summary>
-    public sealed record IslandData(Vector2 Centre, float Turn, int Seed, Dictionary<int, double> Taken, int Page, float Beached, float Clear, int Way, float Burning);
+    public sealed record IslandData(long Id, Dictionary<int, double> Taken, int Page, float Beached, float Clear, int Way, float Burning);
+    /// <summary>The castaway's island, then the islands seen, walked on, and whose chest is open.</summary>
+    public sealed record SeaData(Vector2 Home, float Turn, int Seed, IslandKind Kind, List<long> Sighted, List<long> Visited, List<long> Emptied, Vector2? Course);
+    public sealed record TakenData(long Id, float X, float Z);
     public sealed record SharkData(SharkState State, Vector3 Position, Vector3 Velocity, Vector3 Heading, float Angle, float Timer,
         float RaftIn, int Courage, int? TargetQ, int? TargetR, SharkKind Kind);
     public sealed record WeatherData(WeatherKind Now, WeatherKind Next, float Left, WeatherLook Look);
@@ -130,13 +135,45 @@ public sealed record SaveData
             float wind = (float)save["WindAngle"]!;
             var at = save["Raft"]!["Position"]!;
             var ahead = new Vector2((float)at["X"]!, (float)at["Z"]!) + new Vector2(MathF.Cos(wind), MathF.Sin(wind)) * World.FirstIsland;
-            save["Island"] = JsonSerializer.SerializeToNode(new IslandData(ahead, wind + MathF.PI, 1, [], 0, 0, 999, -1, 0), Options);
+            save["Island"] = new JsonObject
+            {
+                ["Centre"] = JsonSerializer.SerializeToNode(ahead, Options), ["Turn"] = wind + MathF.PI, ["Seed"] = 1, ["Taken"] = new JsonObject(), ["Page"] = 0, ["Beached"] = 0f, ["Clear"] = 999f, ["Way"] = -1, ["Burning"] = 0f,
+            };
         },
         [6] = save => save["Goals"] = null,
         [7] = save =>
         {
             save["Shark"]!["Kind"] = "Blue";
             foreach (var a in save["Animals"]!.AsArray()) a!["Whale"] = "Humpback";
+        },
+        [8] = save =>
+        {
+            // One island at a time becomes an open sea. The old islands could not be reached (a bug): the castaway's rises ahead again.
+            var isle = save["Island"]!;
+            Vector2 Of(JsonNode n, string x, string y) => new((float)n[x]!, (float)n[y]!);
+            var centre = Of(isle["Centre"]!, "X", "Y");
+            var raft = Of(save["Raft"]!["Position"]!, "X", "Z");
+            float turn = (float)isle["Turn"]!, wind = (float)save["WindAngle"]!;
+            int seed = (int)isle["Seed"]!;
+            var taken = isle["Taken"]!.DeepClone();
+            var done = save["Goals"] as JsonArray;
+            bool Did(string goal) => done != null && done.Any(g => (string?)g == goal);
+            bool opened = seed > 0 && taken["1000"] != null;
+            if (Vector2.Distance(centre, raft) > World.SightedAt)
+            {
+                opened |= Did("Chest");
+                (centre, turn, seed) = (raft + new Vector2(MathF.Cos(wind), MathF.Sin(wind)) * World.FirstIsland, wind + MathF.PI, Math.Abs(seed));
+                taken = new JsonObject();
+                if (opened) taken["1000"] = double.MaxValue;
+            }
+            save["Island"] = new JsonObject
+            {
+                ["Id"] = Archipelago.HomeId, ["Taken"] = taken, ["Page"] = (int)isle["Page"]!, ["Beached"] = (float)isle["Beached"]!, ["Clear"] = (float)isle["Clear"]!, ["Way"] = (int)isle["Way"]!, ["Burning"] = (float)isle["Burning"]!,
+            };
+            long[] home = [Archipelago.HomeId];
+            save["Sea"] = JsonSerializer.SerializeToNode(new SeaData(centre, turn, seed, IslandKind.Jungle, [], Did("Ashore") ? [.. home] : [], opened ? [.. home] : [], null), Options);
+            save["Gathered"] = save["ReefTaken"]!.AsArray().Count;
+            save["ReefTaken"] = new JsonArray();
         },
     };
 
@@ -164,7 +201,7 @@ public sealed record SaveData
             }
             var data = node.Deserialize<SaveData>(Options) ?? throw new SaveException("empty");
             if (data.Raft?.Tiles is null or { Count: 0 } || data.Raft.Pieces is null || data.ReefTaken is null || data.Hook is null || data.Debris is null || data.Items is null || data.Weather is null || data.Animals is null
-                || data.Player is null || data.Island?.Taken is null || data.Shark is null || data.Raft.Tiles.All(t => t is not { Q: 0, R: 0, Level: 0 }))
+                || data.Player is null || data.Island?.Taken is null || data.Sea?.Sighted is null || data.Sea.Visited is null || data.Sea.Emptied is null || data.Shark is null || data.Raft.Tiles.All(t => t is not { Q: 0, R: 0, Level: 0 }))
                 throw new SaveException("missing part");
             return data;
         }

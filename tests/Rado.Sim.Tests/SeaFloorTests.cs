@@ -159,7 +159,7 @@ public class SeaFloorTests
             best = MathF.Max(best, Vector3.Dot(turtle().Position - w.Raft.Position, to));
         }
         Assert.InRange(best, 15, 45);
-        for (int i = 0; i < goal.Caches.Count; i++) w.Reef.Take(World.CacheId(goal, i));
+        for (int i = 0; i < goal.Caches.Count; i++) w.Reef.Take(World.CacheId(goal, i), new Vector2(goal.Position.X, goal.Position.Z));
         Assert.NotEqual(goal.Id, w.Fauna.Goal()!.Id);
     }
 
