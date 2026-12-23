@@ -230,4 +230,6 @@ Sauvegarde version 21, versions 1 à 20 encore lues.
 
 **Outils de mise en scène ajoutés** : `--mode=Creative`, `--fly=x:y:z`, `--steer=degrés:allure`, `--near=Boar:Charge:6` (avec `--wild` et `--island=20,5`), `--herd=x:z[:hungry]`, `--stray=Fisher[:aboard|Crate|Trunk|Barrel|Logbook|swim]`, `--arms=Goat`, `--novice` (rien d'étudié), `--deck=5x3`, `--place=Pot@2:0:90`, `--placing=Chair:45`, `--stand=1:0`, `--hut`, `--busy=FishStew`, `--eat=SharkRoast`, `--eye=x:y:z --eyeto=x:y:z`.
 
-**Reste à faire** : récepteur radio, fondations triangulaires, peinture, objets accrochés aux murs.
+**Reste à faire** : relais flottant (ci-dessous), récepteur radio, fondations triangulaires, peinture, objets accrochés aux murs, mesure des performances près d'un radeau abandonné, mémoire du jeu (environ 2 Go).
+
+**Prochain : relais flottant de la Compagnie des Feux** (conçu, rien n'est écrit). Un `Stray` de 3 x 3 carrés, de sorte `Relay`, jamais pillé, dont un toujours proche du départ. Comptoir (`Stash.Counter`, un appui sur [E]), auvent, étagères, grande lanterne visible de loin. Tenu par un veilleur mécanique original : tête en lanterne de phare aux volets qui clignent, torse en cloche de laiton avec un hublot sur ses rouages. Vend et rachète contre des pièces anciennes, stock renouvelé tous les trois jours, objets de décoration vendus seulement là. À enregistrer : relais vus et stock pris (sauvegarde v22). Fenêtre d'échange, marque sur la carte marine.
