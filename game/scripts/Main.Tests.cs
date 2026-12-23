@@ -120,7 +120,7 @@ public partial class Main
             {
                 var f = _frames.Order().ToArray();
                 GD.Print($"BENCH gpu_ms={RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()):F2} fps_avg={1000 / f.Average():F1} p99_ms={f[(int)(f.Length * 0.99)]:F2} max_ms={f[^1]:F2} " +
-                    $"vram_mb={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:F0} ram_mb={OS.GetStaticMemoryUsage() / 1048576} " +
+                    $"process_ms={Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:F2} physics_ms={Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:F2} nodes={Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} vram_mb={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:F0} ram_mb={OS.GetStaticMemoryUsage() / 1048576} " +
                     $"items={string.Join(",", _world.Inventory.Counts.Select(c => $"{c.Key}:{c.Value}"))}");
                 GetTree().Quit();
             }

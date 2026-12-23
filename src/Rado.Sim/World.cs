@@ -287,7 +287,7 @@ public sealed class World
         (Raft.Shore, Raft.Held) = (null, Player.Ashore);
         _clear = MathF.Min(999, _clear + Dt);
         if (!_landSeen && far < SightedAt) { _landSeen = true; Events.Enqueue(new(GameEventKind.LandAhead)); }
-        if (far > NextIsland - 100 && Player.Aboard)
+        if (far > NextIsland + 60 && Player.Aboard)
         {
             // Out of sight behind: another one waits beyond the horizon, somewhere ahead.
             float a = MathF.Atan2(Raft.Velocity.Y, Raft.Velocity.X) + Range(-0.12f, 0.12f);

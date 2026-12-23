@@ -191,11 +191,15 @@ public class IslandTests
     {
         var w = Calm(8);
         var first = w.Island;
-        w.Raft.Position = new Vector3(first.Centre.X + 850, 0, first.Centre.Y);
+        w.Raft.Position = new Vector3(first.Centre.X + World.NextIsland + 80, 0, first.Centre.Y);
         w.Step(Idle);
         Assert.NotEqual(first.Centre, w.Island.Centre);
         Assert.InRange(Vector2.Distance(w.Island.Centre, Flat(w.Raft.Position)), World.NextIsland - 5, World.NextIsland + 5);
         Assert.Equal(w.Island.Seed, new World(SaveData.FromJson(w.Save().ToJson())).Island.Seed);
+        // It stays there: once, a new one was made at every step, and nobody could ever reach it.
+        var second = w.Island;
+        Run(w, 5);
+        Assert.Same(second, w.Island);
     }
 
     [Fact]
