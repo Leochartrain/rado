@@ -6,3 +6,5 @@
 *.wav filter=lfs diff=lfs merge=lfs -text
 *.ogg filter=lfs diff=lfs merge=lfs -text
 *.blend filter=lfs diff=lfs merge=lfs -text
+# Pictures of the front page: small, plain git files, not LFS.
+docs/images/* !filter !diff !merge -text
