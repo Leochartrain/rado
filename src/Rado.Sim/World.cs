@@ -46,7 +46,7 @@ public enum GameEventKind
     BarrelOpened, Splash, RayLeapt, GullStole, GullFed, GullTamed, GullGift,
     SailSet, SailFurled, AnchorDown, AnchorUp, Paddled, MeltStarted, MeltDone, Removed, WindTurns,
     LineCast, LineIn, FishBites, FishGone, FishCaught, Cooked, CookStarted, Planted, Grown, DeskOpened, Studied, Learned, BaitThrown,
-    LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow, Dug, TreasureFound, NoShovel,
+    LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow, Dug, TreasureFound, NoShovel, Shovelled, Unearthed,
     CacheOpened, CameAboard, StashOpened, LogRead, SharkLost, SharkArrives, Stung, WhalePasses, WreckNear,
     BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown, BottleFilled, NoBottle, Purified, TreeHit, TreeFelled, PotOpened, NoPot, GullOnCrops, GullAteCrop, Invigorated,
     HelmTaken, HelmLeft, Throttled, Stoked, FireboxFull, SteamOut,
@@ -112,6 +112,8 @@ public sealed class World
     public const float FirstIsland = 250f;
     float _beached, _clear = 999;
     readonly List<long> _sighted = [], _visited = [], _emptied = [];
+    /// <summary>What was dug out of which island.</summary>
+    readonly Dictionary<long, int> _dug = [];
     /// <summary>Islands drawn on the chart, in the order they were seen, and those walked on.</summary>
     public IReadOnlyList<long> Sighted => _sighted;
     public IReadOnlyList<long> Visited => _visited;
@@ -265,7 +267,7 @@ public sealed class World
         Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal, a.Whale, a.Wounds))],
         Bag = Inventory.Save(), Worn = Worn.Save(), Hand = Inventory.Hand,
         Island = new(Island.Id, new(Island.Taken), Island.Page, _beached, _clear, Raft.ShoreWay, Island.Burning),
-        Sea = new(Sea.Home.Centre, Sea.Home.Turn, Sea.Home.Seed, Sea.Home.Kind, [.. _sighted], [.. _visited], [.. _emptied], Course),
+        Sea = new(Sea.Home.Centre, Sea.Home.Turn, Sea.Home.Seed, Sea.Home.Kind, [.. _sighted], [.. _visited], [.. _emptied], [.. _dug.Select(d => new SaveData.DugData(d.Key, d.Value))], Course),
         Goals = [.. Goals.Done.Order()],
         WindAngle = Wind.Angle, WindTarget = Wind.Target, ReefSalt = _reefSalt, ReefTaken = [.. Reef.Taken.Select(t => new SaveData.TakenData(t.Key, t.Value.X, t.Value.Y))], Gathered = Reef.Gathered,
         Raft = Raft.Save(), Herd = Herd.Save(), Strays = Strays.Save(),
@@ -307,9 +309,11 @@ public sealed class World
         _visited.AddRange(s.Sea.Visited);
         _emptied.AddRange(s.Sea.Emptied);
         Course = s.Sea.Course;
-        foreach (long id in _emptied) Sea.Find(id)?.Isle.Empty();
         Island = (Sea.Find(s.Island.Id) ?? Sea.Home).Isle;
         Island.Load(s.Island.Taken, s.Island.Page, s.Island.Burning);
+        // After what is remembered of the island at hand, so that saving again gives the same file.
+        foreach (long id in _emptied) Sea.Find(id)?.Isle.Empty();
+        foreach (var (id, which) in s.Sea.Dug) { _dug[id] = which; if (Sea.Find(id) is { } l) l.Isle.Unearthed = which; }
         (_beached, _clear, Raft.ShoreWay) = (s.Island.Beached, s.Island.Clear, s.Island.Way);
         Reef.Load(s.ReefTaken, s.Gathered);
         (Survival.Thirst, Survival.Hunger, Survival.Health, Survival.Breath, Survival.Perk, Survival.PerkLeft) = (s.Thirst, s.Hunger, s.Health, s.Breath, s.Perk, s.PerkLeft);
@@ -1188,6 +1192,7 @@ public sealed class World
         Reef.Take(id, Flat(Player.Head));
         Events.Enqueue(new(GameEventKind.CacheOpened));
         Give(Item.Gear, _rng.Unit() < 0.35f ? 2 : 1);
+        if (_rng.Unit() < 0.5f) Give(Item.Coin, _rng.Int(1, 4));
         Item[] loot = [Item.Scrap, Item.Scrap, Item.Nail, Item.Rope, Item.Glass, Item.Glass, Item.MetalIngot, Item.CopperIngot, Item.Water];
         int n = _rng.Int(3, 6) + (Lucky ? 3 : 0);
         for (int k = 0; k < n; k++) Give(loot[_rng.Int(0, loot.Length)], _rng.Int(1, 3));
@@ -1210,6 +1215,74 @@ public sealed class World
         if (left.Count > 0 && !Free) Understand(left[_rng.Int(0, left.Count)]); else Give(Item.Gear, 1);
     }
 
+    // --- In the ground --------------------------------------------------------------------------
+
+    /// <summary>How far the detector hears, and how close to a box the shovel must bite.</summary>
+    public const float HearsAt = 15, BitesAt = 1.0f;
+    bool InHand(Item i) => !HandsFull && Inventory.InHand is { Empty: false } p && p.Item == i;
+
+    /// <summary>What the detector in hand hears ahead: 0 when there is nothing near, up to 1 right above it.</summary>
+    public float Signal
+    {
+        get
+        {
+            if (!InHand(Item.Detector) || !Player.Ashore) return 0;
+            var coil = Flat(Player.Ground) + _view * 1.1f;
+            float d = Island.Hidden.Where(b => !Island.IsOut(b)).Select(b => b.At).Concat(Island.Wild && Island.Digs < Island.DigsNeeded ? [Island.Treasure] : []).Select(p => Vector2.Distance(Flat(p), coil)).DefaultIfEmpty(99).Min();
+            return Math.Clamp(1 - (d - 0.6f) / (HearsAt - 0.6f), 0, 1);
+        }
+    }
+
+    /// <summary>Where the shovel in hand would bite, and the box that lies there, if any.</summary>
+    public (Vector3 at, Buried? box)? DigSite
+    {
+        get
+        {
+            if (!InHand(Item.Shovel) || !Player.Ashore) return null;
+            var p = Flat(Player.Ground) + _view * 0.95f;
+            if (Island.HeightAt(p.X, p.Y) is var y && y < 0.12f || Island.HasSpring && Vector2.Distance(p, Flat(Island.Spring)) < Island.SpringRadius) return null;
+            foreach (var b in Island.Hidden.OrderBy(b => Vector2.DistanceSquared(Flat(b.At), p)).Take(1))
+                if (Vector2.Distance(Flat(b.At), p) < BitesAt) return Island.IsOut(b) ? null : (b.At, b);
+            return (new(p.X, y, p.Y), null);
+        }
+    }
+
+    /// <summary>What the ground gives there: sand by the shore, clay further in.</summary>
+    public Item EarthAt(Vector3 at) => Island.Kind == IslandKind.Atoll || Island.Inland(at.X, at.Z) < 8 ? Item.Sand : Item.Clay;
+    const int Bucket = 3;
+    (Vector2 at, int strokes) _hole;
+
+    /// <summary>A stroke of the shovel in hand: a box comes out little by little, and three strokes in plain ground give something too.</summary>
+    public bool Shovel(Vector3 look)
+    {
+        if (!InHand(Item.Shovel) || StrikeCooldown > 0) return false;
+        StrikeCooldown = 0.7f;
+        if (DigSite is not var (at, box))
+        {
+            if (!Blow(look, 1)) { Events.Enqueue(new(GameEventKind.SpearMissed)); return false; }
+            WearOut(Item.Shovel);
+            return true;
+        }
+        WearOut(Item.Shovel);
+        if (box is { } b)
+        {
+            Events.Enqueue(new(GameEventKind.Shovelled, EarthAt(at)));
+            if (!Island.Dig(b)) return true;
+            _dug[Island.Id] = Island.Unearthed;
+            foreach (var p in Buried.Loot(b.Kind, _rng, Lucky)) Give(p.Item, p.Count);
+            Events.Enqueue(new(GameEventKind.Unearthed, Count: (int)b.Kind));
+            Goals.Reach(Goal.Unearth);
+            return true;
+        }
+        if (Island.Wild && Island.Digs < Island.DigsNeeded && Vector2.Distance(Flat(Island.Treasure), Flat(at)) < 1.6f) return Dig();
+        _hole = Vector2.Distance(_hole.at, Flat(at)) < 0.8f ? (_hole.at, _hole.strokes + 1) : (Flat(at), 1);
+        Events.Enqueue(new(GameEventKind.Shovelled, EarthAt(at)));
+        if (_hole.strokes < Bucket) return true;
+        _hole = default;
+        Give(EarthAt(at), 1);
+        return true;
+    }
+
     // --- What takes a moment ------------------------------------------------------------------
 
     /// <summary>Seconds of work before it gives way: ore, stone, digging, locks. Zero for what is simply picked up.</summary>
@@ -1217,7 +1290,7 @@ public sealed class World
     {
         if (r.Cache is { } cache && HoardOf(cache) is var (_, hoard)) return hoard.What switch { Stash.Logbook => 0, Stash.Trunk => 1.6f, _ => 1.0f };
         if (r.Place == IslandPlace.Chest || r.Cache != null) return 1.2f;
-        if (r.Place == IslandPlace.Treasure) return HasPaddle ? 0.9f : 0;
+        if (r.Place == IslandPlace.Treasure) return Inventory[Item.Shovel] > 0 ? 0.55f : HasPaddle ? 0.9f : 0;
         if (r.Debris is { Kind: DebrisKind.SunkBarrel }) return 0.8f;
         if (r.Debris is { Kind: DebrisKind.Carcass } || r.Beast is { State: AnimalState.Dead }) return 2.2f;
         if (r.Kept is { } kept) return kept.Milky ? 1.5f : 0.8f;
@@ -1324,7 +1397,7 @@ public sealed class World
             case IslandPlace.Chest:
                 Island.Take(Island.ChestId, double.MaxValue);
                 Events.Enqueue(new(GameEventKind.ChestOpened));
-                foreach (var (item, n) in new[] { (Item.Gear, 2), (Item.Nail, 6), (Item.Rope, 4), (Item.MetalIngot, 2), (Item.Glass, 2) }) Give(item, n);
+                foreach (var (item, n) in new[] { (Item.Gear, 2), (Item.Nail, 6), (Item.Rope, 4), (Item.MetalIngot, 2), (Item.Glass, 2), (Item.Coin, 5) }) Give(item, n);
                 return true;
             case IslandPlace.Fire: return UseFire();
             case IslandPlace.Bed: return Sleep();
@@ -1335,10 +1408,10 @@ public sealed class World
                 return true;
         }
     }
-    /// <summary>The paddle is the shovel. The last stroke opens the chest.</summary>
+    /// <summary>For want of a shovel, the paddle will do. The last stroke opens the chest.</summary>
     bool Dig()
     {
-        if (!HasPaddle) { Events.Enqueue(new(GameEventKind.NoShovel)); return false; }
+        if (!HasPaddle && Inventory[Item.Shovel] == 0) { Events.Enqueue(new(GameEventKind.NoShovel)); return false; }
         Island.Take(Island.ChestId + Island.Digs + 1, double.MaxValue);
         if (Island.Digs < Island.DigsNeeded) { Events.Enqueue(new(GameEventKind.Dug)); return true; }
         Give(Item.CopperIngot, _rng.Int(2, 5));
@@ -1346,6 +1419,7 @@ public sealed class World
         Give(Item.Glass, _rng.Int(2, 4));
         Give(Item.Nail, _rng.Int(4, 9));
         Give(Item.Gear, 2);
+        Give(Item.Coin, _rng.Int(4, 7));
         // Told last: the message must not be pushed out by the list.
         Events.Enqueue(new(GameEventKind.TreasureFound));
         return true;
@@ -1735,6 +1809,22 @@ public sealed class World
     }
 
     public void StageFire() => Island.Burning = FireMost;
+
+    /// <summary>The player a step away from a box of that kind, so many strokes already given. Returns where it lies.</summary>
+    public Vector3 StageBuried(BuriedKind kind, int strokes)
+    {
+        var box = Island.Hidden.Where(b => b.Kind == kind).DefaultIfEmpty(Island.Hidden[0]).First();
+        for (int k = 0; k < strokes; k++) if (!Island.IsOut(box)) Island.Dig(box);
+        for (int k = 0; k < 24; k++)
+        {
+            float a = k * MathF.Tau / 24;
+            var p = Flat(box.At) + new Vector2(MathF.Cos(a), MathF.Sin(a)) * 1.05f;
+            if (Island.Collide(p, 0.35f) != p) continue;
+            StageAt(p);
+            break;
+        }
+        return box.At;
+    }
 
     /// <summary>The player standing on the island there.</summary>
     public void StageAt(Vector2 p) => (Player.Swimming, Player.Ashore, Player.Velocity, Player.Head) = (false, true, default, new Vector3(p.X, Island.HeightAt(p.X, p.Y) + PlayerBody.EyeHeight, p.Y));

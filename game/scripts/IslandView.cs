@@ -100,6 +100,7 @@ public partial class IslandView(Landfall land) : Node3D
             (_near, _ready, _work, _lid, _flames, _glow, _swarm, _heap, _hoard) = (null, false, null, null, null, null, null, null, null);
             _finds.Clear();
             _pebbles.Clear();
+            _risen.Clear();
             ForgetTrees();
         }
         _clock = time;
@@ -134,13 +135,14 @@ public partial class IslandView(Landfall land) : Node3D
         if (_swarm != null) _swarm.Visible = far < 160 && Dark(w) > 0;
         _small.Visible = far < 190;
         if (!_small.Visible) return;
+        RiseBoxes(isle, _clock < _shownAt + 0.5f);
         foreach (var (id, node) in _finds) { bool there = isle.IsThere(id, w.Time); if (node.Visible != there) node.Visible = there; }
         if (isle.Wild)
         {
             int digs = isle.Digs;
             // The heap grows and the chest shows a little more with each stroke.
             _heap!.Visible = digs > 0;
-            _heap.Scale = Vector3.One * (0.45f + 0.18f * digs);
+            if (_heaped != digs) _heap.Mesh = Spoil(isle, isle.Treasure.G(), isle.Turn + 0.6f, 5, 2, (_heaped = digs) / (float)Island.DigsNeeded);
             _hoard!.Visible = digs > 1;
             _hoard.Position = _hoard.Position with { Y = isle.Treasure.Y + (digs < Island.DigsNeeded ? -0.26f : -0.08f) };
             _lid!.Rotation = new Vector3(Mathf.MoveToward(_lid.Rotation.X, digs == Island.DigsNeeded ? -1.9f : 0, 0.06f), 0, 0);
@@ -245,6 +247,7 @@ public partial class IslandView(Landfall land) : Node3D
         sm.Reparent(_small, false);
         foreach (int k in Finds(isle)) yield return k;
         _near.Visible = _ready = true;
+        _shownAt = _clock;
     }
 
     MultiMeshInstance3D Many(Mesh mesh, Material? mat, float[] all, bool shadow)
@@ -531,7 +534,9 @@ public partial class IslandView(Landfall land) : Node3D
             list.Add((new Transform3D((lean * new Basis(Vector3.Up, U() * Mathf.Tau)).Scaled(Vector3.One * size), new Vector3(p.X, isle.HeightAt(p.X, p.Y) - 0.02f, p.Y)), c));
         }
         bool Clear(Vector2 p, float camp) => (isle.Wild || new Vector2(p.X - isle.Fire.X, p.Y - isle.Fire.Z).Length() > camp && new Vector2(p.X - isle.Hut.X, p.Y - isle.Hut.Z).Length() > 4.2f)
-            && (!isle.HasSpring || new Vector2(p.X - isle.Spring.X, p.Y - isle.Spring.Z).Length() > 4.5f) && isle.Collide(p.S(), 0.15f) == p.S();
+            && (!isle.HasSpring || new Vector2(p.X - isle.Spring.X, p.Y - isle.Spring.Z).Length() > 4.5f) && isle.Collide(p.S(), 0.15f) == p.S()
+            // Nothing grows through what may come out of the ground.
+            && !isle.Hidden.Any(b => new Vector2(p.X - b.At.X, p.Y - b.At.Z).LengthSquared() < 0.36f);
         const int grass = 7;
         bool jungle = isle.Kind == IslandKind.Jungle, atoll = isle.Kind == IslandKind.Atoll;
         for (int i = 0; i < 9000; i++)
@@ -691,7 +696,10 @@ public partial class IslandView(Landfall land) : Node3D
     void Pebbles(int k, Vector3 at, float scale) =>
         _pebbles.Add((new Transform3D(new Basis(Vector3.Up, k * 1.24f).Scaled(Vector3.One * (0.15f + k % 3 * 0.02f) * scale), at), Colors.White * (0.8f + k % 4 * 0.13f)));
 
-    Node3D? _heap, _hoard;
+    Node3D? _hoard;
+    MeshInstance3D? _heap;
+    int _heaped;
+    float _shownAt;
 
     /// <summary>A cross of stones, and what comes out of the sand when one digs there.</summary>
     void Treasure(Island isle)
@@ -706,14 +714,8 @@ public partial class IslandView(Landfall land) : Node3D
             }
         _hoard = Placed(at, turn);
         _lid = Props.Chest(_hoard);
-        _heap = Placed(at, turn);
-        var sand = new StandardMaterial3D { AlbedoTexture = Models.Tex("sand/diff.jpg"), AlbedoColor = isle.Kind == IslandKind.Volcano ? new Color(0.30f, 0.31f, 0.33f) : new Color(1.48f, 1.53f, 1.54f), Roughness = 1, MetallicSpecular = 0.1f, Uv1Triplanar = true, Uv1Scale = Vector3.One * 0.8f };
-        var mound = new SphereMesh { Radius = 1, Height = 2, RadialSegments = 20, Rings = 10 };
-        for (int k = 0; k < 5; k++)
-        {
-            float a = 0.9f + k * 0.62f;
-            Mats.Part(_heap, mound, sand, new Vector3(Mathf.Cos(a) * 0.85f, -0.03f, -Mathf.Sin(a) * 0.75f), new Vector3(0, k * 50, 0)).Scale = new Vector3(0.48f, 0.17f + k % 2 * 0.06f, 0.40f);
-        }
+        _heap = Mats.Part(Placed(at, turn), new ArrayMesh(), EarthOf(isle, isle.Treasure));
+        _heaped = 0;
     }
 
     IEnumerable<int> Finds(Island isle)

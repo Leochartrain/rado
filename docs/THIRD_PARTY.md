@@ -25,6 +25,8 @@ Rien ne vient d'un jeu existant (brief, section 2).
 | Plastic Bottle Gallon | polyhaven.com/a/plastic_bottle_gallon | CC0 | Plastique flottant |
 | Small Oil Can 01 | polyhaven.com/a/small_oil_can_01 | CC0 | Ferraille |
 | Hatchet | polyhaven.com/a/hatchet | CC0 | Hache en fer |
+| Rusted Spade 01 | polyhaven.com/a/rusted_spade_01 | CC0 | Pelle |
+| Vintage Suitcase | polyhaven.com/a/vintage_suitcase | CC0 | Valise enterrée (une seule des deux du modèle est gardée) |
 | Wood Planks Grey (textures) | polyhaven.com/a/wood_planks_grey | CC0 | Pont, mât, manches |
 | Dutch Ship Medium | polyhaven.com/a/dutch_ship_medium | CC0 | Épaves : coque et gréement, sans les voiles ; coupées, trouées et envahies d'algues par `wreck.gdshader` |
 | Cliff Side (textures) | polyhaven.com/a/cliff_side | CC0 | Parois des canyons, rochers |

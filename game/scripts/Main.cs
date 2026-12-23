@@ -9,7 +9,7 @@ using N = System.Numerics;
 namespace Rado.Client;
 
 /// <summary>What the hands can do. None: food, materials, or nothing at all.</summary>
-public enum Tool { None, Hook, Spear, Hammer, Axe, Paddle, Rod, Bow, Net }
+public enum Tool { None, Hook, Spear, Hammer, Axe, Paddle, Rod, Bow, Net, Shovel, Detector }
 
 /// <summary>
 /// Client: owns the sim, sends intents, draws the state. No game rule lives here.
@@ -193,6 +193,12 @@ public partial class Main : Node3D
         _hands.AddChild(_paddle = new Node3D { Visible = false });
         _paddle.AddChild(new PaddleModel());
         _paddle.AddChild(new ArmModel(1, new Vector3(0.45f, -0.70f, 0.30f), 0.017f) { Position = new Vector3(0, 0.02f, 0) });
+        _hands.AddChild(_shovel = new Node3D { Visible = false });
+        _shovel.AddChild(new ShovelModel());
+        _shovel.AddChild(new ArmModel(1, new Vector3(0.30f, -0.45f, 0.80f), 0.017f) { Position = new Vector3(0, 0.02f, 0) });
+        _hands.AddChild(_wand = new Node3D { Visible = false });
+        _wand.AddChild(_dial = new DetectorModel());
+        _wand.AddChild(new ArmModel(1, new Vector3(0.30f, -0.20f, 0.85f), 0.018f) { Position = new Vector3(0, 0.12f, 0) });
         _hands.AddChild(_rod = new Node3D { Visible = false });
         _rod.AddChild(Props.Tool(Recipe.Rod));
         _rod.AddChild(new ArmModel(1, new Vector3(0.22f, -0.62f, 0.75f), 0.021f) { Position = new Vector3(0, -0.10f, 0) });
@@ -325,6 +331,7 @@ public partial class Main : Node3D
         }
         else if (_tool == Tool.Spear) Strike(true);
         else if (_tool == Tool.Axe) Chop();
+        else if (_tool == Tool.Shovel) Delve();
         else if (_tool == Tool.Rod)
         {
             if (_world.Fishing.State != LineState.In) { _world.Fishing.Pull(); (_kick, _waitRelease) = (1, true); }
@@ -377,7 +384,7 @@ public partial class Main : Node3D
 
     static Tool ToolOf(Pile p) => p.Empty ? Tool.None : p.Item switch
     {
-        Item.Hook or Item.IronHook => Tool.Hook, Item.Spear or Item.IronSpear => Tool.Spear, Item.Hammer => Tool.Hammer, Item.Axe or Item.IronAxe => Tool.Axe, Item.Paddle => Tool.Paddle, Item.Rod => Tool.Rod, Item.Bow => Tool.Bow, Item.CatchNet => Tool.Net, _ => Tool.None,
+        Item.Hook or Item.IronHook => Tool.Hook, Item.Spear or Item.IronSpear => Tool.Spear, Item.Hammer => Tool.Hammer, Item.Axe or Item.IronAxe => Tool.Axe, Item.Paddle => Tool.Paddle, Item.Rod => Tool.Rod, Item.Bow => Tool.Bow, Item.CatchNet => Tool.Net, Item.Shovel => Tool.Shovel, Item.Detector => Tool.Detector, _ => Tool.None,
     };
 
     void Hold(int square) { (_world.Inventory.Hand, _placing) = (square, null); TakeInHand(); }
@@ -532,6 +539,7 @@ public partial class Main : Node3D
         if (Playing && _tool != Tool.Hammer && _placing == null && Keys.Held(Act.Turn)) _world.TurnSail(flat);
         if (held && !_waitRelease && _tool == Tool.Paddle && _world.Paddle(flat)) _thrust = 1;
         if (held && !_waitRelease && _tool == Tool.Axe && _world.TreeAhead(fwd.S()) != null) Chop();
+        if (held && !_waitRelease && _tool == Tool.Shovel && _world.DigSite != null) Delve();
         Dismantle((float)delta);
         if (Automated && _args.ContainsKey("go")) move = new Vector2(0, 1);
         var (before, wasAt, high) = (_world.Player.OnRaft, _world.Player.Head, _world.Player.Feet.Y);
@@ -704,8 +712,10 @@ public partial class Main : Node3D
             case GameEventKind.LandAhead: _sounds.Play("gull", -8); if (_world.Sea.Find(_world.Sighted[e.Count]) is { } land) _hud.Say(T("ev.LandAhead", Chart.NameOf(land), Chart.Toward(land.Centre - new N.Vector2(_world.Raft.Position.X, _world.Raft.Position.Z))), 6); return;
             case GameEventKind.SpringDrunk: _sounds.Play("drink"); break;
             case GameEventKind.ChestOpened: _sounds.Play("wood", 0); break;
+            case GameEventKind.Shovelled: _turned = e.Item; return;
+            case GameEventKind.Unearthed: _sounds.Play("wood", -2); _hud.Say(T("unearthed." + (BuriedKind)e.Count), 6); return;
             case GameEventKind.TreasureFound: _sounds.Play("wood", 0); _sounds.Play("sand", 0); break;
-            case GameEventKind.Dug: _sounds.Play("sand", 2); return;
+            case GameEventKind.Dug: if (_delve > 0.9f) _turned = _world.EarthAt(_world.Island.Treasure); else _sounds.Play("sand", 2); return;
             case GameEventKind.GoalReached: _sounds.Play("gain", -6); _hud.Say(T("ev.GoalReached", T("done." + (Goal)e.Count)), 5); return;
             case GameEventKind.Slept: _hud.Blackout(); break;
             case GameEventKind.ArrowShot: _sounds.Play("bow", -4); return;
@@ -948,6 +958,7 @@ public partial class Main : Node3D
         _paddle.RotationDegrees = new Vector3(18 + pull * 38, 0, 24 - go * 18);
         DrawRod(dt);
         DrawBow(dt);
+        DrawDig(dt);
         DrawSwim(dt, go);
         if (_tool == Tool.Hook && go > 0) _held.Position += new Vector3(-0.05f, 0.02f, -0.30f) * go;
         // To the mouth and back.
@@ -1140,6 +1151,7 @@ public partial class Main : Node3D
             (_hintAt, _hud.Cut) = (_world.Island.BarkAt(trunk, 1.35f), _world.Island.CutOf(trunk));
             return T("hint.chop", T(trunk >= Island.TreeId ? "tree.jungle" : "tree.palm"));
         }
+        if (DigHint() is { } dig) return dig;
         var held = _world.Inventory.InHand;
         if (held is { Empty: false, Item: Item.Bottle } && !_world.Player.Swimming && _world.CanDip((-_cam.GlobalBasis.Z).S())) return T("bottle.fill");
         var r = _world.InReach();
@@ -1151,7 +1163,7 @@ public partial class Main : Node3D
         if (r.Beast is { } beast) return beast.Kind == AnimalKind.Goat ? T("hint.goat", T("item." + _world.LandLife.GoatFood).ToLowerInvariant()) : T("hint.crab");
         if (r.Place == IslandPlace.Fire) return FireHint();
         if (r.Place == IslandPlace.Bed) return T(_world.IsBedtime ? "bed.sleep" : "bed.early");
-        if (r.Place == IslandPlace.Treasure) return _world.HasPaddle ? T("hint.Treasure", _world.Island.Digs) : T("dig.none");
+        if (r.Place == IslandPlace.Treasure) return _world.HasPaddle || _world.Inventory[Item.Shovel] > 0 ? T("hint.Treasure", _world.Island.Digs) : T("dig.none");
         if (r.Place != IslandPlace.None) return T("hint." + r.Place);
         if (r.Find is { } find) return Gather(find.Item);
         if (r.Gull != null) return T("hint.gull", r.Gull.Fed);

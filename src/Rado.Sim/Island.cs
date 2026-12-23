@@ -57,6 +57,8 @@ public sealed class Island
     public Vector3 Bed { get; }
     /// <summary>On wild islands: what lies buried under a cross of stones.</summary>
     public Vector3 Treasure { get; }
+    /// <summary>What nothing shows: found with the detector.</summary>
+    public IReadOnlyList<Buried> Hidden { get; }
     /// <summary>Seconds before the hearth goes out.</summary>
     public float Burning { get; internal set; }
     /// <summary>Direction the hut opens to, radians in XZ.</summary>
@@ -73,7 +75,7 @@ public sealed class Island
     public int Page { get; internal set; }
     public const int Pages = 5, ChestId = 1000, DigsNeeded = 3;
     /// <summary>Palms and trees are counted from there among what can be taken.</summary>
-    public const int PalmId = 2000, TreeId = 3000;
+    public const int PalmId = 2000, TreeId = 3000, HiddenId = 1500;
 
     public Island(Vector2 centre, float turn, int seed, IslandKind kind = IslandKind.Jungle)
     {
@@ -179,6 +181,14 @@ public sealed class Island
         Ship = Wreck();
         // Drawn last: nothing else on the island moves because of it.
         if (Wild) Treasure = At(Place(atoll ? 3 : 4.5f, 9, atoll ? 0.8f : 1.5f) ?? Place(3, 30, 0.9f) ?? Vector2.Zero);
+        var hidden = new List<Buried>();
+        for (int i = 0; i < (atoll || !Wild ? 3 : jungle ? 5 : 4); i++)
+            if (Place(atoll ? 2.2f : 3, atoll ? 7 : 32, 0.9f) is { } p)
+            {
+                float luck = rng.Unit();
+                hidden.Add(new(HiddenId + i, i == 0 && Wild ? BuriedKind.Suitcase : luck < 0.55f ? BuriedKind.Tin : luck < 0.86f ? BuriedKind.Suitcase : BuriedKind.Strongbox, At(p), rng.Range(0, MathF.Tau)));
+            }
+        Hidden = hidden;
     }
 
     // --- Ground -------------------------------------------------------------------------------
@@ -359,14 +369,37 @@ public sealed class Island
     internal bool Renew()
     {
         bool full = Emptied;
-        var back = _taken.Keys.Where(k => k < ChestId || k >= PalmId || !full).ToList();
+        var back = _taken.Keys.Where(k => k < ChestId || k >= PalmId || k < HiddenId && !full).ToList();
         _cuts.Clear();
+        _digs.Clear();
         foreach (int k in back) _taken.Remove(k);
         Burning = 0;
         return back.Count > 0;
     }
     internal void Empty() { if (Wild) for (int k = 1; k <= DigsNeeded; k++) Take(ChestId + k, double.MaxValue); else Take(ChestId, double.MaxValue); }
     internal void Load(IReadOnlyDictionary<int, double> taken, int page, float burning) { Burning = burning; foreach (var (k, v) in taken) _taken[k] = v; Page = page; }
+
+    // --- In the ground --------------------------------------------------------------------------
+
+    /// <summary>Strokes already given over what is hidden. Not saved.</summary>
+    readonly Dictionary<int, int> _digs = [];
+    public bool IsOut(Buried b) => _taken.ContainsKey(b.Id);
+    /// <summary>How far it is out of the ground, 0..1.</summary>
+    public float DigOf(Buried b) => IsOut(b) ? 1 : MathF.Min(1, _digs.GetValueOrDefault(b.Id) / (float)b.Strokes);
+    /// <summary>A stroke of the shovel. True when it is out, for good.</summary>
+    internal bool Dig(Buried b)
+    {
+        _digs[b.Id] = _digs.GetValueOrDefault(b.Id) + 1;
+        if (_digs[b.Id] < b.Strokes) return false;
+        Take(b.Id, double.MaxValue);
+        return true;
+    }
+    /// <summary>One bit for each box already out, to remember an island by.</summary>
+    internal int Unearthed
+    {
+        get => Hidden.Where(IsOut).Sum(b => 1 << b.Id - HiddenId);
+        set { foreach (var b in Hidden) if ((value >> b.Id - HiddenId & 1) == 1) Take(b.Id, double.MaxValue); }
+    }
 
     // --- Trees ----------------------------------------------------------------------------------
 

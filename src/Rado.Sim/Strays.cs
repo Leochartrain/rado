@@ -231,7 +231,7 @@ public sealed class Strays(int salt)
         Item[] fine = [Item.Glass, Item.MetalIngot, Item.CopperIngot, Item.Nail, Item.Rope, Item.Brick, Item.Leather];
         int n = (what == Stash.Trunk ? 3 : what == Stash.Crate ? 4 : 3) + rng.Int(0, 3) + (lucky ? 3 : 0);
         var found = new List<Pile>();
-        if (what == Stash.Trunk) { found.Add(new(Item.Gear, rng.Int(1, 3))); for (int k = 0; k < 3; k++) found.Add(new(fine[rng.Int(0, fine.Length)], rng.Int(1, 3))); }
+        if (what == Stash.Trunk) { found.Add(new(Item.Gear, rng.Int(1, 3))); found.Add(new(Item.Coin, rng.Int(2, 5))); for (int k = 0; k < 3; k++) found.Add(new(fine[rng.Int(0, fine.Length)], rng.Int(1, 3))); }
         for (int k = 0; k < n; k++) found.Add(new(plain[rng.Int(0, plain.Length)], rng.Int(1, 3)));
         return found.GroupBy(p => p.Item).Select(g => new Pile(g.Key, g.Sum(p => p.Count)));
     }

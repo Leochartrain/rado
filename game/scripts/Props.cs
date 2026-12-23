@@ -370,6 +370,17 @@ public static class Props
                 foreach (int k in new[] { 0, 60, 120 }) Mats.Part(n, Mats.Box(0.32f, 0.03f, 0.03f), Mats.Brass, new Vector3(0, 0.03f, 0), new Vector3(0, k, 0));
                 Mats.Part(n, Mats.Cyl(0.05f, 0.07f, 14), Mats.Brass, new Vector3(0, 0.03f, 0));
                 break;
+            case Sim.Item.Coin:
+                // A few of them, worn thin, not two struck alike.
+                for (int k = 0; k < 7; k++)
+                {
+                    float a = k * 2.4f, away = k < 4 ? 0.012f : 0.115f;
+                    var at = new Vector3(Mathf.Cos(a) * away, k < 4 ? 0.012f + k * 0.022f : 0.012f, Mathf.Sin(a) * away);
+                    Mats.Part(n, Mats.Cyl(0.098f - k % 3 * 0.004f, 0.020f, 26), Gold, at, new Vector3(k == 3 ? 5 : 0, k * 50, k == 5 ? 9 : 0));
+                    Mats.Part(n, new TorusMesh { InnerRadius = 0.078f, OuterRadius = 0.096f, Rings = 26, RingSegments = 6 }, Gold, at + Vector3.Up * 0.007f, new Vector3(k == 3 ? 5 : 0, 0, k == 5 ? 9 : 0));
+                    foreach (int turn in new[] { 0, 90 }) Mats.Part(n, Mats.Box(0.085f, 0.006f, 0.016f), Gold, at + Vector3.Up * 0.011f, new Vector3(0, k * 50 + turn, 0));
+                }
+                break;
             case Sim.Item.Glass:
                 Mats.Part(n, Mats.Box(0.40f, 0.52f, 0.02f), Mats.Std(new Color(0.55f, 0.85f, 0.82f), 0.05f, 0.1f, 0.65f), rotDeg: new Vector3(-12, 20, 0));
                 Mats.Part(n, Mats.Box(0.40f, 0.52f, 0.02f), Mats.Std(new Color(0.55f, 0.85f, 0.82f), 0.05f, 0.1f, 0.65f), new Vector3(0.12f, -0.02f, -0.12f), new Vector3(-12, 8, 0));
@@ -777,6 +788,7 @@ public static class Props
     }
 
     internal static StandardMaterial3D Hay => Straw;
+    static readonly StandardMaterial3D Gold = Grain(new Color(1.0f, 0.74f, 0.30f), 0.75f, 7);
     /// <summary>A dried fish, by the tail.</summary>
     internal static void Hang(Node3D n, float size, Vector3 pos, float yaw) => Scaled(n, Sardine, Cooked, size, pos, new Vector3(-90, yaw, 0));
     static readonly Mesh Puddle = Shapes.Lump(31, 0.55f, new Vector3(1, 0.35f, 1), 24);

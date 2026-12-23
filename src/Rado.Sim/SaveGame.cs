@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 20;
+    public const int CurrentVersion = 21;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -79,7 +79,9 @@ public sealed record SaveData
     /// <summary>Beached: seconds left on the beach. Clear: seconds since the raft last touched it.</summary>
     public sealed record IslandData(long Id, Dictionary<int, double> Taken, int Page, float Beached, float Clear, int Way, float Burning);
     /// <summary>The castaway's island, then the islands seen, walked on, and whose chest is open.</summary>
-    public sealed record SeaData(Vector2 Home, float Turn, int Seed, IslandKind Kind, List<long> Sighted, List<long> Visited, List<long> Emptied, Vector2? Course);
+    public sealed record SeaData(Vector2 Home, float Turn, int Seed, IslandKind Kind, List<long> Sighted, List<long> Visited, List<long> Emptied, List<DugData> Dug, Vector2? Course);
+    /// <summary>Which: one bit for each box that is out.</summary>
+    public sealed record DugData(long Isle, int Which);
     public sealed record TakenData(long Id, float X, float Z);
     public sealed record SharkData(SharkState State, Vector3 Position, Vector3 Velocity, Vector3 Heading, float Angle, float Timer,
         float RaftIn, int Courage, int? TargetQ, int? TargetR, SharkKind Kind, int Life);
@@ -190,7 +192,7 @@ public sealed record SaveData
                 ["Id"] = Archipelago.HomeId, ["Taken"] = taken, ["Page"] = (int)isle["Page"]!, ["Beached"] = (float)isle["Beached"]!, ["Clear"] = (float)isle["Clear"]!, ["Way"] = (int)isle["Way"]!, ["Burning"] = (float)isle["Burning"]!,
             };
             long[] home = [Archipelago.HomeId];
-            save["Sea"] = JsonSerializer.SerializeToNode(new SeaData(centre, turn, seed, IslandKind.Jungle, [], Did("Ashore") ? [.. home] : [], opened ? [.. home] : [], null), Options);
+            save["Sea"] = JsonSerializer.SerializeToNode(new SeaData(centre, turn, seed, IslandKind.Jungle, [], Did("Ashore") ? [.. home] : [], opened ? [.. home] : [], [], null), Options);
             save["Gathered"] = save["ReefTaken"]!.AsArray().Count;
             save["ReefTaken"] = new JsonArray();
         },
@@ -327,6 +329,7 @@ public sealed record SaveData
             save["Raft"]!["Throttle"] = 0;
             foreach (var f in save["Raft"]!["Fixtures"]!.AsArray()) f!["Fuel"] = 0f;
         },
+        [20] = save => save["Sea"]!["Dug"] = new JsonArray(),
         [19] = save =>
         {
             save["Strays"] = new JsonObject { ["Again"] = new JsonArray(), ["Plundered"] = new JsonArray() };
@@ -360,7 +363,7 @@ public sealed record SaveData
             }
             var data = node.Deserialize<SaveData>(Options) ?? throw new SaveException("empty");
             if (data.Raft?.Tiles is null or { Count: 0 } || data.Raft.Pieces is null || data.Raft.Fixtures is null || data.Herd?.All is null || data.Herd.Eggs is null || data.Strays?.Again is null || data.Strays.Plundered is null || data.ReefTaken is null || data.Hook is null || data.Debris is null || data.Bag is null || data.Worn is null || data.Weather is null || data.Animals is null
-                || data.Player is null || data.Island?.Taken is null || data.Sea?.Sighted is null || data.Sea.Visited is null || data.Sea.Emptied is null || data.Shark is null || data.Raft.Tiles.All(t => t is not { Q: 0, R: 0, Level: 0 }))
+                || data.Player is null || data.Island?.Taken is null || data.Sea?.Sighted is null || data.Sea.Visited is null || data.Sea.Emptied is null || data.Sea.Dug is null || data.Shark is null || data.Raft.Tiles.All(t => t is not { Q: 0, R: 0, Level: 0 }))
                 throw new SaveException("missing part");
             return data;
         }

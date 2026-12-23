@@ -53,6 +53,10 @@ public partial class Sounds : Node
         });
         // The island. Placeholders too, until real recordings.
         _bank["sand"] = Make(0.16, (t, _) => { s += (Noise() - s) * 0.45; return s * Math.Sin(Math.PI * t / 0.16) * 0.8; });
+        _bank["ping"] = Make(0.22, (t, _) => (Math.Sin(t * Math.Tau * 1180) + 0.45 * Math.Sin(t * Math.Tau * 2360) + 0.25 * Math.Sin(t * Math.Tau * 3190)) * Math.Exp(-t * 24) * Math.Min(1, t * 900) * 0.35);
+        double e = 0;
+        // The blade bites, then the earth falls aside.
+        _bank["dig"] = Make(0.55, (t, _) => { e += (Noise() - e) * (t < 0.12 ? 0.55 : 0.30); return e * (Math.Exp(-t * 26) * 1.3 + (t > 0.24 ? Math.Sin(Math.PI * Math.Min(1, (t - 0.24) / 0.31)) * 0.55 : 0)); });
         _bank["chip"] = Make(0.20, (t, _) => (Math.Sin(t * Math.Tau * 2350) * 0.5 + Math.Sin(t * Math.Tau * 3710) * 0.3 + Noise() * 0.5 * Math.Exp(-t * 60)) * Math.Exp(-t * 34) * 0.7);
         _bank["blow"] = Make(1.5, (t, _) => { s += (Noise() - s) * (0.10 + 0.35 * Math.Exp(-t * 3)); return s * Math.Min(1, t * 14) * Math.Exp(-t * 2.6) * 1.2; });
         _bank["leaves"] = Make(0.24, (t, _) => (Noise() * 0.5 * (Math.Sin(t * 190) > 0.2 ? 1 : 0.25)) * Math.Sin(Math.PI * t / 0.24) * 0.6);

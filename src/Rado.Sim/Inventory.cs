@@ -16,7 +16,7 @@ public static class Items
     /// <summary>Kept at hand: held, eaten or drunk.</summary>
     public static bool Handy(Item i) => IsGear(i) || i is Item.Bait or Item.CatchNet or Item.Bottle or Item.SeaWater || Recipes.Quench(i) > 0 || Recipes.Meal(i) != null;
     /// <summary>How many times it serves before it breaks. 0: it does not wear.</summary>
-    public static int Uses(Item i) => i switch { Item.Hook => 200, Item.IronHook => 700, Item.Spear => 40, Item.IronSpear => 160, Item.Axe => 60, Item.IronAxe => 260, Item.Rod => 40, Item.Bow => 90, _ => 0 };
+    public static int Uses(Item i) => i switch { Item.Hook => 200, Item.IronHook => 700, Item.Spear => 40, Item.IronSpear => 160, Item.Axe => 60, Item.IronAxe => 260, Item.Rod => 40, Item.Bow => 90, Item.Shovel => 160, _ => 0 };
     /// <summary>Health taken by a blow. The hook, for want of better, takes 1.</summary>
     public static int Bite(Item? i) => i switch { Item.IronArrow => 5, Item.IronSpear => 4, Item.Arrow => 3, Item.Spear or Item.IronAxe => 2, _ => 1 };
     /// <summary>What a stroke of the axe takes off a trunk. A palm holds for four, a tree of the jungle for six.</summary>

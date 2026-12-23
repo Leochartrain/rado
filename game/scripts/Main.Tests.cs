@@ -53,6 +53,15 @@ public partial class Main
         if (_args.ContainsKey("lagoon")) { var c = _world.Island.Centre; _world.StageDive(c.X, c.Y, ArgF("lagoon", 1.5f)); }
         if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
         if (_args.ContainsKey("tree")) StageTree();
+        // --buried=Suitcase:2 (with --wild): before a box of that kind, two strokes already given.
+        if (_args.TryGetValue("buried", out var box))
+        {
+            var m = box.Split(':');
+            var to = N.Vector3.Normalize(_world.StageBuried(Enum.Parse<BuriedKind>(m[0]), m.Length > 1 ? m[1].ToInt() : 0) - _world.Player.Head);
+            (_yaw, _pitch) = (Mathf.Atan2(-to.X, -to.Z), Mathf.Asin(to.Y) + Mathf.DegToRad(ArgF("over", 14)));
+            // --since=0.2: the shovel struck that long before the picture.
+            if (_args.ContainsKey("since")) GetTree().CreateTimer(ArgF("at", 3) - ArgF("since", 0.3f)).Timeout += Delve;
+        }
         if (_args.ContainsKey("sizes")) foreach (var s in Enum.GetValues<Station>().Where(s => s != Station.None)) { var b = Hud.Bounds(Props.Station(s), Transform3D.Identity)!.Value; GD.Print($"SIZE {s} x {b.Position.X:0.00} {b.End.X:0.00} y {b.Position.Y:0.00} {b.End.Y:0.00} z {b.Position.Z:0.00} {b.End.Z:0.00}"); }
         if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];
         if (_args.ContainsKey("bag")) StageBag();
@@ -557,12 +566,26 @@ public partial class Main
         Click(MouseButton.Left, true); await Wait(2.4); Click(MouseButton.Left, false);
         Check("holding the click fells it", isle.IsFelled(palm));
 
+        // What sleeps in the ground: heard with the detector, dug out with the shovel. The bar is full: they take the place of the axe.
+        async System.Threading.Tasks.Task Swap(Item i, int n)
+        {
+            bag.Add(i, n);
+            Inventory.Move(bag, Enumerable.Range(0, bag.Size).First(s => bag.At(s) is { Empty: false } p && p.Item == i), bag, bag.Hand, n);
+            await Take(i);
+        }
+        await Swap(Item.Detector, 1);
+        var under = _world.StageBuried(BuriedKind.Tin, 0);
+        await Wait(0.1); Face(under); await Wait(0.3);
+        Check("the detector rings above what is buried", _world.Signal > 0.98f && _wand.Visible && Hint() == T("detector.noshovel"));
+        await Swap(Item.Shovel, 1);
+        var hidden = _world.DigSite?.box;
+        int coins = bag[Item.Coin];
+        Click(MouseButton.Left, true); await Wait(0.75 * (hidden?.Strokes ?? 3) + 0.3); Click(MouseButton.Left, false); await Wait(0.1);
+        Check("holding the click digs it out", hidden is { } dug && isle.IsOut(dug) && bag[Item.Coin] > coins);
+
         // An animal: the net, then the arms. Nothing else to pick up around.
         for (int angle = 0; angle < 360 && (angle == 0 || isle.Finds.Any(f => N.Vector3.Distance(f.Position, player.Ground) < 4)); angle += 15) _world.StageIsland(angle, 4);
-        // The bar is full by now: they take the place of the axe.
-        bag.Add(Item.CatchNet, 2);
-        Inventory.Move(bag, Enumerable.Range(0, bag.Size).First(s => bag.At(s) is { Item: Item.CatchNet, Empty: false }), bag, bag.Hand, 2);
-        await Take(Item.CatchNet);
+        await Swap(Item.CatchNet, 2);
         _pitch = -0.1f;
         int nets = bag[Item.CatchNet];
         Click(MouseButton.Left, true); await Wait(0.5); Click(MouseButton.Left, false); await Wait(0.1);
