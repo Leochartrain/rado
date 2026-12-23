@@ -81,6 +81,13 @@ public partial class Sounds : Node
             return Math.Tanh(1.6 * (Math.Sin(gp) + 0.6 * Math.Sin(2 * gp) + 0.5 * Math.Sin(3 * gp) + 0.3 * Math.Sin(5 * gp))) * (0.7 + 0.3 * Math.Sin(t * Math.Tau * 11)) * Math.Min(1, t * 18) * Math.Min(1, (0.8 - t) * 5) * 0.32;
         });
         double pp = 0;
+        // A string let go, a point in wood, a boar's breath, its cry, its hooves.
+        double phase = 0;
+        _bank["bow"] = Make(0.42, (t, _) => { s += (Noise() - s) * 0.4; return Math.Sin(t * Math.Tau * (150 - 60 * t)) * Math.Exp(-t * 19) * 0.75 + Math.Sin(t * Math.Tau * 407) * Math.Exp(-t * 30) * 0.22 + s * Math.Exp(-t * 26) * 0.7; });
+        _bank["thud"] = Make(0.2, (t, _) => (Math.Sin(t * Math.Tau * (240 - 300 * t)) * 0.7 + Noise() * 0.6 * Math.Exp(-t * 90)) * Math.Exp(-t * 30) * 0.9);
+        _bank["snort"] = Make(0.7, (t, _) => { double p = t % 0.35; s += (Noise() - s) * 0.30; return Math.Tanh((s * 1.7 + 0.6 * Math.Sin(t * Math.Tau * 74) * Math.Sin(t * Math.Tau * 31)) * Math.Sin(Math.PI * Math.Min(1, p / 0.27)) * 1.5) * 0.7; });
+        _bank["squeal"] = Make(0.75, (t, _) => { double f = 620 + 420 * Math.Sin(Math.PI * Math.Min(1, t / 0.5)) + 60 * Math.Sin(t * 95); phase += f / Rate; return Math.Tanh(2.6 * Math.Sin(phase * Math.Tau) + 1.1 * Math.Sin(phase * Math.Tau * 2) + Noise() * 0.5) * Math.Sin(Math.PI * Math.Min(1, t / 0.75)) * 0.34; });
+        _bank["hoof"] = Make(0.12, (t, _) => (Math.Sin(t * Math.Tau * (120 - 200 * t)) + Noise() * 0.35) * Math.Exp(-t * 42) * 0.9);
         _bank["parrot"] = Make(0.7, (t, _) =>
         {
             double p = t % 0.23;

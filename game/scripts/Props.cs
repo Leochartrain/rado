@@ -169,6 +169,16 @@ public static class Props
                 Mats.Part(n, Mats.Cyl(0.004f, 0.034f, 6), Mats.Brass, new Vector3(0.022f, 0.05f, 0.056f), new Vector3(90, 0, 0));
                 for (int k = 0; k < 3; k++) Scaled(n, Ring, Mats.Brass, 0.05f, new Vector3(0, 0.55f + k * 0.5f, -0.012f - k * k * 0.03f));
                 break;
+            case Recipe.LeatherVest:
+                Mats.Part(n, _vest ??= Vest(), Tanned);
+                var trim = ArmModel.Leather;
+                foreach (float v in new[] { 0f, 1f }) Mats.Part(n, Shapes.Tube([.. Enumerable.Range(0, 97).Select(k => VestAt(k / 96f * Mathf.Tau, v))], [.. Enumerable.Repeat(0.0085f, 97)], 6, 1), trim);
+                // Open in front, and laced.
+                Mats.Part(n, Mats.Box(0.022f, 0.44f, 0.004f), Mats.Std(new Color(0.05f, 0.03f, 0.02f)), new Vector3(0, -0.075f, 0.146f), new Vector3(-1, 0, 0));
+                for (int k = 0; k < 5; k++) foreach (float s in new[] { -1f, 1f }) Mats.Part(n, Mats.Cyl(0.0055f, 0.105f, 6), Mats.Rope, new Vector3(0, 0.09f - k * 0.082f, 0.151f + s * 0.002f), new Vector3(0, 0, 52 * s));
+                Mats.Part(n, Shapes.Tube([.. Enumerable.Range(0, 49).Select(k => VestAt(k / 48f * Mathf.Tau, 0.16f) * new Vector3(1.03f, 1, 1.05f))], [.. Enumerable.Repeat(0.016f, 49)], 8, 1, (_, a) => 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(a))), trim);
+                Mats.Part(n, Mats.Box(0.055f, 0.045f, 0.012f), Mats.Brass, new Vector3(0, -0.226f, 0.160f));
+                break;
             case Recipe.Flippers:
                 foreach (float s in new[] { -1f, 1f })
                 {
@@ -318,7 +328,26 @@ public static class Props
                 if (done) for (int k = -2; k <= 2; k++) Mats.Part(n, Mats.Box(0.30f - Mathf.Abs(k) * 0.035f, 0.006f, 0.016f), Char, new Vector3(0, 0.093f, k * 0.062f), new Vector3(0, 32, 0));
                 else foreach (int k in new[] { -1, 1 }) Mats.Part(n, Mats.Box(0.15f, 0.004f, 0.010f), Hide, new Vector3(-0.06f, 0.0935f, k * 0.07f), new Vector3(0, k * 28, 0));
                 break;
-            case >= Sim.Item.GardenSoup and <= Sim.Item.BananaCream: Dish(n, i); break;
+            case >= Sim.Item.GardenSoup and <= Sim.Item.BoarStew: Dish(n, i); break;
+            case Sim.Item.BoarMeat or Sim.Item.GrilledBoar:
+                // A leg: round at the top, thin at the hoof, the bone showing.
+                bool roasted = i == Sim.Item.GrilledBoar;
+                Mats.Part(n, Shapes.Tube([new(-0.24f, 0.12f, 0), new(-0.20f, 0.12f, 0), new(-0.06f, 0.125f, 0), new(0.10f, 0.10f, 0), new(0.20f, 0.09f, 0)], [0.055f, 0.112f, 0.135f, 0.072f, 0.036f], 18, 6), roasted ? Crust : Flesh);
+                Mats.Part(n, Mats.Cyl(0.108f, 0.018f, 18, 0.095f), roasted ? Seared : Mats.Std(new Color(0.80f, 0.62f, 0.52f), 0.5f), new Vector3(-0.235f, 0.12f, 0), new Vector3(0, 0, 90));
+                Mats.Part(n, Mats.Cyl(0.026f, 0.024f, 12), Bone, new Vector3(-0.245f, 0.12f, 0), new Vector3(0, 0, 90));
+                Mats.Part(n, Mats.Cyl(0.020f, 0.16f, 10), Bone, new Vector3(0.26f, 0.083f, 0), new Vector3(0, 0, 96));
+                foreach (float z in new[] { -0.016f, 0.016f }) Mats.Part(n, new SphereMesh { Radius = 0.025f, Height = 0.05f, RadialSegments = 12, Rings = 6 }, Bone, new Vector3(0.345f, 0.075f, z));
+                if (roasted) for (int k = 0; k < 4; k++) Mats.Part(n, new TorusMesh { InnerRadius = 0.114f - Mathf.Abs(k - 1.2f) * 0.012f, OuterRadius = 0.128f - Mathf.Abs(k - 1.2f) * 0.012f, Rings = 22, RingSegments = 6 }, Char, new Vector3(-0.17f + k * 0.075f, 0.122f - k * 0.004f, 0), new Vector3(0, 0, 78));
+                break;
+            case Sim.Item.Leather:
+                foreach (int k in new[] { 0, 1 })
+                    Scaled(n, HideMesh, k == 0 ? Tanned : ArmModel.Leather, new Vector3(0.30f, 0.30f, 0.30f) * (1 - k * 0.12f), new Vector3(k * 0.03f, 0.015f + k * 0.035f, k * 0.02f), new Vector3(0, 20 + k * 42, 0));
+                break;
+            case Sim.Item.Arrow or Sim.Item.IronArrow:
+                for (int k = 0; k < 4; k++)
+                    n.AddChild(new ArrowModel { Iron = i == Sim.Item.IronArrow, Scale = Vector3.One * 1.5f, Position = new Vector3((k - 1.5f) * 0.075f, 0.03f + k % 2 * 0.03f, -0.5f + k % 2 * 0.05f), RotationDegrees = new Vector3(0, (k - 1.5f) * 5, 0) });
+                Mats.Part(n, new TorusMesh { InnerRadius = 0.07f, OuterRadius = 0.10f, Rings = 18, RingSegments = 6 }, Mats.Rope, new Vector3(0, 0.045f, 0.05f), new Vector3(90, 0, 0)).Scale = new Vector3(1.5f, 1, 0.6f);
+                break;
             case Sim.Item.Jaw: Scaled(n, JawMesh, Ivory, 1, new Vector3(0, 0.26f, 0), new Vector3(-12, 0, 0)); break;
             case Sim.Item.Gear:
                 Scaled(n, Ring, Mats.Brass, new Vector3(1, 1.4f, 1), new Vector3(0, 0.03f, 0));
@@ -342,10 +371,57 @@ public static class Props
         return n;
     }
 
+    static readonly StandardMaterial3D Tanned = new() { AlbedoColor = new Color(0.46f, 0.27f, 0.15f), Roughness = 0.68f, NormalEnabled = true, NormalScale = 0.9f, NormalTexture = Models.Tex("sand/nor.jpg"), Uv1Triplanar = true, Uv1Scale = Vector3.One * 3, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+    static Mesh? _hide;
+    /// <summary>A skin spread flat, one unit wide: four legs, a neck, a wavy edge.</summary>
+    static Mesh HideMesh => _hide ??= Spread();
+    static ArrayMesh Spread()
+    {
+        var m = new MeshData();
+        const int around = 48, rings = 5;
+        for (int r = 0; r <= rings; r++)
+            for (int k = 0; k <= around; k++)
+            {
+                float a = k * Mathf.Tau / around, far = 0.62f + 0.30f * Mathf.Pow(Mathf.Abs(Mathf.Sin(a * 2)), 2.2f) + 0.16f * Mathf.Exp(-Mathf.Pow(Mathf.AngleDifference(a, 0) / 0.3f, 2)) + 0.035f * Mathf.Sin(a * 11), d = far * r / rings;
+                m.V.Add(new Vector3(Mathf.Cos(a) * d * 1.15f, 0.05f * Mathf.Sin(d * 5 + a * 3) * d, Mathf.Sin(a) * d * 0.9f));
+                m.N.Add(Vector3.Up);
+                m.U.Add(new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d));
+            }
+        for (int r = 0; r < rings; r++) for (int k = 0; k < around; k++) { int q = r * (around + 1) + k; m.Quad(q, q + 1, q + around + 1, q + around + 2); }
+        return m.Commit();
+    }
+
+    static Mesh? _vest;
+    /// <summary>A point of a sleeveless jacket: around the chest (front at +Z), and from the hem (0) to the edge of neck, straps and armholes (1).</summary>
+    static Vector3 VestAt(float around, float up)
+    {
+        float x = Mathf.Cos(around), z = Mathf.Sin(around), side = Mathf.Abs(x);
+        float top = Mathf.Lerp(Mathf.Lerp(z > 0 ? 0.135f : 0.235f, 0.305f, Mathf.SmoothStep(0.22f, 0.46f, side)), 0.055f, Mathf.SmoothStep(0.66f, 0.86f, side));
+        float y = Mathf.Lerp(-0.31f, top, up), chest = Mathf.SmoothStep(-0.12f, 0.12f, y), shoulder = Mathf.SmoothStep(0.10f, 0.31f, y);
+        return new Vector3(x * (0.200f + 0.028f * chest + 0.012f * Mathf.SmoothStep(-0.18f, -0.31f, y)), y, z * (0.137f + 0.012f * chest) * (1 - 0.86f * shoulder));
+    }
+
+    static ArrayMesh Vest()
+    {
+        var m = new MeshData();
+        const int around = 96, rows = 14;
+        for (int r = 0; r <= rows; r++)
+            for (int k = 0; k <= around; k++)
+            {
+                float a = k * Mathf.Tau / around, v = r / (float)rows;
+                Vector3 along = VestAt(a + 0.02f, v) - VestAt(a - 0.02f, v), upward = VestAt(a, Mathf.Min(1, v + 0.03f)) - VestAt(a, Mathf.Max(0, v - 0.03f));
+                m.V.Add(VestAt(a, v));
+                m.N.Add(upward.Cross(along).Normalized());
+                m.U.Add(new Vector2(a, v));
+            }
+        for (int r = 0; r < rows; r++) for (int k = 0; k < around; k++) { int q = r * (around + 1) + k; m.Quad(q, q + 1, q + around + 1, q + around + 2); }
+        return m.Commit();
+    }
+
     static StandardMaterial3D Broth(Item dish) => Mats.Std(dish switch
     {
         Sim.Item.GardenSoup => new Color(0.66f, 0.25f, 0.09f), Sim.Item.FishStew => new Color(0.78f, 0.58f, 0.28f), Sim.Item.CoconutCrab => new Color(0.93f, 0.86f, 0.70f),
-        Sim.Item.SharkRoast => new Color(0.30f, 0.14f, 0.06f), _ => new Color(0.95f, 0.86f, 0.60f),
+        Sim.Item.SharkRoast => new Color(0.30f, 0.14f, 0.06f), Sim.Item.BoarStew => new Color(0.42f, 0.17f, 0.07f), _ => new Color(0.95f, 0.86f, 0.60f),
     }, 0.25f);
 
     /// <summary>A clay bowl and what the pot gave.</summary>
@@ -375,6 +451,12 @@ public static class Props
             case Sim.Item.SharkRoast:
                 foreach (int k in new[] { 0, 1 }) { Mats.Part(n, Mats.Cyl(0.095f, 0.035f, 18, 0.09f), Crust, new Vector3(k * 0.10f - 0.05f, top + 0.015f + k * 0.02f, 0), new Vector3(0, 0, 14)); Mats.Part(n, Mats.Cyl(0.080f, 0.042f, 18, 0.076f), Seared, new Vector3(k * 0.10f - 0.05f, top + 0.015f + k * 0.02f, 0), new Vector3(0, 0, 14)); }
                 foreach (int k in new[] { 0, 1, 2 }) Scaled(n, Bulb, Beetroot, 0.034f, new Vector3(Mathf.Cos(k * 0.8f + 0.8f) * 0.15f, top, Mathf.Sin(k * 0.8f + 0.8f) * 0.15f));
+                break;
+            case Sim.Item.BoarStew:
+                foreach (int k in new[] { 0, 1, 2 }) Scaled(n, Pebble, Seared, 0.060f, new Vector3(Mathf.Cos(k * 2.1f + 0.4f) * 0.085f, top + 0.006f, Mathf.Sin(k * 2.1f + 0.4f) * 0.085f), new Vector3(0, k * 50, 0));
+                foreach (int k in new[] { 0, 1 }) Scaled(n, Tuber, Skin, 0.046f, new Vector3(Mathf.Cos(k * 3.0f + 1.5f) * 0.11f, top, Mathf.Sin(k * 3.0f + 1.5f) * 0.11f), new Vector3(0, k * 70, 0));
+                foreach (int k in new[] { 0, 1, 2 }) Scaled(n, Bulb, Beetroot, 0.030f, new Vector3(Mathf.Cos(k * 2.1f + 2.6f) * 0.13f, top, Mathf.Sin(k * 2.1f + 2.6f) * 0.13f));
+                Mats.Part(n, Mats.Cyl(0.013f, 0.20f, 8), Bone, new Vector3(0.03f, top + 0.045f, -0.03f), new Vector3(0, 0, 62));
                 break;
             default:
                 for (int k = 0; k < 6; k++) Mats.Part(n, Mats.Cyl(0.042f, 0.018f, 14), Mats.Std(new Color(0.98f, 0.90f, 0.62f), 0.6f), new Vector3(Mathf.Cos(k * 1.05f) * 0.115f, top, Mathf.Sin(k * 1.05f) * 0.115f), new Vector3(k * 7, 0, 8));

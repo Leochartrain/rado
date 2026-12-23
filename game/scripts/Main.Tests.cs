@@ -59,6 +59,8 @@ public partial class Main
         if (_args.ContainsKey("gear")) { _world.StageRiches(40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass, Recipe.Spyglass }) _world.Craft(r); foreach (var i in new[] { Item.Flippers, Item.AirFlask, Item.DiveLamp }) _world.Worn.Add(i); }
         if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, ArgF("up", 1.5f), -13), new N.Vector3(2.4f, 0, 0.1f), Enum.TryParse<WhaleKind>(_args["whale"], out var big) ? big : default);
         if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
+        // --boar=Warn[:metres]: one of them in front of whoever stands on the island.
+        if (_args.TryGetValue("boar", out var mood)) GetTree().CreateTimer(ArgF("at", 3) - ArgF("since", 0.4f)).Timeout += () => { var m = mood.Split(':'); var way = -_cam.GlobalBasis.Z; var one = _world.StageBoar(new(way.X, way.Z), m.Length > 1 ? m[1].ToFloat() : 3, Enum.Parse<AnimalState>(m[0])); if (one.State == AnimalState.Charge) one.Timer = 2; };
         if (_args.TryGetValue("portrait", out var who)) GetTree().CreateTimer(ArgF("at", 3) - 0.35).Timeout += () => _world.StagePortrait(Enum.Parse<SharkKind>(who), (_cam.GlobalTransform * (_args.ContainsKey("below") ? new Vector3(-0.5f, -0.5f, -2.6f) : new Vector3(-0.6f, 0.1f, -3.4f))).S(), (_cam.GlobalBasis * (_args.ContainsKey("face") ? new Vector3(0.45f, -0.25f, 0.86f) : new Vector3(0.94f, 0, 0.34f))).S());
         if (_args.ContainsKey("shark")) _world.StageShark(Enum.TryParse<SharkKind>(_args["shark"], out var sort) ? sort : default);
         if (_args.TryGetValue("slain", out var slain)) _world.StageSlain(Enum.TryParse<SharkKind>(slain, out var dead) ? dead : default);
@@ -296,7 +298,7 @@ public partial class Main
         }
         // The bag: the bar by its keys, squares by the mouse.
         var bag = _world.Inventory;
-        async System.Threading.Tasks.Task Take(Item i) => await Tap(Key.Key1 + Enumerable.Range(0, Inventory.BarRoom).First(s => bag.At(s) is { Empty: false } p && p.Item == i));
+        async System.Threading.Tasks.Task Take(Item i) => await Tap(Key.Key0 + (Enumerable.Range(0, Inventory.BarRoom).First(s => bag.At(s) is { Empty: false } p && p.Item == i) + 1) % 10);
         async System.Threading.Tasks.Task Over(Vector2 on)
         {
             var at = GetViewport().GetFinalTransform() * on;
@@ -515,6 +517,8 @@ public partial class Main
         }
         _world.StageIsland(0, 3);
         await Wait(0.3);
+        // The goats have eaten: none comes between the player and what they look at.
+        foreach (var a in _world.Fauna.Animals) if (a.Kind == AnimalKind.Goat) a.Angle = 999;
         var from = player.Ground;
         Hold(Key.W, true); await Wait(0.8); Hold(Key.W, false);
         Check("walking on the island follows the ground", player.Ashore && N.Vector3.Distance(from, player.Ground) > 1 && Mathf.Abs(player.Ground.Y - isle.HeightAt(player.Ground.X, player.Ground.Z)) < 0.05f);

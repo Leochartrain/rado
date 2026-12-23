@@ -318,6 +318,24 @@ public sealed class Island
         return p;
     }
 
+    /// <summary>How far along the way (0..1) something thin meets a trunk, a rock or the hut. Null: nothing there.</summary>
+    internal float? Stops(Vector3 from, Vector3 to)
+    {
+        var (a, way) = (new Vector2(from.X, from.Z), new Vector2(to.X - from.X, to.Z - from.Z));
+        float? best = null;
+        foreach (var (at, radius, tree) in _solids)
+        {
+            if (tree >= 0 && IsFelled(tree)) continue;
+            var o = a - at;
+            float A = way.LengthSquared(), B = Vector2.Dot(o, way), C = o.LengthSquared() - radius * radius;
+            if (A < 1e-8f || C < 0 || B * B - A * C is var under && under < 0) continue;
+            float t = (-B - MathF.Sqrt(under)) / A;
+            if (t is < 0 or > 1 || best <= t) continue;
+            if (from.Y + (to.Y - from.Y) * t < HeightAt(at.X, at.Y) + (tree >= 0 ? 5 : radius * 1.2f + 0.3f)) best = t;
+        }
+        return best;
+    }
+
     /// <summary>A dry place somewhere inland.</summary>
     internal Vector3 Somewhere(Rng rng, float from, float to)
     {

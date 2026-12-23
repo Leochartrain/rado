@@ -3,12 +3,12 @@ using Rado.Sim.Sea;
 
 namespace Rado.Sim;
 
-public enum AnimalKind { Ray, Gull, Turtle, Whale, Goat, Crab, Parrot }
+public enum AnimalKind { Ray, Gull, Turtle, Whale, Goat, Crab, Parrot, Boar }
 
 /// <summary>They take turns passing by.</summary>
 public enum WhaleKind { Humpback, Sperm, Blue, Orca }
 
-public enum AnimalState { Swim, Leap, Circle, ToCrate, OnCrate, ToRaft, OnRaft, Away, Graze, Walk, Come, Flee, Fly }
+public enum AnimalState { Swim, Leap, Circle, ToCrate, OnCrate, ToRaft, OnRaft, Away, Graze, Walk, Come, Flee, Fly, Warn, Charge, Dead }
 
 public sealed class Animal
 {
@@ -26,6 +26,10 @@ public sealed class Animal
     /// <summary>The bed a gull is after.</summary>
     public Fixture? Prey { get; set; }
     public int Fed { get; set; }
+    /// <summary>Strength of the blows it has taken.</summary>
+    public int Wounds { get; set; }
+    /// <summary>Arrows it carries, found again with the meat. Not saved.</summary>
+    public List<Item> Shafts { get; } = [];
     /// <summary>Where the turtle leads, or where a goat or a crab goes.</summary>
     public Vector3? Goal { get; set; }
     public WhaleKind Whale { get; set; }

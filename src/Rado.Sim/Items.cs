@@ -19,12 +19,16 @@ public enum Item
     // From the island
     Coconut, Banana, Milk, Crab, GrilledCrab,
     SharkMeat, GrilledShark, Jaw,
+    // Off a boar
+    BoarMeat, GrilledBoar, Leather,
     // Cooked in the pot: Recipes.PerkOf.
-    GardenSoup, FishStew, CoconutCrab, SharkRoast, BananaCream,
+    GardenSoup, FishStew, CoconutCrab, SharkRoast, BananaCream, BoarStew,
+    // Shot with the bow
+    Arrow, IronArrow,
     // A bottle: empty, filled at the sea, fit to drink.
     Bottle, SeaWater, Water,
     // Gear, one to a square: Items.IsGear relies on the first and the last.
-    Hook, IronHook, Hammer, Axe, IronAxe, Spear, IronSpear, Paddle, Rod, Compass, Spyglass, DiveLamp, Backpack, AirFlask, Flippers,
+    Hook, IronHook, Hammer, Axe, IronAxe, Spear, IronSpear, Paddle, Rod, Bow, Compass, Spyglass, DiveLamp, Backpack, LeatherVest, AirFlask, Flippers,
 }
 
 /// <summary>Bundle: what fell overboard for want of room, or was thrown away.</summary>
@@ -48,12 +52,12 @@ public static class DebrisInfo
 public enum Recipe
 {
     Rope, SeaweedRope, Nail, Brick,
-    Hammer, Hook, Axe, IronAxe, Spear, IronSpear, Paddle, ReinforcedHook, Rod, Bait,
+    Hammer, Hook, Axe, IronAxe, Spear, IronSpear, Paddle, ReinforcedHook, Rod, Bow, Arrow, IronArrow, Bait,
     Purifier, Bottle, Still, Streamer, Sail, Anchor, Helm, Engine, Smelter, Lantern,
     Desk, Grill, Planter, Plot, Scarecrow, Pot, Crate, Chest, Trunk,
-    Backpack, Flippers, AirFlask, DiveLamp,
+    Backpack, LeatherVest, Flippers, AirFlask, DiveLamp,
     Hammock, Compass, Spyglass,
-    GardenSoup, FishStew, CoconutCrab, SharkRoast, BananaCream,
+    GardenSoup, FishStew, CoconutCrab, SharkRoast, BananaCream, BoarStew,
     Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp,
     Trophy,
 }
@@ -61,8 +65,8 @@ public enum Recipe
 /// <summary>Tabs of the crafting window.</summary>
 public enum Craftbook { Tools, Materials, Living, Cooking, Storage, Sailing, Gear, Decor }
 
-/// <summary>What a good meal does for a while. Full: hunger and thirst grow half as fast. Swift: feet and arms are quicker.</summary>
-public enum Perk { None, Full, Breath, Swift, Mending }
+/// <summary>What a good meal does for a while. Full: hunger and thirst grow half as fast. Swift: feet and arms are quicker. Strong: blows and work count double, or nearly.</summary>
+public enum Perk { None, Full, Breath, Swift, Mending, Strong }
 
 public static class Recipes
 {
@@ -96,6 +100,11 @@ public static class Recipes
         Recipe.Lantern => [(Item.CopperIngot, 1), (Item.Glass, 1), (Item.Rope, 1)],
         Recipe.Rod => [(Item.Plank, 3), (Item.Rope, 4), (Item.Nail, 1)],
         Recipe.Bait => [(Item.Fish, 2), (Item.Rope, 1)],
+        Recipe.Bow => [(Item.Plank, 5), (Item.Rope, 5)],
+        Recipe.Arrow => [(Item.Plank, 1), (Item.Stone, 1), (Item.Leaf, 1)],
+        Recipe.IronArrow => [(Item.Plank, 1), (Item.MetalIngot, 1), (Item.Leaf, 1)],
+        Recipe.LeatherVest => [(Item.Leather, 6), (Item.Rope, 3)],
+        Recipe.BoarStew => [(Item.BoarMeat, 2), (Item.Potato, 1), (Item.Beet, 1), (Item.Plank, 1)],
         Recipe.Desk => [(Item.Plank, 8), (Item.Nail, 2), (Item.Leaf, 2)],
         Recipe.Grill => [(Item.Plank, 6), (Item.Leaf, 4), (Item.Scrap, 2)],
         Recipe.Planter => [(Item.Plank, 6), (Item.Sand, 3), (Item.Clay, 2)],
@@ -137,12 +146,13 @@ public static class Recipes
         Recipe.Nail => (Item.Nail, 3),
         Recipe.Brick => (Item.Brick, 1),
         Recipe.Bait => (Item.Bait, 1),
+        Recipe.Bow => (Item.Bow, 1), Recipe.Arrow => (Item.Arrow, 4), Recipe.IronArrow => (Item.IronArrow, 5), Recipe.LeatherVest => (Item.LeatherVest, 1),
         Recipe.Bottle => (Item.Bottle, 1),
         Recipe.Hammer => (Item.Hammer, 1), Recipe.Hook => (Item.Hook, 1), Recipe.ReinforcedHook => (Item.IronHook, 1), Recipe.Spear => (Item.Spear, 1), Recipe.IronSpear => (Item.IronSpear, 1),
         Recipe.Axe => (Item.Axe, 1), Recipe.IronAxe => (Item.IronAxe, 1),
         Recipe.Paddle => (Item.Paddle, 1), Recipe.Rod => (Item.Rod, 1), Recipe.Compass => (Item.Compass, 1), Recipe.Spyglass => (Item.Spyglass, 1),
         Recipe.Backpack => (Item.Backpack, 1), Recipe.Flippers => (Item.Flippers, 1), Recipe.AirFlask => (Item.AirFlask, 1), Recipe.DiveLamp => (Item.DiveLamp, 1),
-        >= Recipe.GardenSoup and <= Recipe.BananaCream => (Item.GardenSoup + (r - Recipe.GardenSoup), 1),
+        >= Recipe.GardenSoup and <= Recipe.BoarStew => (Item.GardenSoup + (r - Recipe.GardenSoup), 1),
         _ => null,
     };
 
@@ -162,8 +172,8 @@ public static class Recipes
         >= Recipe.Hammer and <= Recipe.Bait => Craftbook.Tools,
         Recipe.Crate or Recipe.Chest or Recipe.Trunk => Craftbook.Storage,
         Recipe.Streamer or Recipe.Sail or Recipe.Anchor or Recipe.Helm or Recipe.Engine or Recipe.Lantern or Recipe.Compass or Recipe.Spyglass => Craftbook.Sailing,
-        Recipe.Backpack or Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Craftbook.Gear,
-        >= Recipe.GardenSoup and <= Recipe.BananaCream => Craftbook.Cooking,
+        Recipe.Backpack or Recipe.LeatherVest or Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Craftbook.Gear,
+        >= Recipe.GardenSoup and <= Recipe.BoarStew => Craftbook.Cooking,
         >= Recipe.Table => Craftbook.Decor,
         _ => Craftbook.Living,
     };
@@ -171,7 +181,9 @@ public static class Recipes
     /// <summary>What must have been studied at the desk before this can be made. Empty: known from the start.</summary>
     public static IReadOnlyList<Item> Study(Recipe r) => r switch
     {
-        Recipe.ReinforcedHook or Recipe.IronAxe or Recipe.IronSpear or Recipe.Trunk => [Item.MetalIngot],
+        Recipe.ReinforcedHook or Recipe.IronAxe or Recipe.IronSpear or Recipe.IronArrow or Recipe.Trunk => [Item.MetalIngot],
+        Recipe.Bow or Recipe.Arrow => [Item.Stone],
+        Recipe.LeatherVest => [Item.Leather],
         Recipe.Bait => [Item.Fish],
         Recipe.Helm => [Item.Nail],
         Recipe.Engine => [Item.Gear, Item.MetalIngot],
@@ -219,7 +231,7 @@ public static class Recipes
     /// <summary>What a station turns into something else, given time.</summary>
     public static IReadOnlyDictionary<Item, Item> Turns(Station s) => s switch { Station.Smelter => Smelting, Station.Purifier => Purifying, Station.Grill => Cooking, Station.Planter or Station.Plot => Growing, _ => new Dictionary<Item, Item>() };
 
-    public static readonly IReadOnlyDictionary<Item, Item> Cooking = new Dictionary<Item, Item> { [Item.Fish] = Item.GrilledFish, [Item.Crab] = Item.GrilledCrab, [Item.Potato] = Item.BakedPotato, [Item.SharkMeat] = Item.GrilledShark };
+    public static readonly IReadOnlyDictionary<Item, Item> Cooking = new Dictionary<Item, Item> { [Item.Fish] = Item.GrilledFish, [Item.Crab] = Item.GrilledCrab, [Item.Potato] = Item.BakedPotato, [Item.SharkMeat] = Item.GrilledShark, [Item.BoarMeat] = Item.GrilledBoar };
 
     public static readonly IReadOnlyDictionary<Item, Item> Purifying = new Dictionary<Item, Item> { [Item.SeaWater] = Item.Water };
 
@@ -227,19 +239,19 @@ public static class Recipes
     public static readonly IReadOnlyDictionary<Item, Item> Growing = new Dictionary<Item, Item> { [Item.Potato] = Item.Potato, [Item.Beet] = Item.Beet, [Item.Coconut] = Item.Coconut, [Item.Banana] = Item.Banana };
 
     /// <summary>What one unit does for thirst.</summary>
-    public static float Quench(Item i) => i switch { Item.Water => 40, Item.Milk => 32, Item.Coconut => 22, Item.Banana => 4, Item.GardenSoup => 30, Item.FishStew => 15, Item.CoconutCrab => 15, Item.BananaCream => 35, _ => 0 };
+    public static float Quench(Item i) => i switch { Item.Water => 40, Item.Milk => 32, Item.Coconut => 22, Item.Banana => 4, Item.GardenSoup => 30, Item.FishStew => 15, Item.CoconutCrab => 15, Item.BananaCream => 35, Item.BoarStew => 12, _ => 0 };
 
     /// <summary>What one unit restores: hunger, health. Null: not food.</summary>
     public static (float hunger, float health)? Meal(Item i) => i switch
     {
         Item.BakedPotato => (42, 0), Item.GrilledFish => (38, 6), Item.Potato => (25, 0), Item.Beet => (18, 0), Item.Fish => (12, -6),
         Item.GrilledCrab => (36, 5), Item.Banana => (16, 2), Item.Coconut => (12, 0), Item.Milk => (14, 4), Item.Crab => (10, -6),
-        Item.GrilledShark => (52, 8), Item.SharkMeat => (12, -8),
-        Item.GardenSoup => (60, 5), Item.FishStew => (75, 10), Item.CoconutCrab => (65, 10), Item.SharkRoast => (100, 25), Item.BananaCream => (45, 10), _ => null,
+        Item.GrilledShark => (52, 8), Item.SharkMeat => (12, -8), Item.GrilledBoar => (56, 8), Item.BoarMeat => (12, -8),
+        Item.GardenSoup => (60, 5), Item.FishStew => (75, 10), Item.CoconutCrab => (65, 10), Item.SharkRoast => (100, 25), Item.BananaCream => (45, 10), Item.BoarStew => (90, 15), _ => null,
     };
 
     /// <summary>What a dish from the pot adds to the meal, for PerkSeconds.</summary>
-    public static Perk PerkOf(Item i) => i switch { Item.GardenSoup => Perk.Full, Item.FishStew => Perk.Breath, Item.CoconutCrab or Item.BananaCream => Perk.Swift, Item.SharkRoast => Perk.Mending, _ => Perk.None };
+    public static Perk PerkOf(Item i) => i switch { Item.GardenSoup => Perk.Full, Item.FishStew => Perk.Breath, Item.CoconutCrab or Item.BananaCream => Perk.Swift, Item.SharkRoast => Perk.Mending, Item.BoarStew => Perk.Strong, _ => Perk.None };
     public const float PerkSeconds = 300;
 
     /// <summary>Smelter: raw to refined.</summary>

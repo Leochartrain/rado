@@ -50,6 +50,7 @@ public enum GameEventKind
     CacheOpened, SharkLost, SharkArrives, Stung, WhalePasses, WreckNear,
     BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown, BottleFilled, NoBottle, Purified, TreeHit, TreeFelled, PotOpened, NoPot, GullOnCrops, GullAteCrop, Invigorated,
     HelmTaken, HelmLeft, Throttled, Stoked, FireboxFull, SteamOut,
+    ArrowShot, ArrowStuck, NoArrow, BoarWarns, BoarCharges, BoarHit, BoarSlain, Gored,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkWounded, SharkSlain, SharkFlees, TileLost, PlayerBitten,
 }
 
@@ -119,14 +120,15 @@ public sealed class World
     public Hook Hook { get; }
     /// <summary>What the player carries.</summary>
     public Inventory Inventory { get; }
-    /// <summary>What the player wears: head, back, side, feet.</summary>
-    public Inventory Worn { get; } = new(4, accepts: (item, square) => Items.WornAt(item) == square);
+    /// <summary>What the player wears: head, back, side, feet, chest.</summary>
+    public Inventory Worn { get; } = new(Items.WornRoom, accepts: (item, square) => Items.WornAt(item) == square);
     public Survival Survival { get; } = new();
     public Weather Weather { get; } = new();
     public Fauna Fauna { get; }
     public PlayerBody Player { get; }
     public Shark Shark { get; }
     public Fishing Fishing { get; }
+    public Archery Archery { get; }
     public Goals Goals { get; }
     readonly HashSet<Item> _studied = [];
     /// <summary>Carried or worn.</summary>
@@ -176,7 +178,7 @@ public sealed class World
     public World(int seed, float startHour = 8f)
     {
         (Fauna, Player, Shark, Fishing, Inventory) = (new Fauna(this), new PlayerBody(this), new Shark(this), new Fishing(this), Bag(() => Wears(Item.Backpack)));
-        Hook = new Hook(this);
+        (Hook, Archery) = (new Hook(this), new Archery(this));
         Goals = new Goals(this);
         _startHour = startHour;
         Waves.Amplitude = Weather.Look.Amplitude;
@@ -228,6 +230,7 @@ public sealed class World
         StepWork(intents.Work);
         Island.Burning = MathF.Max(0, Island.Burning - Dt);
         Fishing.Step(Dt);
+        Archery.Step(Dt);
         StepBody();
         if (Math.Floor(Time * 2) != Math.Floor((Time + Dt) * 2)) { Goals.Check(); Travel(); }
         int barrels = Debris.Count(d => d.Kind == DebrisKind.SunkBarrel);
@@ -246,7 +249,7 @@ public sealed class World
         Health = Survival.Health, Breath = Survival.Breath, Perk = Survival.Perk, PerkLeft = Survival.PerkLeft, Studied = [.. _studied.Order()], StrikeCooldown = StrikeCooldown,
         Player = Player.Save(), Shark = Shark.Save(),
         Weather = new(Weather.Now, Weather.Next, Weather.Left, Weather.Look),
-        Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal, a.Whale))],
+        Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal, a.Whale, a.Wounds))],
         Bag = Inventory.Save(), Worn = Worn.Save(), Hand = Inventory.Hand,
         Island = new(Island.Id, new(Island.Taken), Island.Page, _beached, _clear, Raft.ShoreWay, Island.Burning),
         Sea = new(Sea.Home.Centre, Sea.Home.Turn, Sea.Home.Seed, Sea.Home.Kind, [.. _sighted], [.. _visited], [.. _emptied], Course),
@@ -267,14 +270,14 @@ public sealed class World
         Time = s.Time;
         Fainted = s.Fainted;
         (Fauna, Player, Shark, Fishing, Inventory) = (new Fauna(this), new PlayerBody(this), new Shark(this), new Fishing(this), Bag(() => Wears(Item.Backpack)));
-        Hook = new Hook(this);
+        (Hook, Archery) = (new Hook(this), new Archery(this));
         Goals = new Goals(this);
         (Weather.Now, Weather.Next, Weather.Left, Weather.Look) = (s.Weather.Now, s.Weather.Next, s.Weather.Left, s.Weather.Look);
         Waves.Amplitude = Weather.Look.Amplitude;
         Fauna.Animals.AddRange(s.Animals.Select(a => new Animal
         {
             Id = a.Id, Kind = a.Kind, State = a.State, Position = a.Position, Velocity = a.Velocity, Angle = a.Angle,
-            Timer = a.Timer, Crate = a.Crate, Perch = a.Perch, Fed = a.Fed, Goal = a.Goal, Whale = a.Whale,
+            Timer = a.Timer, Crate = a.Crate, Perch = a.Perch, Fed = a.Fed, Goal = a.Goal, Whale = a.Whale, Wounds = a.Wounds,
         }));
         Player.Load(s.Player);
         Shark.Load(s.Shark);
@@ -1051,6 +1054,7 @@ public sealed class World
         foreach (var f in Island.Finds) if (Island.IsThere(f.Id, Time)) Try(f.Position, GrabReach, () => new(Find: f));
         foreach (var a in Fauna.Animals)
             if (a.Kind == AnimalKind.Goat && a.Angle <= 0 && LandLife.GoatFood != null) Try(a.Position, LandLife.FeedReach, () => new(Beast: a));
+            else if (a is { Kind: AnimalKind.Boar, State: AnimalState.Dead }) Try(a.Position, LandLife.CarveReach, () => new(Beast: a));
             else if (a.Kind == AnimalKind.Crab && a.State != AnimalState.Away) Try(a.Position, LandLife.GrabReach, () => new(Beast: a));
         foreach (var d in Debris) if (!d.Hooked) Try(d.Position, GrabReach, () => new(Debris: d));
         if (best.what == default && NearestCache(at + Vector3.UnitY * 0.8f) is { } cache) return new(Cache: cache);
@@ -1087,7 +1091,7 @@ public sealed class World
         if (r.Place == IslandPlace.Chest || r.Cache != null) return 1.2f;
         if (r.Place == IslandPlace.Treasure) return HasPaddle ? 0.9f : 0;
         if (r.Debris is { Kind: DebrisKind.SunkBarrel }) return 0.8f;
-        if (r.Debris is { Kind: DebrisKind.Carcass }) return 2.2f;
+        if (r.Debris is { Kind: DebrisKind.Carcass } || r.Beast is { State: AnimalState.Dead }) return 2.2f;
         return (r.Node?.Item ?? r.Find?.Item) switch
         {
             Item.MetalOre or Item.CopperOre => 1.8f, Item.Stone => 1.1f, Item.Scrap => 1.0f, Item.Clay => 0.8f, Item.Sand => 0.6f, _ => 0,
@@ -1104,7 +1108,7 @@ public sealed class World
         float need = held ? WorkFor(r) : 0;
         if (need <= 0 || r != _workOn) Work = 0;
         _workOn = r;
-        if (need <= 0 || (Work += Dt / need) < 1) return;
+        if (need <= 0 || (Work += Dt / need * (Survival.Perk == Perk.Strong ? 1.8f : 1)) < 1) return;
         Work = 0;
         Use();
     }
@@ -1119,7 +1123,7 @@ public sealed class World
         if (r.Gull is { } gull) return Raft.LocalToWorld(Up(gull.Perch, 0.4f));
         if (r.Fixture is { } f) return Raft.LocalToWorld(Up(f.At, Math.Clamp(f.Bulk.High * 0.75f, 0.35f, 1.2f)));
         if (r.Net is { } net) return Raft.LocalToWorld(Up(Raft.Middle(new(net, 0)), -0.1f));
-        if (r.Beast is { } beast) return Up(beast.Position, beast.Kind == AnimalKind.Goat ? 0.9f : 0.2f);
+        if (r.Beast is { } beast) return Up(beast.Position, beast.Kind switch { AnimalKind.Goat => 0.9f, AnimalKind.Boar => 0.4f, _ => 0.2f });
         if (r.Node is { } node) return Up(node.Position, 0.15f);
         if (r.Find is { } find) return Up(find.Position, 0.15f);
         if (r.Debris is { } d) return d.Position;
@@ -1140,7 +1144,7 @@ public sealed class World
     {
         var r = InReach();
         if (r.Gull != null) return Fauna.Feed(r.Gull);
-        if (r.Beast is { } beast) return beast.Kind == AnimalKind.Goat ? LandLife.Feed(beast) : LandLife.Catch(beast, _rng);
+        if (r.Beast is { } beast) return beast.Kind switch { AnimalKind.Goat => LandLife.Feed(beast), AnimalKind.Boar => LandLife.Carve(beast), _ => LandLife.Catch(beast, _rng) };
         if (r.Place != IslandPlace.None) return UsePlace(r.Place);
         if (r.Find is { } find)
         {
@@ -1276,13 +1280,41 @@ public sealed class World
         }
     }
 
+    /// <summary>Harder after the right meal.</summary>
+    internal int Might(int strength) => Survival.Perk == Perk.Strong ? strength + (strength + 1) / 2 : strength;
+
+    /// <summary>At whatever threatens, in the water or on land.</summary>
+    bool Blow(Vector3 look, int strength)
+    {
+        (look, strength) = (Vector3.Normalize(look), Might(strength));
+        return Shark.Struck(Player.Eyes, look, strength) || LandLife.Struck(Player.Eyes, look, strength);
+    }
+
+    /// <summary>What the leather stops of a blow.</summary>
+    public const float VestStops = 0.4f;
+
+    /// <summary>Health taken by teeth or tusks.</summary>
+    internal void Hurt(float damage, GameEventKind how)
+    {
+        Survival.Health = MathF.Max(0, Survival.Health - damage * (Wears(Item.LeatherVest) ? 1 - VestStops : 1));
+        Events.Enqueue(new(how));
+    }
+
+    /// <summary>From a point to a stretch of line.</summary>
+    internal static float Gap(Vector3 a, Vector3 b, Vector3 p)
+    {
+        var ab = b - a;
+        float t = ab.LengthSquared() is > 1e-8f and var l ? Math.Clamp(Vector3.Dot(p - a, ab) / l, 0, 1) : 0;
+        return Vector3.Distance(a + ab * t, p);
+    }
+
     /// <summary>Thrust with the spear, or with the hook in hand for want of better.</summary>
     public bool Strike(Vector3 look, bool spear)
     {
         var weapon = spear ? Spear : null;
         if (StrikeCooldown > 0 || spear && weapon == null) return false;
         StrikeCooldown = 0.65f;
-        if (Shark.Struck(Player.Eyes, Vector3.Normalize(look), Items.Bite(weapon)))
+        if (Blow(look, Items.Bite(weapon)))
         {
             if (weapon is { } worn) WearOut(worn);
             return true;
@@ -1301,7 +1333,7 @@ public sealed class World
         StrikeCooldown = 0.62f;
         if (TreeAhead(look) is not { } tree)
         {
-            if (!Shark.Struck(Player.Eyes, Vector3.Normalize(look), Items.Bite(axe))) { Events.Enqueue(new(GameEventKind.SpearMissed)); return false; }
+            if (!Blow(look, Items.Bite(axe))) { Events.Enqueue(new(GameEventKind.SpearMissed)); return false; }
             WearOut(axe);
             return true;
         }
@@ -1510,6 +1542,17 @@ public sealed class World
         foreach (var e in Raft.All(Station.Engine)) e.Fuel = 300;
         Wheel = Raft.Helm;
         if (Raft.SteamPush() is { } push) Raft.Velocity = push;
+    }
+
+    /// <summary>A boar this far in front of someone ashore, at this moment of its life.</summary>
+    public Animal StageBoar(Vector2 look, float away, AnimalState state = AnimalState.Graze)
+    {
+        LandLife.Step(0, _rng);
+        var at = Flat(Player.Ground) + Vector2.Normalize(look) * away;
+        var a = new Animal { Id = 9001, Kind = AnimalKind.Boar, State = state, Timer = 30, Position = new(at.X, Island.HeightAt(at.X, at.Y), at.Y) };
+        Fauna.Animals.RemoveAll(b => b.Kind == AnimalKind.Boar);
+        Fauna.Animals.Add(a);
+        return a;
     }
 
     public void StageFire() => Island.Burning = FireMost;

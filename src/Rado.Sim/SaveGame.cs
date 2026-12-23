@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 17;
+    public const int CurrentVersion = 18;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -81,7 +81,7 @@ public sealed record SaveData
         float RaftIn, int Courage, int? TargetQ, int? TargetR, SharkKind Kind, int Life);
     public sealed record WeatherData(WeatherKind Now, WeatherKind Next, float Left, WeatherLook Look);
     public sealed record AnimalData(int Id, AnimalKind Kind, AnimalState State, Vector3 Position, Vector3 Velocity, float Angle,
-        float Timer, int? Crate, Vector3 Perch, int Fed, Vector3? Goal, WhaleKind Whale);
+        float Timer, int? Crate, Vector3 Perch, int Fed, Vector3? Goal, WhaleKind Whale, int Wounds);
     public sealed record HookData(HookState State, Vector3 Position, Vector3 Velocity, List<int> Caught, bool Reinforced);
     public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth, float Rise, List<Pile>? Content, SharkKind? Shark = null);
 
@@ -318,6 +318,7 @@ public sealed record SaveData
             save["Raft"]!["Throttle"] = 0;
             foreach (var f in save["Raft"]!["Fixtures"]!.AsArray()) f!["Fuel"] = 0f;
         },
+        [17] = save => { foreach (var a in save["Animals"]!.AsArray()) a!["Wounds"] = 0; },
     };
 
     static readonly JsonSerializerOptions Options = new()

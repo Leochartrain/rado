@@ -25,12 +25,13 @@ public partial class SlotView : Control
     public IReadOnlyDictionary<Item, Texture2D> Pictures = null!;
     /// <summary>The key that takes it in hand, or what goes there when it is empty.</summary>
     public string Key = "", Blank = "";
+    public Func<int>? Quiver;
     public event Action<SlotView, InputEventMouseButton>? Clicked;
     public bool Hovered { get; private set; }
 
     Pile _shown;
     bool _chosen, _shut;
-    int _lifted;
+    int _lifted, _with;
     float _pop;
 
     public override void _Ready()
@@ -49,7 +50,10 @@ public partial class SlotView : Control
     {
         var p = Bag.At(Square);
         bool shut = !Bag.IsOpen(Square), more = !p.Empty && (p.Item != _shown.Item || p.Count > _shown.Count);
-        bool still = p == _shown && chosen == _chosen && lifted == _lifted && shut == _shut && _pop <= 0;
+        // The bow tells how many arrows are left.
+        int with = p is { Empty: false, Item: Item.Bow } && Quiver != null ? Quiver() : -1;
+        bool still = p == _shown && chosen == _chosen && lifted == _lifted && shut == _shut && with == _with && _pop <= 0;
+        _with = with;
         if (more) _pop = 1;
         (_shown, _chosen, _lifted, _shut) = (p, chosen, lifted, shut);
         _pop = Mathf.MoveToward(_pop, 0, dt / 0.25f);
@@ -73,6 +77,7 @@ public partial class SlotView : Control
             var pic = all.Grow(-Size.X * 0.07f);
             pic = new Rect2(pic.GetCenter() - pic.Size * grow / 2, pic.Size * grow);
             DrawTextureRect(Pictures[_shown.Item], pic, false, Colors.White with { A = left > 0 ? 1 : 0.3f });
+            if (_with >= 0) Write(font, $"{_with}", 21, new Vector2(-8, Size.Y - 14), HorizontalAlignment.Right, _with == 0 ? Coral : Ivory);
             if (left > 1) Write(font, $"{left}", 21, new Vector2(-8, Size.Y - 9), HorizontalAlignment.Right, Ivory);
             if (_shown.Wear > 0)
             {

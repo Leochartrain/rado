@@ -17,19 +17,19 @@ public partial class AnimalsView
         public Node3D? Head, Folded;
         public MeshInstance3D? Wings;
         public ShaderMaterial? Skin;
-        public float Phase, Yaw, Bow, Idle;
+        public float Phase, Yaw, Bow, Idle, Fall;
         public Vector3 Up = Vector3.Up;
     }
     readonly Dictionary<int, Walker> _walkers = [];
     /// <summary>Animals of the islands left behind, ready to live on the next one.</summary>
     readonly List<Walker> _spare = [];
 
-    static Walker Born(AnimalKind kind, int id) => kind switch { AnimalKind.Goat => Goat(id), AnimalKind.Crab => Crab(id), _ => Parrot(id) };
+    static Walker Born(AnimalKind kind, int id) => kind switch { AnimalKind.Goat => Goat(id), AnimalKind.Crab => Crab(id), AnimalKind.Boar => Boar(), _ => Parrot(id) };
 
     /// <summary>Modelled once when the game starts: no hitch at the first landing, nor when a whale comes.</summary>
     void Rehearse()
     {
-        foreach (var (kind, n) in new[] { (AnimalKind.Goat, 4), (AnimalKind.Crab, 14), (AnimalKind.Parrot, 5) })
+        foreach (var (kind, n) in new[] { (AnimalKind.Goat, 4), (AnimalKind.Crab, 14), (AnimalKind.Parrot, 5), (AnimalKind.Boar, 3) })
             for (int i = 0; i < n; i++) { var b = Born(kind, i); AddChild(b.Root); _spare.Add(b); }
         foreach (var kind in Enum.GetValues<WhaleKind>()) _whales[kind] = NewWhale(kind);
     }
@@ -52,7 +52,7 @@ public partial class AnimalsView
                 if (b != null) _spare.Remove(b); else { b = Born(a.Kind, a.Id); AddChild(b.Root); }
                 _walkers[a.Id] = b;
                 b.Yaw = a.Id * 2.4f;
-                b.Idle = a.Id * 1.7f;
+                (b.Idle, b.Fall) = (a.Id * 1.7f, a.State == AnimalState.Dead ? 1 : 0);
             }
             b.Root.Visible = a.State != AnimalState.Away;
             if (!b.Root.Visible) continue;
@@ -60,6 +60,7 @@ public partial class AnimalsView
             float speed = new Vector2(v.X, v.Z).Length();
             b.Idle += dt;
             if (a.Kind == AnimalKind.Goat) MoveGoat(w, a, b, v, speed, dt);
+            else if (a.Kind == AnimalKind.Boar) MoveBoar(w, a, b, v, speed, dt);
             else if (a.Kind == AnimalKind.Crab) MoveCrab(w, a, b, v, speed, dt);
             else MoveParrot(a, b, v, speed, dt);
         }

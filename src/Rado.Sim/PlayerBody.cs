@@ -262,8 +262,21 @@ public sealed class PlayerBody(World world)
         world.Events.Enqueue(new(GameEventKind.SteppedAshore));
     }
 
+    /// <summary>Seconds before the legs answer again after a blow.</summary>
+    float _stagger;
+
+    /// <summary>Thrown back by something heavy.</summary>
+    internal void Knock(Vector2 way)
+    {
+        if (!Ashore) return;
+        (_stagger, FallSpeed) = (0.45f, 2.2f);
+        Velocity = new Vector3(way.X, 0, way.Y) * 6.5f;
+        Head += Vector3.UnitY * 0.05f;
+    }
+
     void Stroll(float dt, in Intents i, Vector2 view)
     {
+        _stagger = MathF.Max(0, _stagger - dt);
         var isle = world.Island;
         var feet = Ground;
         float here = isle.HeightAt(feet.X, feet.Z);
@@ -276,7 +289,7 @@ public sealed class PlayerBody(World world)
         var wish = view * i.Move.Y + new Vector2(-view.Y, view.X) * i.Move.X;
         if (wish.LengthSquared() > 1) wish = Vector2.Normalize(wish);
         wish *= LandSpeed * Pace * float.Lerp(1, 0.45f, Math.Clamp(-here / WadeIn, 0, 1));
-        var walk = Vector2.Lerp(new(Velocity.X, Velocity.Z), wish, MathF.Min(1, dt * 12));
+        var walk = Vector2.Lerp(new(Velocity.X, Velocity.Z), wish, MathF.Min(1, dt * (_stagger > 0 ? 2.5f : 12)));
         var from = new Vector2(feet.X, feet.Z);
         var to = from;
         // One axis at a time: a slope too steep is followed, not climbed.

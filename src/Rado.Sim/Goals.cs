@@ -1,7 +1,7 @@
 namespace Rado.Sim;
 
 /// <summary>First steps offered to a new castaway, in order. Saved by name: rename with care.</summary>
-public enum Goal { Planks, Hammer, Still, Spear, Bigger, Grill, Net, Sail, Ashore, Tree, Desk, Helm, Smelter, Dive, Hammock, Chest, Hearth, Sleep, Explore, Engine }
+public enum Goal { Planks, Hammer, Still, Spear, Bigger, Grill, Net, Sail, Ashore, Tree, Desk, Helm, Smelter, Dive, Hammock, Chest, Hearth, Sleep, Explore, Hunt, Engine }
 
 /// <summary>What has been achieved, in any order. They guide and never block anything.</summary>
 public sealed class Goals(World world)
@@ -27,7 +27,7 @@ public sealed class Goals(World world)
             Goal.Chest => (!world.Island.Wild && world.Island.ChestOpen ? 1 : 0, 1),
             Goal.Hearth => (world.Island.Burning > 0 ? 1 : 0, 1),
             Goal.Explore => (world.Visited.Count, 3),
-            Goal.Sleep or Goal.Tree => (0, 1), // told by the world on waking up, and when a trunk falls
+            Goal.Sleep or Goal.Tree or Goal.Hunt => (0, 1), // told by the world on waking up, when a trunk falls, when a boar is carved
             _ => (world.Raft.Fixtures.Any(f => f.Station == StationOf(g)) ? 1 : 0, 1),
         };
         return (Math.Min(have, need), need);

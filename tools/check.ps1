@@ -34,6 +34,7 @@ Step 'scene principale sans erreur' ($bad.Count -eq 0)
 $bad | Select-Object -First 5 | ForEach-Object { $_.Value }
 $log = Output 'self'
 Step 'commandes du joueur (clics et touches)' ($log -match 'SELFTEST PASS')
+if ($log -notmatch 'SELFTEST PASS') { $log | Out-File "$Root\captures\self-echec.log" -Encoding utf8 }
 [regex]::Matches($log, '(?m)^(SELFTEST.*FAIL|SCRIPT ERROR|TIMEOUT|ERROR: System).*') | ForEach-Object { $_.Value }
 Remove-Item $tmp -Recurse -Force
 exit $fail

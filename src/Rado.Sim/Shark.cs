@@ -162,8 +162,7 @@ public sealed class Shark(World world)
                 if (!body.Swimming || Timer <= 0 || body.Hidden) { Leave(short_: true); break; }
                 SwimTo(body.Head + new Vector3(0, -0.45f, 0), Traits.Lunge, 3.2f, dt);
                 if (Vector3.Distance(Position, body.Head) > 1.25f + Longer * 0.7f) break;
-                world.Survival.Health = MathF.Max(0, world.Survival.Health - Traits.Bite);
-                world.Events.Enqueue(new(GameEventKind.PlayerBitten));
+                world.Hurt(Traits.Bite, GameEventKind.PlayerBitten);
                 Leave(short_: true);
                 break;
 
@@ -202,11 +201,27 @@ public sealed class Shark(World world)
         var to = Position - eyes;
         float along = Math.Clamp(Vector3.Dot(to, look), 0, Reach);
         if (Vector3.Distance(eyes + look * along, Position) > 1.15f * Traits.Size || State is SharkState.Flee or SharkState.Dead) return false;
+        return Wound(strength);
+    }
+
+    /// <summary>An arrow on its way from one point to the other. True if it is stopped by the long body, flank or fin.</summary>
+    internal bool Pierced(Vector3 from, Vector3 to, int strength)
+    {
+        if (State == SharkState.Dead || Vector3.DistanceSquared(Position, to) > 16 * Traits.Size) return false;
+        for (float x = -1; x <= 1.01f; x += 0.4f)
+            if (World.Gap(from, to, Position + Heading * x * Traits.Size) < 0.52f * Traits.Size) return Wound(strength);
+        return false;
+    }
+
+    bool Wound(int strength)
+    {
+        bool gone = State == SharkState.Flee;
         Courage -= strength;
         bool was = Wounded;
         Life -= strength;
         if (Life <= 0) { Die(); return true; }
         world.Events.Enqueue(new(Wounded && !was ? GameEventKind.SharkWounded : GameEventKind.SharkHit));
+        if (gone) return true;
         if (Courage > 0 && State is SharkState.Approach or SharkState.Bite) return true;
         bool beaten = Courage <= 0;
         if (beaten) { Courage = Traits.Courage; world.Events.Enqueue(new(GameEventKind.SharkFlees)); }

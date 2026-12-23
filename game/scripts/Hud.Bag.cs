@@ -82,6 +82,7 @@ public partial class Hud
     {
         var s = new SlotView { Bag = bag, Square = square, Pictures = _itemPics, CustomMinimumSize = new Vector2(size, size) };
         s.Clicked += OnSquare;
+        s.Quiver = () => World.Inventory[Item.Arrow] + World.Inventory[Item.IronArrow];
         list.Add(s);
         return s;
     }
@@ -147,7 +148,7 @@ public partial class Hud
         bag.AddChild(body);
         for (int i = 0; i < World.Worn.Size; i++)
         {
-            var s = Square(_worn, World.Worn, i, 78);
+            var s = Square(_worn, World.Worn, i, 76);
             s.Blank = T("worn." + i);
             body.AddChild(s);
         }
@@ -503,6 +504,7 @@ public partial class Hud
         Item.Hook => new HookModel(), Item.IronHook => new HookModel { Bright = true }, Item.Hammer => new HammerModel(),
         Item.Axe => Slanted(new AxeModel(), 1.25f, 90), Item.IronAxe => Slanted(new AxeModel { Iron = true }, 1.25f, 62),
         Item.Compass => Facing(Props.Tool(Recipe.Compass)), Item.Spyglass => Slanted(Props.Tool(Recipe.Spyglass), 1.5f),
+        Item.Bow => Slanted(new BowModel { Bare = true }, 1.9f, 90), Item.LeatherVest => Props.Tool(Recipe.LeatherVest),
         Item.Backpack => Props.Tool(Recipe.Backpack), Item.Flippers => Props.Tool(Recipe.Flippers), Item.AirFlask => Props.Tool(Recipe.AirFlask), Item.DiveLamp => Props.Tool(Recipe.DiveLamp),
         _ => Props.Item(i),
     };

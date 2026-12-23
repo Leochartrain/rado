@@ -9,12 +9,12 @@ namespace Rado.Sim;
 public sealed class LandLife(World world)
 {
     /// <summary>Who lives there depends on the island.</summary>
-    static (int goats, int crabs, int parrots) Living(IslandKind k) => k switch { IslandKind.Atoll => (0, 14, 2), IslandKind.Volcano => (3, 5, 2), _ => (4, 9, 5) };
+    static (int goats, int crabs, int parrots, int boars) Living(Island isle) => isle.Kind switch { IslandKind.Atoll => (0, 14, 2, 0), IslandKind.Volcano => (3, 5, 2, 2), _ => (4, 9, 5, isle.Wild ? 3 : 0) };
     public const float MilkEvery = 420f, FeedReach = 2.1f, GrabReach = 1.6f;
     const float Near = 200f;
     long? _of;
 
-    public static bool Lives(AnimalKind k) => k is AnimalKind.Goat or AnimalKind.Crab or AnimalKind.Parrot;
+    public static bool Lives(AnimalKind k) => k is AnimalKind.Goat or AnimalKind.Crab or AnimalKind.Parrot or AnimalKind.Boar;
 
     internal void Step(float dt, Rng rng)
     {
@@ -25,9 +25,10 @@ public sealed class LandLife(World world)
         if (!here) { all.RemoveAll(a => Lives(a.Kind)); return; }
         if (!all.Any(a => Lives(a.Kind)))
         {
-            var (goats, crabs, parrots) = Living(isle.Kind);
+            var (goats, crabs, parrots, boars) = Living(isle);
             for (int i = 0; i < goats; i++) Add(AnimalKind.Goat, isle.Somewhere(rng, 10, 26), rng);
             for (int i = 0; i < crabs; i++) Add(AnimalKind.Crab, isle.Somewhere(rng, 0.3f, 4), rng);
+            for (int i = 0; i < boars; i++) Add(AnimalKind.Boar, isle.Somewhere(rng, 13, 30), rng);
             for (int i = 0; i < parrots; i++)
             {
                 int palm = i * 7 % isle.Palms.Count;
@@ -41,6 +42,7 @@ public sealed class LandLife(World world)
                 case AnimalKind.Goat: StepGoat(a, dt, rng); break;
                 case AnimalKind.Crab: StepCrab(a, dt, rng); break;
                 case AnimalKind.Parrot: StepParrot(a, dt, rng); break;
+                case AnimalKind.Boar: StepBoar(a, dt, rng); break;
             }
     }
 
@@ -192,6 +194,134 @@ public sealed class LandLife(World world)
         if (crab is not { Kind: AnimalKind.Crab } || crab.State == AnimalState.Away) return false;
         (crab.State, crab.Timer, crab.Goal, crab.Velocity) = (AnimalState.Away, rng.Range(200, 340), null, Vector3.Zero);
         world.Give(Item.Crab, 1);
+        return true;
+    }
+
+    // --- Boars ----------------------------------------------------------------------------------
+
+    /// <summary>What it takes before it falls: four thrusts of the first spear, three arrows.</summary>
+    public const int BoarLife = 8;
+    public const float BoarSees = 9, CarveReach = 2.0f;
+    const float Gives = 22, Gallop = 6.6f, Turns = 0.4f, Blow = 16;
+
+    /// <summary>Close enough for a blow, and still on its feet.</summary>
+    public bool Threat => world.Player.Ashore && world.Fauna.Animals.Any(a => a is { Kind: AnimalKind.Boar, State: not (AnimalState.Dead or AnimalState.Away) } && ToPlayer(a) < 3);
+
+    /// <summary>
+    /// It minds its own business until someone comes close. Then it faces them and scrapes the ground, and launches itself: it hardly turns,
+    /// so one steps aside or puts a trunk in the way. A blow in the middle of the charge stops it.
+    /// </summary>
+    void StepBoar(Animal a, float dt, Rng rng)
+    {
+        a.Timer -= dt;
+        float d = ToPlayer(a);
+        switch (a.State)
+        {
+            case AnimalState.Away: break;
+            case AnimalState.Dead:
+                a.Velocity = Vector3.Zero;
+                if (a.Timer <= 0) a.State = AnimalState.Away;
+                break;
+            case AnimalState.Warn:
+                a.Velocity = Vector3.Zero;
+                if (world.Calm || d > Gives) { Rest(a, rng); break; }
+                if (a.Timer > 0) break;
+                (a.State, a.Timer) = (AnimalState.Charge, 2.6f);
+                world.Events.Enqueue(new(GameEventKind.BoarCharges));
+                break;
+            case AnimalState.Charge: Rush(a, d, dt, rng); break;
+            case AnimalState.Flee:
+                if (a.Timer <= 0 || !Walk(a, a.Goal ?? a.Position, 5.4f, dt, rng)) Rest(a, rng);
+                break;
+            default:
+                // One can come closer on tiptoe.
+                if (!world.Calm && d < (a.Wounds > 0 ? Gives : Pace > 1.2f ? BoarSees : BoarSees * 0.55f)) { Warn(a, 1.1f); world.Events.Enqueue(new(GameEventKind.BoarWarns)); break; }
+                if (a.State == AnimalState.Walk) { if (a.Timer <= 0 || !Walk(a, a.Goal ?? a.Position, 0.9f, dt, rng)) Rest(a, rng); break; }
+                a.Velocity = Vector3.Zero;
+                if (a.Timer <= 0) (a.State, a.Timer, a.Goal) = (AnimalState.Walk, rng.Range(5, 13), world.Island.Somewhere(rng, 10, 32));
+                break;
+        }
+    }
+
+    static void Warn(Animal a, float seconds) => (a.State, a.Timer, a.Velocity) = (AnimalState.Warn, seconds, Vector3.Zero);
+
+    void Rush(Animal a, float d, float dt, Rng rng)
+    {
+        var at = new Vector2(a.Position.X, a.Position.Z);
+        var to = new Vector2(world.Player.Ground.X, world.Player.Ground.Z) - at;
+        var v = new Vector2(a.Velocity.X, a.Velocity.Z);
+        float speed = v.Length();
+        var h = speed > 0.1f ? v / speed : to.LengthSquared() > 1e-4f ? Vector2.Normalize(to) : Vector2.UnitX;
+        float off = Math.Clamp(MathF.Atan2(h.X * to.Y - h.Y * to.X, Vector2.Dot(h, to)), -Turns * dt, Turns * dt);
+        h = new(h.X * MathF.Cos(off) - h.Y * MathF.Sin(off), h.X * MathF.Sin(off) + h.Y * MathF.Cos(off));
+        speed = MathF.Min(Gallop, speed + 9 * dt);
+        var next = at + h * speed * dt;
+        var free = world.Island.Collide(next, 0.35f);
+        float y = world.Island.HeightAt(free.X, free.Y);
+        bool stunned = Vector2.Dot(free - next, h) < -0.01f;
+        if (stunned || y < 0.2f || a.Timer <= 0 || d > Gives || Vector2.Dot(to, h) < 0 && d > 2.4f) { Warn(a, stunned ? 2.4f : rng.Range(1.0f, 1.6f)); return; }
+        (a.Position, a.Velocity) = (new(free.X, y, free.Y), new(h.X * speed, 0, h.Y * speed));
+        if (d > 0.95f || world.Player.Ground.Y > y + 1) return;
+        world.Hurt(Blow, GameEventKind.Gored);
+        world.Player.Knock(h);
+        Warn(a, rng.Range(1.7f, 2.5f));
+    }
+
+    /// <summary>A thrust from close by, at the one in front.</summary>
+    internal bool Struck(Vector3 eyes, Vector3 look, int strength)
+    {
+        if (!world.Player.Ashore) return false;
+        Animal? best = null;
+        float least = 2.8f;
+        foreach (var a in Standing)
+        {
+            var body = a.Position + Vector3.UnitY * 0.45f;
+            float along = Math.Clamp(Vector3.Dot(body - eyes, look), 0, 2.7f), far = Vector3.Distance(eyes, body) - 0.4f;
+            if (far < least && Vector3.Distance(eyes + look * along, body) < 0.75f) (best, least) = (a, far);
+        }
+        if (best == null) return false;
+        Wound(best, strength);
+        return true;
+    }
+
+    IEnumerable<Animal> Standing => world.Fauna.Animals.Where(a => a is { Kind: AnimalKind.Boar, State: not (AnimalState.Dead or AnimalState.Away) });
+
+    /// <summary>An arrow on its way. Returns the one it stops in.</summary>
+    internal Animal? Pierced(Vector3 from, Vector3 to, int strength)
+    {
+        foreach (var a in Standing)
+        {
+            if (World.Gap(from, to, a.Position + Vector3.UnitY * 0.45f) > 0.46f) continue;
+            Wound(a, strength);
+            return a;
+        }
+        return null;
+    }
+
+    void Wound(Animal a, int strength)
+    {
+        a.Wounds += strength;
+        if (a.Wounds >= BoarLife)
+        {
+            (a.State, a.Timer, a.Velocity) = (AnimalState.Dead, 240, Vector3.Zero);
+            world.Events.Enqueue(new(GameEventKind.BoarSlain));
+            return;
+        }
+        world.Events.Enqueue(new(GameEventKind.BoarHit));
+        if (!world.Calm) { Warn(a, a.State == AnimalState.Charge ? 1.3f : 0.6f); return; }
+        var away = a.Position - world.Player.Eyes;
+        (a.State, a.Timer, a.Goal) = (AnimalState.Flee, 5, a.Position + Vector3.Normalize(away with { Y = 0 } + new Vector3(0.01f, 0, 0)) * 20);
+    }
+
+    internal bool Carve(Animal a)
+    {
+        if (a is not { Kind: AnimalKind.Boar, State: AnimalState.Dead }) return false;
+        a.State = AnimalState.Away;
+        world.Give(Item.BoarMeat, 3);
+        world.Give(Item.Leather, 2);
+        foreach (var same in a.Shafts.GroupBy(i => i).ToList()) world.Give(same.Key, same.Count());
+        a.Shafts.Clear();
+        world.Goals.Reach(Goal.Hunt);
         return true;
     }
 
