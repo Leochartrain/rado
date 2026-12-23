@@ -328,7 +328,18 @@ public static class Props
                 if (done) for (int k = -2; k <= 2; k++) Mats.Part(n, Mats.Box(0.30f - Mathf.Abs(k) * 0.035f, 0.006f, 0.016f), Char, new Vector3(0, 0.093f, k * 0.062f), new Vector3(0, 32, 0));
                 else foreach (int k in new[] { -1, 1 }) Mats.Part(n, Mats.Box(0.15f, 0.004f, 0.010f), Hide, new Vector3(-0.06f, 0.0935f, k * 0.07f), new Vector3(0, k * 28, 0));
                 break;
-            case >= Sim.Item.GardenSoup and <= Sim.Item.BoarStew: Dish(n, i); break;
+            case >= Sim.Item.GardenSoup and <= Sim.Item.Omelette: Dish(n, i); break;
+            case Sim.Item.Egg: { var egg = AnimalsView.EggModel(1); egg.Scale = Vector3.One * 2.6f; n.AddChild(egg); break; }
+            case Sim.Item.FriedEgg:
+                // Two of them on a slice of plank.
+                Mats.Part(n, Mats.Box(0.56f, 0.035f, 0.34f), Wood[2], new Vector3(0, 0.02f, 0));
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    Scaled(n, Puddle, Mats.Std(new Color(0.95f, 0.92f, 0.84f), 0.4f), new Vector3(0.135f, 0.045f, 0.125f), new Vector3(s * 0.125f, 0.042f, s * 0.02f), new Vector3(0, s * 70, 0));
+                    Mats.Part(n, new SphereMesh { Radius = 0.048f, Height = 0.066f, RadialSegments = 16, Rings = 8 }, Mats.Std(new Color(0.98f, 0.62f, 0.08f), 0.25f), new Vector3(s * 0.125f, 0.062f, s * 0.02f));
+                }
+                break;
+            case Sim.Item.CatchNet: { var net = NetShape.Gathered(); net.Scale = Vector3.One * 1.25f; n.AddChild(net); break; }
             case Sim.Item.BoarMeat or Sim.Item.GrilledBoar:
                 // A leg: round at the top, thin at the hoof, the bone showing.
                 bool roasted = i == Sim.Item.GrilledBoar;
@@ -451,6 +462,10 @@ public static class Props
             case Sim.Item.SharkRoast:
                 foreach (int k in new[] { 0, 1 }) { Mats.Part(n, Mats.Cyl(0.095f, 0.035f, 18, 0.09f), Crust, new Vector3(k * 0.10f - 0.05f, top + 0.015f + k * 0.02f, 0), new Vector3(0, 0, 14)); Mats.Part(n, Mats.Cyl(0.080f, 0.042f, 18, 0.076f), Seared, new Vector3(k * 0.10f - 0.05f, top + 0.015f + k * 0.02f, 0), new Vector3(0, 0, 14)); }
                 foreach (int k in new[] { 0, 1, 2 }) Scaled(n, Bulb, Beetroot, 0.034f, new Vector3(Mathf.Cos(k * 0.8f + 0.8f) * 0.15f, top, Mathf.Sin(k * 0.8f + 0.8f) * 0.15f));
+                break;
+            case Sim.Item.Omelette:
+                Mats.Part(n, Shapes.Tube([new(-0.13f, top + 0.012f, 0.01f), new(0, top + 0.030f, 0.02f), new(0.13f, top + 0.012f, 0.01f)], [0.050f, 0.085f, 0.050f], 16, 8, (_, a) => 0.45f + 0.55f * Mathf.Abs(Mathf.Cos(a))), Mats.Std(new Color(0.95f, 0.70f, 0.20f), 0.55f));
+                foreach (int k in new[] { 0, 1, 2, 3 }) Mats.Part(n, Mats.Cyl(0.010f, 0.006f, 6), Mats.Std(new Color(0.25f, 0.45f, 0.10f)), new Vector3(-0.09f + k * 0.06f, top + 0.062f - Mathf.Abs(k - 1.5f) * 0.012f, 0.02f + (k % 2 - 0.5f) * 0.03f));
                 break;
             case Sim.Item.BoarStew:
                 foreach (int k in new[] { 0, 1, 2 }) Scaled(n, Pebble, Seared, 0.060f, new Vector3(Mathf.Cos(k * 2.1f + 0.4f) * 0.085f, top + 0.006f, Mathf.Sin(k * 2.1f + 0.4f) * 0.085f), new Vector3(0, k * 50, 0));
@@ -745,6 +760,7 @@ public static class Props
         switch (s)
         {
             case Sim.Station.Pot: Mats.Part(n, Mats.Cyl(0.158f, 0.02f, 24), Broth(what)); break;
+            case Sim.Station.Pasture: Mats.Part(n, _turf ??= Turf(), Grass); break;
             case Sim.Station.Planter: Crop(n, what, 3); break;
             case Sim.Station.Plot: Crop(n, what, 1); break;
             default:
@@ -754,6 +770,37 @@ public static class Props
                 break;
         }
         return n;
+    }
+
+    internal static StandardMaterial3D Hay => Straw;
+    static readonly Mesh Puddle = Shapes.Lump(31, 0.55f, new Vector3(1, 0.35f, 1), 24);
+    static readonly StandardMaterial3D Grass = new() { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.8f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+    static Mesh? _turf;
+    /// <summary>A patch of thick grass, 0.7 by 0.4, its foot in the earth.</summary>
+    static ArrayMesh Turf()
+    {
+        var m = new MeshData();
+        var rng = new Random(3);
+        float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
+        for (int k = 0; k < 260; k++)
+        {
+            var foot = new Vector3(R(-0.33f, 0.33f), 0, R(-0.20f, 0.20f));
+            float high = R(0.15f, 0.30f), way = R(0, Mathf.Tau), lean = R(0.02f, 0.11f);
+            var over = new Vector3(Mathf.Cos(way), 0, Mathf.Sin(way));
+            var side = new Vector3(-over.Z, 0, over.X) * R(0.005f, 0.009f);
+            var tint = new Color(0.16f, 0.30f, 0.07f).Lerp(new Color(0.42f, 0.56f, 0.16f), R(0, 1));
+            int first = m.V.Count;
+            foreach (var (t, w) in new[] { (0f, 1f), (0.5f, 0.85f), (1f, 0.08f) })
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    m.V.Add(foot + Vector3.Up * high * t + over * lean * t * t + side * s * w);
+                    m.N.Add((Vector3.Up + over * 0.4f).Normalized());
+                    m.C.Add(tint.Darkened(0.55f * (1 - t)));
+                }
+            m.Quad(first, first + 1, first + 2, first + 3);
+            m.Quad(first + 2, first + 3, first + 4, first + 5);
+        }
+        return m.Commit();
     }
 
     /// <summary>Plants of one kind, their foot in the earth: so many side by side along X. One alone is bushier.</summary>
@@ -1056,6 +1103,15 @@ public static class Props
                 Mats.Part(n, Mats.Box(0.58f, 0.27f, 1.36f), Soil, new Vector3(0, 0.155f, 0));
                 var furrows = Child(n, "Content");
                 foreach (int k in new[] { 0, 1, 2 }) { Child(furrows, $"{k}").Position = new Vector3(0, 0.16f, k * 0.45f - 0.45f); Scaled(n, Heap, Soil, new Vector3(0.24f, 0.10f, 0.20f), new Vector3(0, 0.28f, k * 0.45f - 0.45f)); }
+                break;
+            case Sim.Station.Pasture:
+                // Low enough for a hen.
+                foreach (float x in new[] { -0.38f, 0.38f }) Mats.Part(n, Mats.Box(0.045f, 0.20f, 1.30f), Wood[0], new Vector3(x, 0.11f, 0));
+                foreach (float z in new[] { -0.64f, 0.64f }) Mats.Part(n, Mats.Box(0.72f, 0.20f, 0.045f), Wood[2], new Vector3(0, 0.11f, z));
+                foreach (float x in new[] { -0.38f, 0.38f }) foreach (float z in new[] { -0.64f, 0.64f }) Mats.Part(n, Mats.Cyl(0.034f, 0.27f, 8), Wood[1], new Vector3(x, 0.135f, z));
+                Mats.Part(n, Mats.Box(0.72f, 0.15f, 1.24f), Soil, new Vector3(0, 0.085f, 0));
+                var meadow = Child(n, "Content");
+                foreach (int k in new[] { 0, 1, 2 }) { Child(meadow, $"{k}").Position = new Vector3(0, 0.155f, k * 0.41f - 0.41f); Scaled(n, Heap, Soil, new Vector3(0.32f, 0.05f, 0.20f), new Vector3(0, 0.155f, k * 0.41f - 0.41f)); }
                 break;
             case Sim.Station.Hammock:
                 foreach (float end in new[] { -1f, 1f })

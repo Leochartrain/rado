@@ -11,8 +11,8 @@ public sealed class PlayerBody(World world)
 {
     public const float EyeHeight = 1.62f;
     const float WalkSpeed = 2.4f, SwimSpeed = 1.9f, DiveSpeed = 2.4f, JumpSpeed = 3.4f;
-    /// <summary>Quicker after the right meal.</summary>
-    float Pace => world.Survival.Perk == Perk.Swift ? 1.25f : 1;
+    /// <summary>Quicker after the right meal, slower with an animal in the arms.</summary>
+    float Pace => (world.Survival.Perk == Perk.Swift ? 1.25f : 1) * (world.HandsFull ? 0.82f : 1);
     const float FeetRadius = 0.12f, BodyRadius = 0.2f, HullBottom = -0.75f, HullMargin = 0.22f, ClimbReach = 0.95f;
 
     public bool Swimming { get; internal set; }

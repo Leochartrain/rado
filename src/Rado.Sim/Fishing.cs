@@ -22,7 +22,7 @@ public sealed class Fishing(World world)
     /// <summary>charge 0..1: how far.</summary>
     public bool Cast(Vector3 look, float charge)
     {
-        if (!world.HasTool(Recipe.Rod) || world.Player.Swimming || State != LineState.In) return false;
+        if (!world.HasTool(Recipe.Rod) || world.Player.Swimming || world.HandsFull || State != LineState.In) return false;
         var flat = new Vector2(look.X, look.Z);
         if (flat.LengthSquared() < 1e-4f) return false;
         flat = Vector2.Normalize(flat);

@@ -92,7 +92,7 @@ public sealed class Fixture
     /// <summary>What is melting, cooking or growing there: as many at once as it has places.</summary>
     public IReadOnlyList<Job> Jobs { get; }
     public bool Working => Jobs.Any(j => j.Busy);
-    static int Places(Station s) => s switch { Station.Plot => 3, Station.Grill => 2, Station.Smelter or Station.Purifier or Station.Planter or Station.Pot => 1, _ => 0 };
+    static int Places(Station s) => s switch { Station.Plot or Station.Pasture => 3, Station.Grill => 2, Station.Smelter or Station.Purifier or Station.Planter or Station.Pot => 1, _ => 0 };
     /// <summary>Something grows in it.</summary>
     public bool IsBed => Station is Station.Planter or Station.Plot;
 
@@ -109,7 +109,7 @@ public sealed class Fixture
     public static Bulk Of(Station s) => s switch
     {
         Station.SolarStill => new(0.40f, 0.35f, 0.87f), Station.Purifier => new(0.50f, 0.32f, 0.88f), Station.Smelter => new(0.43f, 0.43f, 1.0f),
-        Station.Grill => new(0.40f, 0.40f, 0.46f), Station.Planter => new(0.44f, 0.31f, 0.30f, Top: true), Station.Plot => new(0.33f, 0.72f, 0.36f, Top: true), Station.Scarecrow => new(0.14f, 0.14f, 1.9f), Station.Pot => new(0.42f, 0.42f, 1.15f), Station.Desk => new(0.43f, 0.28f, 0.76f),
+        Station.Grill => new(0.40f, 0.40f, 0.46f), Station.Planter => new(0.44f, 0.31f, 0.30f, Top: true), Station.Plot => new(0.33f, 0.72f, 0.36f, Top: true), Station.Scarecrow => new(0.14f, 0.14f, 1.9f), Station.Pasture => new(0.40f, 0.66f, 0.24f), Station.Pot => new(0.42f, 0.42f, 1.15f), Station.Desk => new(0.43f, 0.28f, 0.76f),
         Station.Sail => new(0.12f, 0.12f, 3.2f), Station.Streamer => new(0.06f, 0.06f, 2.1f), Station.Flag => new(0.10f, 0.10f, 3.0f), Station.Anchor => new(0.35f, 0.34f, 0.5f),
         Station.Engine => new(0.62f, 0.42f, 1.3f), Station.Helm => new(0.20f, 0.36f, 1.3f),
         Station.Hammock => new(1.0f, 0.36f, 1.2f), Station.Bed => new(0.42f, 0.97f, 0.62f, Top: true), Station.Lantern => new(0.10f, 0.08f, 1.5f), Station.OilLamp => new(0.11f, 0.13f, 0.6f, Small: true),
@@ -169,7 +169,8 @@ public sealed partial class Raft
     /// <summary>What nothing stands through, on a storey.</summary>
     IEnumerable<Slab> Solid(int level) => Edges.Keys.Where(e => e.Level == level).Select(Of).Concat(Ladders.Where(l => l.Key.Level == level).Select(l => Rungs(l.Key, l.Value)));
 
-    bool IsFloor(Vector2 p, int level) => new Cell(Square.FromLocal(p.X, p.Y), level) is var c && TileAt(c) is { Net: false } && !Stairs.ContainsKey(c);
+    /// <summary>Planks to stand on, on this storey: no net, no stairs.</summary>
+    public bool IsFloor(Vector2 p, int level) => new Cell(Square.FromLocal(p.X, p.Y), level) is var c && TileAt(c) is { Net: false } && !Stairs.ContainsKey(c);
 
     static bool Overlap(Fixture f, Bulk b, float y) => f.Bulk.Flat == b.Flat && f.At.Y < y + b.High - 0.01f && y < f.At.Y + f.Bulk.High - 0.01f;
 

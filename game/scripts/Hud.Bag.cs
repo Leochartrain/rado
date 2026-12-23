@@ -351,11 +351,42 @@ public partial class Hud
             var state = Text(b, 15, centered: true);
             Place(state, Control.LayoutPreset.TopWide, new Vector2(0, 86), new Vector2(0, 44));
             b.Pressed += () => StudyAsked?.Invoke(item);
+            b.MouseEntered += () => _eyed = item;
+            b.MouseExited += () => { if (_eyed == item) _eyed = null; };
             _studies[item] = (b, state);
         }
-        _plans = Text(panel, 18);
-        _plans.CustomMinimumSize = new Vector2(716, 190);
+        _plans = Text(panel, 19);
+        _plans.AddThemeColorOverride("font_color", Saffron);
+        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(716, 246), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        panel.AddChild(scroll);
+        var lessons = new GridContainer { Columns = 2 };
+        lessons.AddThemeConstantOverride("h_separation", 16);
+        lessons.AddThemeConstantOverride("v_separation", 4);
+        scroll.AddChild(lessons);
+        foreach (var r in Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).Count > 0))
+        {
+            var row = new HBoxContainer { CustomMinimumSize = new Vector2(340, 52) };
+            row.AddThemeConstantOverride("separation", 8);
+            lessons.AddChild(row);
+            row.AddChild(Framed(_recipePics[r], 48));
+            var name = Text(row, 17);
+            (name.Text, name.VerticalAlignment, name.SizeFlagsHorizontal, name.SizeFlagsVertical) = (T("recipe." + r), VerticalAlignment.Center, Control.SizeFlags.ExpandFill, Control.SizeFlags.ExpandFill);
+            var needs = new Dictionary<Item, Label>();
+            foreach (var i in Recipes.Study(r))
+            {
+                var pic = Framed(_itemPics[i], 40);
+                row.AddChild(pic);
+                var tick = needs[i] = Text(pic, 18);
+                (tick.Text, tick.Modulate) = ("✓", Leaf);
+                Place(tick, Control.LayoutPreset.BottomRight, new Vector2(-16, -24), new Vector2(16, 24));
+            }
+            _lessons[r] = (row, needs);
+        }
     }
+
+    readonly Dictionary<Recipe, (Control row, Dictionary<Item, Label> needs)> _lessons = [];
+    /// <summary>The item under the mouse: what it would teach stands out.</summary>
+    Item? _eyed;
 
     // --- Moving things with the mouse -------------------------------------------------------------------
 
@@ -493,8 +524,15 @@ public partial class Hud
             study.Disabled = done || !have;
             study.Modulate = done || have ? Colors.White : new Color(1, 1, 1, 0.45f);
         }
-        _plans.Text = string.Join("\n", Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).Count > 0).Select(r =>
-            $"{(w.Knows(r) ? "✓" : "?")}  {T("recipe." + r)} : {string.Join(" + ", Recipes.Study(r).Select(i => T("item." + i).ToLowerInvariant() + (w.Studied.Contains(i) ? " ✓" : "")))}"));
+        // Only what is left to understand: the rest is in the pages of recipes.
+        foreach (var (r, (row, needs)) in _lessons)
+        {
+            row.Visible = !w.Knows(r);
+            row.Modulate = _eyed is not { } eyed || needs.ContainsKey(eyed) ? Colors.White : new Color(1, 1, 1, 0.3f);
+            foreach (var (i, tick) in needs) tick.Visible = w.Studied.Contains(i);
+        }
+        int left = _lessons.Keys.Count(r => !w.Knows(r));
+        _plans.Text = left == 0 ? T("study.all") : T("study.left", _lessons.Count - left, _lessons.Count);
     }
 
     /// <summary>What an item looks like in a square: long thin tools lie across it.</summary>

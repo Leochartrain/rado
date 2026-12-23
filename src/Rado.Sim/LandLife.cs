@@ -4,17 +4,17 @@ namespace Rado.Sim;
 
 /// <summary>
 /// Who lives on the island. Goats run from whoever runs, and come to whoever stands still with something to eat: then they give milk.
-/// Crabs scuttle to their hole. Parrots fly from palm to palm.
+/// Hens run off cackling. Crabs scuttle to their hole. Parrots fly from palm to palm.
 /// </summary>
 public sealed class LandLife(World world)
 {
     /// <summary>Who lives there depends on the island.</summary>
-    static (int goats, int crabs, int parrots, int boars) Living(Island isle) => isle.Kind switch { IslandKind.Atoll => (0, 14, 2, 0), IslandKind.Volcano => (3, 5, 2, 2), _ => (4, 9, 5, isle.Wild ? 3 : 0) };
+    static (int goats, int crabs, int parrots, int boars, int hens) Living(Island isle) => isle.Kind switch { IslandKind.Atoll => (0, 14, 2, 0, 2), IslandKind.Volcano => (3, 5, 2, 2, 2), _ => (4, 9, 5, isle.Wild ? 3 : 0, 4) };
     public const float MilkEvery = 420f, FeedReach = 2.1f, GrabReach = 1.6f;
     const float Near = 200f;
     long? _of;
 
-    public static bool Lives(AnimalKind k) => k is AnimalKind.Goat or AnimalKind.Crab or AnimalKind.Parrot or AnimalKind.Boar;
+    public static bool Lives(AnimalKind k) => k is AnimalKind.Goat or AnimalKind.Crab or AnimalKind.Parrot or AnimalKind.Boar or AnimalKind.Hen;
 
     internal void Step(float dt, Rng rng)
     {
@@ -25,10 +25,11 @@ public sealed class LandLife(World world)
         if (!here) { all.RemoveAll(a => Lives(a.Kind)); return; }
         if (!all.Any(a => Lives(a.Kind)))
         {
-            var (goats, crabs, parrots, boars) = Living(isle);
+            var (goats, crabs, parrots, boars, hens) = Living(isle);
             for (int i = 0; i < goats; i++) Add(AnimalKind.Goat, isle.Somewhere(rng, 10, 26), rng);
             for (int i = 0; i < crabs; i++) Add(AnimalKind.Crab, isle.Somewhere(rng, 0.3f, 4), rng);
             for (int i = 0; i < boars; i++) Add(AnimalKind.Boar, isle.Somewhere(rng, 13, 30), rng);
+            for (int i = 0; i < hens; i++) Add(AnimalKind.Hen, isle.Somewhere(rng, 4, 16), rng);
             for (int i = 0; i < parrots; i++)
             {
                 int palm = i * 7 % isle.Palms.Count;
@@ -43,6 +44,7 @@ public sealed class LandLife(World world)
                 case AnimalKind.Crab: StepCrab(a, dt, rng); break;
                 case AnimalKind.Parrot: StepParrot(a, dt, rng); break;
                 case AnimalKind.Boar: StepBoar(a, dt, rng); break;
+                case AnimalKind.Hen: StepHen(a, dt, rng); break;
             }
     }
 
@@ -67,6 +69,7 @@ public sealed class LandLife(World world)
     {
         a.Timer -= dt;
         a.Angle = MathF.Max(0, a.Angle - dt); // seconds before the next milk
+        if (a.State == AnimalState.Snared) { Struggle(a, rng); return; }
         float d = ToPlayer(a);
         bool tame = a.Fed > 0;
         if (a.State != AnimalState.Flee && !tame && (d < 6 && Pace > 1.2f || d < 1.2f && Pace > 0.4f))
@@ -113,6 +116,9 @@ public sealed class LandLife(World world)
         return true;
     }
 
+    /// <summary>She would take something from the hand.</summary>
+    public bool WillEat(Animal a) => a is { Kind: AnimalKind.Goat, Angle: <= 0, State: not AnimalState.Snared } && GoatFood != null;
+
     /// <summary>A handful of something green, and she lets herself be milked.</summary>
     public bool Feed(Animal goat)
     {
@@ -123,6 +129,67 @@ public sealed class LandLife(World world)
         world.Events.Enqueue(new(GameEventKind.GoatMilked));
         world.Give(Item.Milk, 1);
         return true;
+    }
+
+    // --- Hens, and the net ----------------------------------------------------------------------
+
+    void StepHen(Animal a, float dt, Rng rng)
+    {
+        a.Timer -= dt;
+        if (a.State == AnimalState.Snared) { Struggle(a, rng); return; }
+        float d = ToPlayer(a);
+        if (a.State != AnimalState.Flee && (d < 4.5f && Pace > 1.2f || d < 1.9f)) Scatter(a, rng);
+        switch (a.State)
+        {
+            case AnimalState.Flee:
+                // This way, then that way.
+                if (a.Timer <= 0 || !Walk(a, a.Goal ?? a.Position, 3.3f, dt, rng)) { if (d < 5) Scatter(a, rng); else Peck(a, rng); }
+                break;
+            case AnimalState.Walk:
+                if (a.Timer <= 0 || !Walk(a, a.Goal ?? a.Position, 0.6f, dt, rng)) Peck(a, rng);
+                break;
+            default:
+                a.Velocity = Vector3.Zero;
+                if (a.Timer <= 0) (a.State, a.Timer, a.Goal) = (AnimalState.Walk, 5, a.Position + new Vector3(rng.Range(-2.5f, 2.5f), 0, rng.Range(-2.5f, 2.5f)));
+                break;
+        }
+    }
+
+    static void Peck(Animal a, Rng rng) => (a.State, a.Timer, a.Velocity) = (AnimalState.Graze, rng.Range(1.5f, 6), Vector3.Zero);
+
+    void Scatter(Animal a, Rng rng)
+    {
+        var away = a.Position - world.Player.Ground;
+        float way = MathF.Atan2(away.Z, away.X) + rng.Range(-0.9f, 0.9f);
+        (a.State, a.Timer, a.Goal) = (AnimalState.Flee, rng.Range(0.8f, 1.6f), a.Position + new Vector3(MathF.Cos(way), 0, MathF.Sin(way)) * 9);
+    }
+
+    /// <summary>Seconds before an animal gets out from under the net, and how long a boar needs to tear it.</summary>
+    public const float Holds = 45, Tears = 4.5f;
+
+    void Struggle(Animal a, Rng rng)
+    {
+        a.Velocity = Vector3.Zero;
+        if (a.Timer > 0) return;
+        world.Events.Enqueue(new(GameEventKind.NetTorn));
+        if (a.Kind == AnimalKind.Hen) { Scatter(a, rng); return; }
+        var away = a.Position - world.Player.Ground;
+        (a.State, a.Timer, a.Goal) = (AnimalState.Flee, 4, a.Position + Vector3.Normalize(away with { Y = 0 } + new Vector3(0.01f, 0, 0)) * 14);
+    }
+
+    /// <summary>A net on its way, open wide. It closes on the first animal it meets.</summary>
+    internal bool Snare(Vector3 from, Vector3 to)
+    {
+        foreach (var a in world.Fauna.Animals)
+        {
+            if (a.Kind is not (AnimalKind.Goat or AnimalKind.Hen or AnimalKind.Boar) || a.State is AnimalState.Away or AnimalState.Dead or AnimalState.Snared) continue;
+            if (World.Gap(from, to, a.Position + Vector3.UnitY * 0.4f) > 0.95f) continue;
+            if (a.Kind == AnimalKind.Boar) { Warn(a, Tears); world.Events.Enqueue(new(GameEventKind.NetTorn)); return true; }
+            (a.State, a.Timer, a.Velocity) = (AnimalState.Snared, Holds, Vector3.Zero);
+            world.Events.Enqueue(new(GameEventKind.Snared));
+            return true;
+        }
+        return false;
     }
 
     // --- Crabs ----------------------------------------------------------------------------------

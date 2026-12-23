@@ -39,7 +39,9 @@ public enum Station { None, SolarStill, Streamer, Sail, Anchor, Smelter, Lantern
     Purifier,
     Trophy,
     Plot, Scarecrow, Pot,
-    Engine, Helm }
+    Engine, Helm,
+    /// <summary>Grass, for the animals.</summary>
+    Pasture }
 
 public sealed class Tile
 {

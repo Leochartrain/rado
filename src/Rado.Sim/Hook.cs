@@ -86,7 +86,7 @@ public sealed class Hook(World world)
 
     public bool Throw(Vector3 hand, Vector3 look, float charge)
     {
-        if (State != HookState.Idle || !world.Player.Aboard || Best is not { } hook) return false;
+        if (State != HookState.Idle || !world.Player.Aboard || world.HandsFull || Best is not { } hook) return false;
         var start = Aim(hand, look, charge).Velocity;
         (State, Position, Velocity, _iron) = (HookState.Flying, hand, start, hook == Item.IronHook);
         return true;

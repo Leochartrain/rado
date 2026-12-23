@@ -88,7 +88,7 @@ public partial class BowModel : Node3D
 /// <summary>Arrows in the air and those waiting where they fell.</summary>
 public partial class ArrowsView : Node3D
 {
-    readonly Dictionary<int, ArrowModel> _shown = [];
+    readonly Dictionary<int, Node3D> _shown = [];
 
     public void Sync(World w)
     {
@@ -96,14 +96,24 @@ public partial class ArrowsView : Node3D
         if (_shown.Count > 0) foreach (int id in _shown.Keys.Where(id => all.All(a => a.Id != id)).ToList()) { _shown[id].QueueFree(); _shown.Remove(id); }
         foreach (var a in all)
         {
-            if (!_shown.TryGetValue(a.Id, out var model)) AddChild(_shown[a.Id] = model = new ArrowModel { Iron = a.Kind == Item.IronArrow });
+            if (!_shown.TryGetValue(a.Id, out var model)) AddChild(_shown[a.Id] = model = a.Kind == Item.CatchNet ? NetShape.Open() : new ArrowModel { Iron = a.Kind == Item.IronArrow });
             var (at, way) = (a.Position.G(), a.Way.G());
             if (a.Aboard) (at, way) = (w.Raft.LocalToWorld(a.Position).G(), new Basis(w.Raft.Rotation.G()) * way);
+            if (a.Kind == Item.CatchNet)
+            {
+                // It opens as it flies, spinning, and settles flat.
+                var up = a.Aboard ? w.Raft.Rotation.G() * Vector3.Up : a.Stuck && w.Island.Covers(at.X, at.Z) ? Slope(w.Island, at) : (Vector3.Up + way * 0.35f).Normalized();
+                float wide = Mathf.Min(1, 0.25f + a.Age * 2.4f) * 0.85f;
+                model.GlobalTransform = new Transform3D((new Basis(new Quaternion(Vector3.Up, up)) * new Basis(Vector3.Up, a.Id + (a.Stuck ? 0 : a.Age * 5))).Scaled(new Vector3(1, 1, 1) * (a.Stuck ? 0.85f : wide)), at + Vector3.Up * 0.02f);
+                continue;
+            }
             // Stuck by the point.
             if (a.Stuck) at += way * 0.05f;
             model.GlobalTransform = new Transform3D(Basis.LookingAt(way, Mathf.Abs(way.Y) > 0.98f ? Vector3.Forward : Vector3.Up), at);
         }
     }
+
+    static Vector3 Slope(Island isle, Vector3 at) => new Vector3(isle.HeightAt(at.X - 0.4f, at.Z) - isle.HeightAt(at.X + 0.4f, at.Z), 0.8f, isle.HeightAt(at.X, at.Z - 0.4f) - isle.HeightAt(at.X, at.Z + 0.4f)).Normalized();
 }
 
 /// <summary>Boars. Our own shape: a wedge of muscle, a crest of bristles, two tusks.</summary>

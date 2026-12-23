@@ -14,7 +14,10 @@ public partial class AnimalsView
         public required AnimalKind Kind;
         public required Node3D Root;
         public Node3D[] Legs = [];
-        public Node3D? Head, Folded;
+        /// <summary>Folded: the closed wings of a parrot, the whole body of a hen above its legs.</summary>
+        public Node3D? Head, Folded, Net;
+        /// <summary>Which coat of its kind.</summary>
+        public int Coat;
         public MeshInstance3D? Wings;
         public ShaderMaterial? Skin;
         public float Phase, Yaw, Bow, Idle, Fall;
@@ -24,12 +27,12 @@ public partial class AnimalsView
     /// <summary>Animals of the islands left behind, ready to live on the next one.</summary>
     readonly List<Walker> _spare = [];
 
-    static Walker Born(AnimalKind kind, int id) => kind switch { AnimalKind.Goat => Goat(id), AnimalKind.Crab => Crab(id), AnimalKind.Boar => Boar(), _ => Parrot(id) };
+    static Walker Born(AnimalKind kind, int id) => kind switch { AnimalKind.Goat => Goat(id), AnimalKind.Crab => Crab(id), AnimalKind.Boar => Boar(), AnimalKind.Hen => Hen(id), _ => Parrot(id) };
 
     /// <summary>Modelled once when the game starts: no hitch at the first landing, nor when a whale comes.</summary>
     void Rehearse()
     {
-        foreach (var (kind, n) in new[] { (AnimalKind.Goat, 4), (AnimalKind.Crab, 14), (AnimalKind.Parrot, 5), (AnimalKind.Boar, 3) })
+        foreach (var (kind, n) in new[] { (AnimalKind.Goat, 4), (AnimalKind.Crab, 14), (AnimalKind.Parrot, 5), (AnimalKind.Boar, 3), (AnimalKind.Hen, 4) })
             for (int i = 0; i < n; i++) { var b = Born(kind, i); AddChild(b.Root); _spare.Add(b); }
         foreach (var kind in Enum.GetValues<WhaleKind>()) _whales[kind] = NewWhale(kind);
     }
@@ -48,7 +51,9 @@ public partial class AnimalsView
             if (!LandLife.Lives(a.Kind)) continue;
             if (!_walkers.TryGetValue(a.Id, out var b))
             {
-                b = _spare.Find(s => s.Kind == a.Kind);
+                // The coat goes with the animal: it is the same one in the arms.
+                bool dressed = a.Kind is AnimalKind.Goat or AnimalKind.Hen;
+                b = _spare.Find(s => s.Kind == a.Kind && (!dressed || s.Coat == a.Id % 4));
                 if (b != null) _spare.Remove(b); else { b = Born(a.Kind, a.Id); AddChild(b.Root); }
                 _walkers[a.Id] = b;
                 b.Yaw = a.Id * 2.4f;
@@ -59,7 +64,9 @@ public partial class AnimalsView
             var v = a.Velocity.G();
             float speed = new Vector2(v.X, v.Z).Length();
             b.Idle += dt;
+            Wrap(b, a.State == AnimalState.Snared);
             if (a.Kind == AnimalKind.Goat) MoveGoat(w, a, b, v, speed, dt);
+            else if (a.Kind == AnimalKind.Hen) MoveHen(w, a, b, v, speed, dt);
             else if (a.Kind == AnimalKind.Boar) MoveBoar(w, a, b, v, speed, dt);
             else if (a.Kind == AnimalKind.Crab) MoveCrab(w, a, b, v, speed, dt);
             else MoveParrot(a, b, v, speed, dt);
@@ -80,16 +87,22 @@ public partial class AnimalsView
     {
         if (speed > 0.1f) b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(-v.X, -v.Z), Mathf.Min(1, dt * 5));
         else if (a.State == AnimalState.Come) { var to = w.Player.Ground.G() - a.Position.G(); b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(-to.X, -to.Z), Mathf.Min(1, dt * 3)); }
+        // Grazes, then looks up from time to time.
+        float hop = PoseGoat(b, speed, a.State == AnimalState.Graze && Mathf.PosMod(b.Idle, 9f) < 6.5f ? 1 : 0, dt);
+        b.Root.Transform = new Transform3D(Standing(w, b, a.Position.G(), 0.4f, dt) * new Basis(Vector3.Up, b.Yaw), a.Position.G() + Vector3.Up * hop);
+    }
+
+    /// <summary>down 0..1: how low the head goes to eat. Returns how high she bounds.</summary>
+    static float PoseGoat(Walker b, float speed, float down, float dt)
+    {
         b.Phase = (b.Phase + dt * (speed > 0.05f ? 2.5f + speed * 3.4f : 0)) % Mathf.Tau;
         float stride = Mathf.Min(0.75f, speed * 0.32f);
         bool gallop = speed > 2.5f;
         for (int i = 0; i < 4; i++) b.Legs[i].Rotation = new Vector3(Mathf.Sin(b.Phase + (gallop ? (i < 2 ? 0 : 2.4f) + i % 2 * 0.4f : i is 0 or 3 ? 0 : Mathf.Pi)) * stride, 0, 0);
-        // Grazes, then looks up from time to time.
-        bool eating = a.State == AnimalState.Graze && Mathf.PosMod(b.Idle, 9f) < 6.5f;
-        b.Bow = Mathf.Lerp(b.Bow, eating ? 1 : 0, Mathf.Min(1, dt * 2.5f));
+        bool eating = down > 0;
+        b.Bow = Mathf.Lerp(b.Bow, down, Mathf.Min(1, dt * 2.5f));
         b.Head!.Rotation = new Vector3(-b.Bow * 1.35f + (eating ? Mathf.Sin(b.Idle * 7) * 0.04f : Mathf.Sin(b.Phase * 2) * stride * 0.12f), eating ? Mathf.Sin(b.Idle * 0.7f) * 0.25f : Mathf.Sin(b.Idle * 0.5f) * 0.35f * (speed < 0.1f ? 1 : 0), 0);
-        float hop = gallop ? Mathf.Abs(Mathf.Sin(b.Phase)) * 0.10f : 0;
-        b.Root.Transform = new Transform3D(Standing(w, b, a.Position.G(), 0.4f, dt) * new Basis(Vector3.Up, b.Yaw), a.Position.G() + Vector3.Up * hop);
+        return gallop ? Mathf.Abs(Mathf.Sin(b.Phase)) * 0.10f : 0;
     }
 
     static StandardMaterial3D Fur(Color c) => new()
@@ -132,7 +145,7 @@ public partial class AnimalsView
             Mats.Part(head, Shapes.Tube([new(s * 0.055f, 0.33f, -0.17f), new(s * 0.13f, 0.32f, -0.15f), new(s * 0.19f, 0.28f, -0.16f)], [0.014f, 0.030f, 0.005f], 8, 4, (_, a) => 0.35f + 0.65f * Mathf.Abs(Mathf.Sin(a))), coat);
             Mats.Part(head, new SphereMesh { Radius = 0.013f, Height = 0.026f, RadialSegments = 8, Rings = 5 }, Mats.Std(new Color(0.05f, 0.035f, 0.02f), 0.1f), new Vector3(s * 0.066f, 0.315f, -0.255f));
         }
-        return new Walker { Kind = AnimalKind.Goat, Root = root, Legs = legs, Head = head };
+        return new Walker { Kind = AnimalKind.Goat, Coat = Mathf.PosMod(id, 4), Root = root, Legs = legs, Head = head };
     }
 
     // --- Crab -------------------------------------------------------------------------------------

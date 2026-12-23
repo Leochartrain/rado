@@ -245,7 +245,7 @@ public partial class RaftView : Node3D
                 foreach (var old in thing.Places[k].GetChildren()) old.QueueFree();
                 if (job.What is { } what) thing.Places[k].AddChild(Props.Working(f.Station, what, job.Done));
             }
-            if (!f.IsBed || now == null) continue;
+            if (!f.IsBed && f.Station != Station.Pasture || now == null) continue;
             float grown = Mathf.Clamp(1 - job.Left / World.Seconds(f.Station), 0, 1);
             thing.Places[k].Scale = new Vector3(0.55f + 0.45f * grown, 0.25f + 0.75f * grown, 0.55f + 0.45f * grown);
         }

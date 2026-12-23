@@ -3,12 +3,12 @@ using Rado.Sim.Sea;
 
 namespace Rado.Sim;
 
-public enum AnimalKind { Ray, Gull, Turtle, Whale, Goat, Crab, Parrot, Boar }
+public enum AnimalKind { Ray, Gull, Turtle, Whale, Goat, Crab, Parrot, Boar, Hen }
 
 /// <summary>They take turns passing by.</summary>
 public enum WhaleKind { Humpback, Sperm, Blue, Orca }
 
-public enum AnimalState { Swim, Leap, Circle, ToCrate, OnCrate, ToRaft, OnRaft, Away, Graze, Walk, Come, Flee, Fly, Warn, Charge, Dead }
+public enum AnimalState { Swim, Leap, Circle, ToCrate, OnCrate, ToRaft, OnRaft, Away, Graze, Walk, Come, Flee, Fly, Warn, Charge, Dead, Snared, Eat }
 
 public sealed class Animal
 {

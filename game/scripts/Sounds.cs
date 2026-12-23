@@ -87,6 +87,9 @@ public partial class Sounds : Node
         _bank["thud"] = Make(0.2, (t, _) => (Math.Sin(t * Math.Tau * (240 - 300 * t)) * 0.7 + Noise() * 0.6 * Math.Exp(-t * 90)) * Math.Exp(-t * 30) * 0.9);
         _bank["snort"] = Make(0.7, (t, _) => { double p = t % 0.35; s += (Noise() - s) * 0.30; return Math.Tanh((s * 1.7 + 0.6 * Math.Sin(t * Math.Tau * 74) * Math.Sin(t * Math.Tau * 31)) * Math.Sin(Math.PI * Math.Min(1, p / 0.27)) * 1.5) * 0.7; });
         _bank["squeal"] = Make(0.75, (t, _) => { double f = 620 + 420 * Math.Sin(Math.PI * Math.Min(1, t / 0.5)) + 60 * Math.Sin(t * 95); phase += f / Rate; return Math.Tanh(2.6 * Math.Sin(phase * Math.Tau) + 1.1 * Math.Sin(phase * Math.Tau * 2) + Noise() * 0.5) * Math.Sin(Math.PI * Math.Min(1, t / 0.75)) * 0.34; });
+        // A net through the air. A hen, in two or three words.
+        _bank["net"] = Make(0.4, (t, _) => { s += (Noise() - s) * (0.10 + 0.25 * Math.Sin(Math.PI * t / 0.4)); return s * Math.Sin(Math.PI * t / 0.4) * 1.5; });
+        _bank["cluck"] = Make(0.62, (t, _) => { double k = t % 0.21, on = t < 0.42 ? 0.075 : 0.16, f = t < 0.42 ? 430 - 900 * k : 520 + 500 * Math.Sin(Math.PI * Math.Min(1, k / on)); phase += f / Rate; return k > on ? 0 : Math.Tanh(2.2 * Math.Sin(phase * Math.Tau) + 1.4 * Math.Sin(phase * Math.Tau * 2) + 0.8 * Math.Sin(phase * Math.Tau * 3)) * Math.Sin(Math.PI * k / on) * 0.36; });
         _bank["hoof"] = Make(0.12, (t, _) => (Math.Sin(t * Math.Tau * (120 - 200 * t)) + Noise() * 0.35) * Math.Exp(-t * 42) * 0.9);
         _bank["parrot"] = Make(0.7, (t, _) =>
         {

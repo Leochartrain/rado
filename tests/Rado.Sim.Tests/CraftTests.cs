@@ -51,7 +51,7 @@ public class CraftTests
     {
         // From known recipes, sea and wrecks, every study material can be had without the recipe it opens.
         var known = Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).Count == 0).ToHashSet();
-        var have = new HashSet<Item> { Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre, Item.Gear, Item.Coconut, Item.Banana, Item.Milk, Item.Crab, Item.SharkMeat, Item.Jaw, Item.BoarMeat, Item.Leather };
+        var have = new HashSet<Item> { Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre, Item.Gear, Item.Coconut, Item.Banana, Item.Milk, Item.Crab, Item.SharkMeat, Item.Jaw, Item.BoarMeat, Item.Leather, Item.Egg };
         for (int k = 0; k < 12; k++)
         {
             foreach (var r in Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).All(have.Contains))) known.Add(r);
@@ -130,7 +130,7 @@ public class CraftTests
     [Fact]
     public void Cooked_food_is_worth_the_trouble_and_raw_fish_is_not()
     {
-        foreach (var (raw, made) in Recipes.Cooking) Assert.True(Recipes.Meal(made)!.Value.hunger > Recipes.Meal(raw)!.Value.hunger + 10);
+        foreach (var (raw, made) in Recipes.Cooking) Assert.True(Recipes.Meal(made)!.Value.hunger > (Recipes.Meal(raw)?.hunger ?? 0) + 10);
         var w = Rich(6, 1);
         w.Survival.Hunger = 10;
         Assert.True(w.Serve(Item.Fish));

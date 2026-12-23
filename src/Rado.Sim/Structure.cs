@@ -287,15 +287,20 @@ public sealed partial class Raft
         return level * Storey + Storey * Math.Clamp((along + Square.Half) / Square.Side, 0, 1) > y + 0.45f;
     }
 
-    /// <summary>Does a wall stop a body going from one point to the next, at this height?</summary>
-    public bool WallBetween(Vector2 from, Vector2 to, float y, float radius)
+    static bool Bars(Piece p, bool shut) => p is not Piece.Posts && (shut || p is not (Piece.Door or Piece.Gate));
+
+    /// <summary>For animals, which open no door: does this side of a square lead to more floor?</summary>
+    public bool CanPass(Square from, int side, int level) => IsFloor(new Square(from.Q + Square.Directions[side].Q, from.R + Square.Directions[side].R).ToLocal(), level) && !(Edges.TryGetValue(Edge.Of(from, side, level), out var p) && Bars(p, true));
+
+    /// <summary>Does a wall stop a body going from one point to the next, at this height? Doors are open, unless shut.</summary>
+    public bool WallBetween(Vector2 from, Vector2 to, float y, float radius, bool shut = false)
     {
         int level = Math.Clamp((int)MathF.Floor((y + 0.3f) / Storey), 0, MaxLevel);
         var square = Square.FromLocal(from.X, from.Y);
         var c = square.ToLocal();
         for (int s = 0; s < 4; s++)
         {
-            if (!Edges.TryGetValue(Edge.Of(square, s, level), out var p) || p is Piece.Door or Piece.Gate or Piece.Posts) continue;
+            if (!Edges.TryGetValue(Edge.Of(square, s, level), out var p) || !Bars(p, shut)) continue;
             float was = Vector2.Dot(from - c, Normal(s)), now = Vector2.Dot(to - c, Normal(s));
             if (now > was && now > Square.Half - radius) return true;
         }

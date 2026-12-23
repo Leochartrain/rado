@@ -51,12 +51,13 @@ public enum GameEventKind
     BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown, BottleFilled, NoBottle, Purified, TreeHit, TreeFelled, PotOpened, NoPot, GullOnCrops, GullAteCrop, Invigorated,
     HelmTaken, HelmLeft, Throttled, Stoked, FireboxFull, SteamOut,
     ArrowShot, ArrowStuck, NoArrow, BoarWarns, BoarCharges, BoarHit, BoarSlain, Gored,
+    NetThrown, Snared, NetTorn, Lifted, SetDown, NotHere, HerdFull, MilkReady, EggLaid, Watered, GrassFull,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkWounded, SharkSlain, SharkFlees, TileLost, PlayerBitten,
 }
 
 /// <summary>What the use key would act on: at most one of them.</summary>
 public readonly record struct Reach(Animal? Gull = null, Fixture? Fixture = null, Square? Net = null, ReefNode? Node = null, Debris? Debris = null, long? Cache = null,
-    Animal? Beast = null, Find? Find = null, IslandPlace Place = IslandPlace.None);
+    Animal? Beast = null, Find? Find = null, IslandPlace Place = IslandPlace.None, Kept? Kept = null);
 
 public readonly record struct GameEvent(GameEventKind Kind, Item? Item = null, int Count = 0, Recipe? Recipe = null);
 
@@ -129,6 +130,11 @@ public sealed class World
     public Shark Shark { get; }
     public Fishing Fishing { get; }
     public Archery Archery { get; }
+    /// <summary>The animals of the raft.</summary>
+    public Herd Herd { get; }
+    /// <summary>With an animal in the arms, no tool can be used.</summary>
+    public bool HandsFull => Herd.Arms != null;
+    internal int NewId() => _nextId++;
     public Goals Goals { get; }
     readonly HashSet<Item> _studied = [];
     /// <summary>Carried or worn.</summary>
@@ -178,7 +184,7 @@ public sealed class World
     public World(int seed, float startHour = 8f)
     {
         (Fauna, Player, Shark, Fishing, Inventory) = (new Fauna(this), new PlayerBody(this), new Shark(this), new Fishing(this), Bag(() => Wears(Item.Backpack)));
-        (Hook, Archery) = (new Hook(this), new Archery(this));
+        (Hook, Archery, Herd) = (new Hook(this), new Archery(this), new Herd(this));
         Goals = new Goals(this);
         _startHour = startHour;
         Waves.Amplitude = Weather.Look.Amplitude;
@@ -227,6 +233,7 @@ public sealed class World
         Shark.Step(Dt);
         Fauna.Step(Dt, _rng, Player.OnRaft);
         LandLife.Step(Dt, _rng);
+        Herd.Step(Dt, _rng);
         StepWork(intents.Work);
         Island.Burning = MathF.Max(0, Island.Burning - Dt);
         Fishing.Step(Dt);
@@ -255,7 +262,7 @@ public sealed class World
         Sea = new(Sea.Home.Centre, Sea.Home.Turn, Sea.Home.Seed, Sea.Home.Kind, [.. _sighted], [.. _visited], [.. _emptied], Course),
         Goals = [.. Goals.Done.Order()],
         WindAngle = Wind.Angle, WindTarget = Wind.Target, ReefSalt = _reefSalt, ReefTaken = [.. Reef.Taken.Select(t => new SaveData.TakenData(t.Key, t.Value.X, t.Value.Y))], Gathered = Reef.Gathered,
-        Raft = Raft.Save(),
+        Raft = Raft.Save(), Herd = Herd.Save(),
         Hook = Hook.Save(),
         Debris = [.. Debris.Select(d => new SaveData.DebrisData(d.Id, d.Kind, d.Position, d.Velocity, d.Yaw, d.YawRate, d.Hooked, d.Depth, d.Rise, d.Content, d.Shark))],
     };
@@ -270,7 +277,7 @@ public sealed class World
         Time = s.Time;
         Fainted = s.Fainted;
         (Fauna, Player, Shark, Fishing, Inventory) = (new Fauna(this), new PlayerBody(this), new Shark(this), new Fishing(this), Bag(() => Wears(Item.Backpack)));
-        (Hook, Archery) = (new Hook(this), new Archery(this));
+        (Hook, Archery, Herd) = (new Hook(this), new Archery(this), new Herd(this));
         Goals = new Goals(this);
         (Weather.Now, Weather.Next, Weather.Left, Weather.Look) = (s.Weather.Now, s.Weather.Next, s.Weather.Left, s.Weather.Look);
         Waves.Amplitude = Weather.Look.Amplitude;
@@ -303,6 +310,7 @@ public sealed class World
         Worn.Load(s.Worn);
         Inventory.Hand = s.Hand;
         Raft.Load(s.Raft);
+        Herd.Load(s.Herd);
         Hook.Load(s.Hook);
         Debris.AddRange(s.Debris.Select(d => new Debris
         {
@@ -629,6 +637,8 @@ public sealed class World
         DebrisKind.Plank => (Item.Plank, 2), DebrisKind.Plastic => (Item.Plastic, 2), DebrisKind.Leaf => (Item.Leaf, 2), _ => null,
     };
 
+    bool Lucky => Survival.Perk == Perk.Lucky;
+
     /// <summary>What a floating thing gives. Barrels are opened.</summary>
     List<Pile> Loot(DebrisKind thing)
     {
@@ -637,7 +647,7 @@ public sealed class World
         Events.Enqueue(new(sunk ? GameEventKind.BarrelOpened : GameEventKind.CrateOpened));
         Item[] loot = sunk ? [Item.Scrap, Item.Scrap, Item.Scrap, Item.MetalOre, Item.CopperOre, Item.Glass, Item.Water]
             : [Item.Scrap, Item.Scrap, Item.Plank, Item.Plastic, Item.Leaf, Item.Potato, Item.Beet, Item.Water];
-        int n = _rng.Int(4, 7);
+        int n = _rng.Int(4, 7) + (Lucky ? 3 : 0);
         var found = Enumerable.Range(0, n).Select(i => i == 0 && !sunk ? Item.Potato : loot[_rng.Int(0, loot.Length)]).ToList();
         return [.. found.GroupBy(i => i).Select(g => new Pile(g.Key, g.Count()))];
     }
@@ -844,7 +854,7 @@ public sealed class World
         }
     }
 
-    public static float Seconds(Station s) => s switch { Station.Grill => 25f, Station.Purifier => 30f, Station.Planter or Station.Plot => 260f, _ => 40f };
+    public static float Seconds(Station s) => s switch { Station.Grill => 25f, Station.Purifier => 30f, Station.Planter or Station.Plot => 260f, Station.Pasture => 100f, _ => 40f };
     const int Harvest = 3;
 
     void StepStations()
@@ -858,9 +868,10 @@ public sealed class World
                 if (!job.Busy) continue;
                 // Rain waters the vegetables.
                 job.Left -= Dt * (tile.IsBed ? 1 + Weather.Look.Rain : 1);
-                if (job.Left <= 0) Events.Enqueue(new(tile.Station switch { Station.Grill or Station.Pot => GameEventKind.Cooked, Station.Planter or Station.Plot => GameEventKind.Grown, Station.Purifier => GameEventKind.Purified, _ => GameEventKind.MeltDone }));
+                if (job.Left <= 0 && tile.Station != Station.Pasture) Events.Enqueue(new(tile.Station switch { Station.Grill or Station.Pot => GameEventKind.Cooked, Station.Planter or Station.Plot => GameEventKind.Grown, Station.Purifier => GameEventKind.Purified, _ => GameEventKind.MeltDone }));
             }
             if (tile.Station == Station.Engine) Burn(tile);
+            if (tile.Station == Station.Pasture && Weather.Look.Rain > 0.3f && !Raft.IsSheltered(tile)) Sow(tile);
             if (tile.Station != Station.SolarStill || tile.StillWater >= 3f) continue;
             bool wasReady = tile.StillWater >= 1f;
             tile.StillWater = MathF.Min(3f, tile.StillWater + Dt * still);
@@ -893,6 +904,25 @@ public sealed class World
         free.Start(raw, Seconds(tile.Station));
         if (Feeds(tile.Station) == Item.Water) Give(Item.Bottle, 1);
         Events.Enqueue(new(tile.Station switch { Station.Grill or Station.Purifier => GameEventKind.CookStarted, Station.Planter or Station.Plot => GameEventKind.Planted, _ => GameEventKind.MeltStarted }));
+        return true;
+    }
+
+    /// <summary>Wet earth: grass comes up wherever it was bare.</summary>
+    static bool Sow(Fixture tray)
+    {
+        bool any = false;
+        foreach (var patch in tray.Jobs) if (patch.What == null) { patch.Start(Item.Leaf, Seconds(Station.Pasture)); any = true; }
+        return any;
+    }
+
+    /// <summary>One bottle of fresh water does for the whole tray.</summary>
+    bool WaterGrass(Fixture tray)
+    {
+        if (tray.Jobs.All(j => j.What != null)) { Events.Enqueue(new(GameEventKind.GrassFull)); return false; }
+        if (!Pay([(Item.Water, 1)])) return false;
+        if (!Free) Give(Item.Bottle, 1);
+        Sow(tray);
+        Events.Enqueue(new(GameEventKind.Watered));
         return true;
     }
 
@@ -973,7 +1003,7 @@ public sealed class World
     /// <summary>A stroke toward where the player looks.</summary>
     public bool Paddle(Vector2 view)
     {
-        if (!HasPaddle || !Player.Aboard || StrikeCooldown > 0 || view.LengthSquared() < 1e-6f) return false;
+        if (!HasPaddle || !Player.Aboard || HandsFull || StrikeCooldown > 0 || view.LengthSquared() < 1e-6f) return false;
         StrikeCooldown = 0.9f;
         _beached = 0; // pushed off
         Raft.Paddle(Vector2.Normalize(view));
@@ -983,14 +1013,17 @@ public sealed class World
 
     // --- What the player can use from where they stand -----------------------------------------
 
-    static readonly HashSet<Station> Usable = [Station.Purifier, Station.SolarStill, Station.Sail, Station.Anchor, Station.Helm, Station.Engine, Station.Smelter, Station.Desk, Station.Grill, Station.Planter, Station.Plot, Station.Pot, Station.Hammock, Station.Bed, Station.Crate, Station.Chest, Station.Trunk];
+    static readonly HashSet<Station> Usable = [Station.Purifier, Station.SolarStill, Station.Sail, Station.Anchor, Station.Helm, Station.Engine, Station.Smelter, Station.Desk, Station.Grill, Station.Planter, Station.Plot, Station.Pot, Station.Hammock, Station.Bed, Station.Crate, Station.Chest, Station.Trunk, Station.Pasture];
 
     /// <summary>Closest usable thing: a gull on deck, a station, something on the bottom or something floating.</summary>
     public Reach InReach()
     {
+        if (HandsFull) return default;
         if (Player.Ashore) return OnLand();
         if (!Player.Swimming)
         {
+            var (eyes, look) = Gaze;
+            if (Herd.Seen(eyes, look) is var (kept, far) && !(Raft.Seen(eyes, look, Herd.Reach) is var (_, before) && before < far)) return new(Kept: kept);
             var gull = Fauna.Animals.Where(a => a is { Kind: AnimalKind.Gull, State: AnimalState.OnRaft, Tame: false })
                 .FirstOrDefault(a => Vector3.Distance(a.Perch, Player.Feet) < 1.9f);
             // The closer of the two: a bird across the deck must not take the key from the sail at hand.
@@ -1009,12 +1042,21 @@ public sealed class World
             .Where(x => x.dist < (Player.Swimming ? GrabReach : ScoopReach)).OrderBy(x => x.dist).FirstOrDefault().d);
     }
 
+    /// <summary>From where and which way someone on board looks, in the frame of the raft.</summary>
+    (Vector3 eyes, Vector3 look) Gaze
+    {
+        get
+        {
+            float level = MathF.Sqrt(1 - _lookY * _lookY);
+            return (Player.Feet + Vector3.UnitY * PlayerBody.EyeHeight, Vector3.Transform(new Vector3(_view.X * level, _lookY, _view.Y * level), Quaternion.Inverse(Raft.Rotation)));
+        }
+    }
+
     /// <summary>The thing on board that the eyes meet, if it is of use; otherwise the nearest one, roughly in front.</summary>
     Fixture? AtHand()
     {
-        var level = MathF.Sqrt(1 - _lookY * _lookY);
-        var look = Vector3.Transform(new Vector3(_view.X * level, _lookY, _view.Y * level), Quaternion.Inverse(Raft.Rotation));
-        if (Raft.Seen(Player.Feet + Vector3.UnitY * PlayerBody.EyeHeight, look, 2.7f) is var (seen, _) && Usable.Contains(seen.Station)) return seen;
+        var (eyes, look) = Gaze;
+        if (Raft.Seen(eyes, look, 2.7f) is var (seen, _) && Usable.Contains(seen.Station)) return seen;
         var way = Vector2.Normalize(new Vector2(look.X, look.Z));
         Fixture? best = null;
         float least = 1.2f;
@@ -1053,7 +1095,8 @@ public sealed class World
         else if (Island.Digs < Island.DigsNeeded) Try(Island.Treasure, 1.8f, () => new(Place: IslandPlace.Treasure));
         foreach (var f in Island.Finds) if (Island.IsThere(f.Id, Time)) Try(f.Position, GrabReach, () => new(Find: f));
         foreach (var a in Fauna.Animals)
-            if (a.Kind == AnimalKind.Goat && a.Angle <= 0 && LandLife.GoatFood != null) Try(a.Position, LandLife.FeedReach, () => new(Beast: a));
+            if (LandLife.WillEat(a)) Try(a.Position, LandLife.FeedReach, () => new(Beast: a));
+            else if (Herd.Lets(a)) Try(a.Position, 2, () => new(Beast: a));
             else if (a is { Kind: AnimalKind.Boar, State: AnimalState.Dead }) Try(a.Position, LandLife.CarveReach, () => new(Beast: a));
             else if (a.Kind == AnimalKind.Crab && a.State != AnimalState.Away) Try(a.Position, LandLife.GrabReach, () => new(Beast: a));
         foreach (var d in Debris) if (!d.Hooked) Try(d.Position, GrabReach, () => new(Debris: d));
@@ -1079,7 +1122,7 @@ public sealed class World
         Events.Enqueue(new(GameEventKind.CacheOpened));
         Give(Item.Gear, _rng.Unit() < 0.35f ? 2 : 1);
         Item[] loot = [Item.Scrap, Item.Scrap, Item.Nail, Item.Rope, Item.Glass, Item.Glass, Item.MetalIngot, Item.CopperIngot, Item.Water];
-        int n = _rng.Int(3, 6);
+        int n = _rng.Int(3, 6) + (Lucky ? 3 : 0);
         for (int k = 0; k < n; k++) Give(loot[_rng.Int(0, loot.Length)], _rng.Int(1, 3));
     }
 
@@ -1092,6 +1135,8 @@ public sealed class World
         if (r.Place == IslandPlace.Treasure) return HasPaddle ? 0.9f : 0;
         if (r.Debris is { Kind: DebrisKind.SunkBarrel }) return 0.8f;
         if (r.Debris is { Kind: DebrisKind.Carcass } || r.Beast is { State: AnimalState.Dead }) return 2.2f;
+        if (r.Kept is { } kept) return kept.Milky ? 1.5f : 0.8f;
+        if (r.Beast is { } beast && Herd.Lets(beast) && !LandLife.WillEat(beast)) return 0.8f;
         return (r.Node?.Item ?? r.Find?.Item) switch
         {
             Item.MetalOre or Item.CopperOre => 1.8f, Item.Stone => 1.1f, Item.Scrap => 1.0f, Item.Clay => 0.8f, Item.Sand => 0.6f, _ => 0,
@@ -1101,20 +1146,24 @@ public sealed class World
     /// <summary>How far the work in hand has come, 0..1. Not saved: letting go starts it over, and so does loading.</summary>
     public float Work { get; private set; }
     Reach _workOn;
+    /// <summary>Just milked: the key must come up before she is lifted.</summary>
+    Kept? _spent;
 
     void StepWork(bool held)
     {
         var r = held ? InReach() : default;
-        float need = held ? WorkFor(r) : 0;
+        if (!held) _spent = null;
+        float need = held && (r.Kept == null || r.Kept != _spent) ? WorkFor(r) : 0;
         if (need <= 0 || r != _workOn) Work = 0;
         _workOn = r;
         if (need <= 0 || (Work += Dt / need * (Survival.Perk == Perk.Strong ? 1.8f : 1)) < 1) return;
         Work = 0;
+        _spent = r.Kept;
         Use();
     }
 
     /// <summary>The use key goes down: acts at once, except on what must be worked on by holding it.</summary>
-    public bool Touch() => LetGo() || WorkFor(InReach()) <= 0 && Use();
+    public bool Touch() => LetGo() || Herd.SetDown(_view) || !HandsFull && WorkFor(InReach()) <= 0 && Use();
 
     /// <summary>Where the thing in reach is, for whoever wants to point at it.</summary>
     public Vector3? PlaceOf(Reach r)
@@ -1123,7 +1172,8 @@ public sealed class World
         if (r.Gull is { } gull) return Raft.LocalToWorld(Up(gull.Perch, 0.4f));
         if (r.Fixture is { } f) return Raft.LocalToWorld(Up(f.At, Math.Clamp(f.Bulk.High * 0.75f, 0.35f, 1.2f)));
         if (r.Net is { } net) return Raft.LocalToWorld(Up(Raft.Middle(new(net, 0)), -0.1f));
-        if (r.Beast is { } beast) return Up(beast.Position, beast.Kind switch { AnimalKind.Goat => 0.9f, AnimalKind.Boar => 0.4f, _ => 0.2f });
+        if (r.Kept is { } kept) return Raft.LocalToWorld(Up(kept.At, kept.Kind == AnimalKind.Goat ? 0.9f : 0.4f));
+        if (r.Beast is { } beast) return Up(beast.Position, beast.Kind switch { AnimalKind.Goat => 0.9f, AnimalKind.Hen => 0.4f, AnimalKind.Boar => 0.4f, _ => 0.2f });
         if (r.Node is { } node) return Up(node.Position, 0.15f);
         if (r.Find is { } find) return Up(find.Position, 0.15f);
         if (r.Debris is { } d) return d.Position;
@@ -1144,7 +1194,8 @@ public sealed class World
     {
         var r = InReach();
         if (r.Gull != null) return Fauna.Feed(r.Gull);
-        if (r.Beast is { } beast) return beast.Kind switch { AnimalKind.Goat => LandLife.Feed(beast), AnimalKind.Boar => LandLife.Carve(beast), _ => LandLife.Catch(beast, _rng) };
+        if (r.Kept is { } kept) return Herd.Touch(kept);
+        if (r.Beast is { } beast) return beast.Kind switch { AnimalKind.Goat when LandLife.WillEat(beast) => LandLife.Feed(beast), AnimalKind.Goat or AnimalKind.Hen => Herd.Lift(beast), AnimalKind.Boar => LandLife.Carve(beast), _ => LandLife.Catch(beast, _rng) };
         if (r.Place != IslandPlace.None) return UsePlace(r.Place);
         if (r.Find is { } find)
         {
@@ -1267,6 +1318,7 @@ public sealed class World
             case Station.Hammock or Station.Bed: return Sleep();
             case Station.Desk: Events.Enqueue(new(GameEventKind.DeskOpened)); return true;
             case Station.Engine: return Stoke(tile);
+            case Station.Pasture: return WaterGrass(tile);
             case Station.Helm: Wheel = tile; Events.Enqueue(new(GameEventKind.HelmTaken)); return true;
             case Station.Crate or Station.Chest or Station.Trunk: Events.Enqueue(new(GameEventKind.ChestUsed)); return true;
             default:
@@ -1312,7 +1364,7 @@ public sealed class World
     public bool Strike(Vector3 look, bool spear)
     {
         var weapon = spear ? Spear : null;
-        if (StrikeCooldown > 0 || spear && weapon == null) return false;
+        if (StrikeCooldown > 0 || HandsFull || spear && weapon == null) return false;
         StrikeCooldown = 0.65f;
         if (Blow(look, Items.Bite(weapon)))
         {
@@ -1329,7 +1381,7 @@ public sealed class World
     /// <summary>A stroke of the axe in hand. Each one brings down some wood, the last one the whole tree. It will do against a shark too.</summary>
     public bool Chop(Vector3 look)
     {
-        if (Axe is not { } axe || StrikeCooldown > 0) return false;
+        if (Axe is not { } axe || StrikeCooldown > 0 || HandsFull) return false;
         StrikeCooldown = 0.62f;
         if (TreeAhead(look) is not { } tree)
         {
@@ -1464,6 +1516,7 @@ public sealed class World
         Survival.Hunger = MathF.Max(Survival.Hunger, 35);
         Survival.Health = MathF.Max(Survival.Health, 60);
         Survival.Breath = 100;
+        Herd.Rescue();
         Player.PutOnDeck(Vector2.Zero);
         foreach (var item in new[] { Item.Plank, Item.Plastic, Item.Leaf, Item.Rope })
         {
@@ -1545,15 +1598,28 @@ public sealed class World
     }
 
     /// <summary>A boar this far in front of someone ashore, at this moment of its life.</summary>
-    public Animal StageBoar(Vector2 look, float away, AnimalState state = AnimalState.Graze)
+    public Animal StageBoar(Vector2 look, float away, AnimalState state = AnimalState.Graze) => StageBeast(AnimalKind.Boar, look, away, state);
+    /// <summary>The same with any of them.</summary>
+    public Animal StageBeast(AnimalKind kind, Vector2 look, float away, AnimalState state)
     {
         LandLife.Step(0, _rng);
         var at = Flat(Player.Ground) + Vector2.Normalize(look) * away;
-        var a = new Animal { Id = 9001, Kind = AnimalKind.Boar, State = state, Timer = 30, Position = new(at.X, Island.HeightAt(at.X, at.Y), at.Y) };
-        Fauna.Animals.RemoveAll(b => b.Kind == AnimalKind.Boar);
+        var a = new Animal { Id = 9001, Kind = kind, State = state, Timer = 30, Position = new(at.X, Island.HeightAt(at.X, at.Y), at.Y) };
+        Fauna.Animals.RemoveAll(b => b.Kind == kind);
         Fauna.Animals.Add(a);
         return a;
     }
+
+    /// <summary>Two goats and three hens around a tray of grass, one of them ready to be milked, and eggs.</summary>
+    public void StageHerd(Vector3 at, bool hungry)
+    {
+        foreach (var tray in Raft.All(Station.Pasture)) Sow(tray);
+        foreach (var patch in Raft.All(Station.Pasture).SelectMany(t => t.Jobs)) patch.Left = 0;
+        foreach (var (kind, x, z) in new[] { (AnimalKind.Goat, 0f, 0f), (AnimalKind.Goat, 1.1f, 0.5f), (AnimalKind.Hen, -0.6f, 0.7f), (AnimalKind.Hen, 0.5f, 1.2f), (AnimalKind.Hen, -0.9f, -0.5f) })
+            Herd.Stage(kind, at + new Vector3(x, 0, z), hungry ? 0 : 200, kind == AnimalKind.Goat && x == 0 ? 0 : 60);
+        Herd.Eggs.AddRange([at + new Vector3(-0.2f, 0, 1.1f), at + new Vector3(0.1f, 0, 1.25f)]);
+    }
+    public void StageArms(AnimalKind kind) => Herd.StageArms(kind);
 
     public void StageFire() => Island.Burning = FireMost;
 

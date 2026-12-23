@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Rado.Sim;
 
-/// <summary>An arrow in the air, or stuck somewhere until it is picked up.</summary>
+/// <summary>An arrow or a net in the air, or lying somewhere until it is picked up.</summary>
 public sealed class Arrow
 {
     public required int Id { get; init; }
@@ -19,6 +19,7 @@ public sealed class Arrow
 
 /// <summary>
 /// The bow: drawn further, it shoots harder. An arrow falls like a stone, wounds a boar or a shark, or sticks where it lands and can be picked up by walking to it.
+/// A net thrown by hand flies less far, and closes on the first animal it falls on.
 /// Not saved, like the fishing line: what lies around when the game closes is lost.
 /// </summary>
 public sealed class Archery(World world)
@@ -35,16 +36,31 @@ public sealed class Archery(World world)
     /// <summary>draw 0..1: how far the string was pulled. Hardly at all: it is let down again.</summary>
     public bool Shoot(Vector3 look, float draw)
     {
-        if (world.Inventory.InHand is not { Empty: false, Item: Item.Bow } || world.Player.Swimming || draw < 0.12f) return false;
+        if (world.Inventory.InHand is not { Empty: false, Item: Item.Bow } || world.Player.Swimming || world.HandsFull || draw < 0.12f) return false;
         if (Nocked is not { } kind) { world.Events.Enqueue(new(GameEventKind.NoArrow)); return false; }
         if (!world.Free) world.Inventory.TryTake([(kind, 1)]);
-        look = Vector3.Normalize(look);
-        var carry = world.Player.Carried ? new Vector3(world.Raft.Velocity.X, 0, world.Raft.Velocity.Y) : Vector3.Zero;
-        Arrows.Add(new() { Id = _next++, Kind = kind, Position = world.Player.Eyes + look * 0.4f, Velocity = look * float.Lerp(Slow, Fast, MathF.Min(1, draw)) + carry, Way = look });
-        if (Arrows.Count > Most) Arrows.RemoveAt(0);
+        Send(kind, look, float.Lerp(Slow, Fast, MathF.Min(1, draw)));
         world.Events.Enqueue(new(GameEventKind.ArrowShot));
         world.WearOut(Item.Bow);
         return true;
+    }
+
+    /// <summary>The net in hand, thrown. swing 0..1: how hard.</summary>
+    public bool Cast(Vector3 look, float swing)
+    {
+        if (world.Inventory.InHand is not { Empty: false, Item: Item.CatchNet } || world.Player.Swimming || world.HandsFull) return false;
+        if (!world.Free) world.Inventory.TakeAt(world.Inventory.Hand, 1);
+        Send(Item.CatchNet, look, float.Lerp(5, 14, Math.Clamp(swing, 0, 1)));
+        world.Events.Enqueue(new(GameEventKind.NetThrown));
+        return true;
+    }
+
+    void Send(Item kind, Vector3 look, float speed)
+    {
+        look = Vector3.Normalize(look);
+        var carry = world.Player.Carried ? new Vector3(world.Raft.Velocity.X, 0, world.Raft.Velocity.Y) : Vector3.Zero;
+        Arrows.Add(new() { Id = _next++, Kind = kind, Position = world.Player.Eyes + look * 0.4f, Velocity = look * speed + carry, Way = look });
+        if (Arrows.Count > Most) Arrows.RemoveAt(0);
     }
 
     internal void Step(float dt)
@@ -76,10 +92,12 @@ public sealed class Archery(World world)
         var to = from + a.Velocity * dt;
         a.Way = Vector3.Normalize(a.Velocity);
         a.Position = to;
+        bool net = a.Kind == Item.CatchNet;
+        if (net && world.LandLife.Snare(from, to)) return false;
         // It strikes as hard as it flies.
         int bite = world.Might(Math.Max(1, (int)MathF.Round(Items.Bite(a.Kind) * Math.Clamp(a.Velocity.Length() / Fast + 0.25f, 0.4f, 1))));
-        if (world.Shark.Pierced(from, to, bite)) return false;
-        if (world.LandLife.Pierced(from, to, bite) is { } boar) { boar.Shafts.Add(a.Kind); return false; }
+        if (!net && world.Shark.Pierced(from, to, bite)) return false;
+        if (!net && world.LandLife.Pierced(from, to, bite) is { } boar) { boar.Shafts.Add(a.Kind); return false; }
         if (Hit(from, to) is { } at) { (a.Position, a.Stuck, a.Age) = (at, true, 0); world.Events.Enqueue(new(GameEventKind.ArrowStuck)); return true; }
         if (Deck(from, to) is { } on)
         {

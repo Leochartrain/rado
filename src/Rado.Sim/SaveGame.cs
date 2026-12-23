@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 18;
+    public const int CurrentVersion = 19;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -61,6 +61,8 @@ public sealed record SaveData
     public required List<Pile?> Worn { get; init; }
     public required int Hand { get; init; }
     public required RaftData Raft { get; init; }
+    // Version 19: animals on board.
+    public required HerdData Herd { get; init; }
     public required HookData Hook { get; init; }
     public required List<DebrisData> Debris { get; init; }
 
@@ -82,6 +84,8 @@ public sealed record SaveData
     public sealed record WeatherData(WeatherKind Now, WeatherKind Next, float Left, WeatherLook Look);
     public sealed record AnimalData(int Id, AnimalKind Kind, AnimalState State, Vector3 Position, Vector3 Velocity, float Angle,
         float Timer, int? Crate, Vector3 Perch, int Fed, Vector3? Goal, WhaleKind Whale, int Wounds);
+    public sealed record HerdData(List<KeptData> All, KeptData? Arms, List<Vector3> Eggs);
+    public sealed record KeptData(int Id, AnimalKind Kind, int Coat, Vector3 At, Vector2 Velocity, AnimalState State, float Timer, Vector2 Goal, float Fed, float? Due);
     public sealed record HookData(HookState State, Vector3 Position, Vector3 Velocity, List<int> Caught, bool Reinforced);
     public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth, float Rise, List<Pile>? Content, SharkKind? Shark = null);
 
@@ -318,6 +322,7 @@ public sealed record SaveData
             save["Raft"]!["Throttle"] = 0;
             foreach (var f in save["Raft"]!["Fixtures"]!.AsArray()) f!["Fuel"] = 0f;
         },
+        [18] = save => save["Herd"] = new JsonObject { ["All"] = new JsonArray(), ["Arms"] = null, ["Eggs"] = new JsonArray() },
         [17] = save => { foreach (var a in save["Animals"]!.AsArray()) a!["Wounds"] = 0; },
     };
 
@@ -344,7 +349,7 @@ public sealed record SaveData
                 node["Version"] = version + 1;
             }
             var data = node.Deserialize<SaveData>(Options) ?? throw new SaveException("empty");
-            if (data.Raft?.Tiles is null or { Count: 0 } || data.Raft.Pieces is null || data.Raft.Fixtures is null || data.ReefTaken is null || data.Hook is null || data.Debris is null || data.Bag is null || data.Worn is null || data.Weather is null || data.Animals is null
+            if (data.Raft?.Tiles is null or { Count: 0 } || data.Raft.Pieces is null || data.Raft.Fixtures is null || data.Herd?.All is null || data.Herd.Eggs is null || data.ReefTaken is null || data.Hook is null || data.Debris is null || data.Bag is null || data.Worn is null || data.Weather is null || data.Animals is null
                 || data.Player is null || data.Island?.Taken is null || data.Sea?.Sighted is null || data.Sea.Visited is null || data.Sea.Emptied is null || data.Shark is null || data.Raft.Tiles.All(t => t is not { Q: 0, R: 0, Level: 0 }))
                 throw new SaveException("missing part");
             return data;

@@ -59,8 +59,16 @@ public partial class Main
         if (_args.ContainsKey("gear")) { _world.StageRiches(40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass, Recipe.Spyglass }) _world.Craft(r); foreach (var i in new[] { Item.Flippers, Item.AirFlask, Item.DiveLamp }) _world.Worn.Add(i); }
         if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, ArgF("up", 1.5f), -13), new N.Vector3(2.4f, 0, 0.1f), Enum.TryParse<WhaleKind>(_args["whale"], out var big) ? big : default);
         if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
-        // --boar=Warn[:metres]: one of them in front of whoever stands on the island.
-        if (_args.TryGetValue("boar", out var mood)) GetTree().CreateTimer(ArgF("at", 3) - ArgF("since", 0.4f)).Timeout += () => { var m = mood.Split(':'); var way = -_cam.GlobalBasis.Z; var one = _world.StageBoar(new(way.X, way.Z), m.Length > 1 ? m[1].ToFloat() : 3, Enum.Parse<AnimalState>(m[0])); if (one.State == AnimalState.Charge) one.Timer = 2; };
+        // --near=Boar:Warn:3: one of them so many metres in front of whoever stands on the island.
+        if (_args.TryGetValue("near", out var mood)) GetTree().CreateTimer(ArgF("at", 3) - ArgF("since", 0.4f)).Timeout += () =>
+        {
+            var m = mood.Split(':');
+            var way = -_cam.GlobalBasis.Z;
+            var one = _world.StageBeast(Enum.Parse<AnimalKind>(m[0]), new(way.X, way.Z), m[2].ToFloat(), Enum.Parse<AnimalState>(m[1]));
+            if (one.State == AnimalState.Charge) one.Timer = 2;
+        };
+        // --arms=Goat: one of them carried.
+        if (_args.TryGetValue("arms", out var carried)) _world.StageArms(Enum.Parse<AnimalKind>(carried));
         if (_args.TryGetValue("portrait", out var who)) GetTree().CreateTimer(ArgF("at", 3) - 0.35).Timeout += () => _world.StagePortrait(Enum.Parse<SharkKind>(who), (_cam.GlobalTransform * (_args.ContainsKey("below") ? new Vector3(-0.5f, -0.5f, -2.6f) : new Vector3(-0.6f, 0.1f, -3.4f))).S(), (_cam.GlobalBasis * (_args.ContainsKey("face") ? new Vector3(0.45f, -0.25f, 0.86f) : new Vector3(0.94f, 0, 0.34f))).S());
         if (_args.ContainsKey("shark")) _world.StageShark(Enum.TryParse<SharkKind>(_args["shark"], out var sort) ? sort : default);
         if (_args.TryGetValue("slain", out var slain)) _world.StageSlain(Enum.TryParse<SharkKind>(slain, out var dead) ? dead : default);
@@ -548,6 +556,25 @@ public partial class Main
         Check("a hint shows the palm to fell", Hint() == T("hint.chop", T("tree.palm")));
         Click(MouseButton.Left, true); await Wait(2.4); Click(MouseButton.Left, false);
         Check("holding the click fells it", isle.IsFelled(palm));
+
+        // An animal: the net, then the arms. Nothing else to pick up around.
+        for (int angle = 0; angle < 360 && (angle == 0 || isle.Finds.Any(f => N.Vector3.Distance(f.Position, player.Ground) < 4)); angle += 15) _world.StageIsland(angle, 4);
+        // The bar is full by now: they take the place of the axe.
+        bag.Add(Item.CatchNet, 2);
+        Inventory.Move(bag, Enumerable.Range(0, bag.Size).First(s => bag.At(s) is { Item: Item.CatchNet, Empty: false }), bag, bag.Hand, 2);
+        await Take(Item.CatchNet);
+        _pitch = -0.1f;
+        int nets = bag[Item.CatchNet];
+        Click(MouseButton.Left, true); await Wait(0.5); Click(MouseButton.Left, false); await Wait(0.1);
+        Check("the net: holding and releasing throws it", bag[Item.CatchNet] == nets - 1 && _world.Archery.Arrows.Any(a => a.Kind == Item.CatchNet));
+        var ahead = -_cam.GlobalBasis.Z;
+        _world.StageBeast(AnimalKind.Goat, new(ahead.X, ahead.Z), 1.5f, AnimalState.Snared);
+        _pitch = -0.7f; await Wait(0.2);
+        Check("a hint shows the goat in the net", Hint() == T("herd.lift", T("beast.Goat")));
+        Hold(Key.E, true); await Wait(1.2); Hold(Key.E, false); await Wait(0.1);
+        Check("holding [E] takes it in the arms", _world.Herd.Arms != null && _lap.Visible && BareHands);
+        await Tap(Key.E); await Wait(0.1);
+        Check("[E] sets it down", _world.Herd.Arms == null && !_lap.Visible);
         player.PutOnDeck(default);
         await Wait(0.3);
 
