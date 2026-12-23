@@ -32,6 +32,9 @@ public partial class IslandsView : Node3D
             busy |= !v.Sync(w, cam, time, now, busy);
     }
 
+    /// <summary>An axe has bitten into a trunk of the nearest island.</summary>
+    public void Shake(long isle, int tree) { if (_views.TryGetValue(isle, out var v)) v.Shake(tree); }
+
     /// <summary>One island of each kind, too small to be seen, drawn for a few frames when the game starts: the first real one then comes without a hitch.</summary>
     void Rehearse(Vector3 cam)
     {

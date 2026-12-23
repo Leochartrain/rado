@@ -500,6 +500,7 @@ public partial class Hud
     {
         Item.Spear => Slanted(new SpearModel(), 2.6f), Item.IronSpear => Slanted(new SpearModel { Iron = true }, 2.6f), Item.Paddle => Slanted(new PaddleModel(), 1.7f), Item.Rod => Slanted(Props.Tool(Recipe.Rod), 2.8f),
         Item.Hook => new HookModel(), Item.IronHook => new HookModel { Bright = true }, Item.Hammer => new HammerModel(),
+        Item.Axe => Slanted(new AxeModel(), 1.25f, 90), Item.IronAxe => Slanted(new AxeModel { Iron = true }, 1.25f, 62),
         Item.Compass => Facing(Props.Tool(Recipe.Compass)), Item.Spyglass => Slanted(Props.Tool(Recipe.Spyglass), 1.5f),
         Item.Backpack => Props.Tool(Recipe.Backpack), Item.Flippers => Props.Tool(Recipe.Flippers), Item.AirFlask => Props.Tool(Recipe.AirFlask), Item.DiveLamp => Props.Tool(Recipe.DiveLamp),
         _ => Props.Item(i),

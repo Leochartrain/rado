@@ -9,7 +9,7 @@ using N = System.Numerics;
 namespace Rado.Client;
 
 /// <summary>What the hands can do. None: food, materials, or nothing at all.</summary>
-public enum Tool { None, Hook, Spear, Hammer, Paddle, Rod }
+public enum Tool { None, Hook, Spear, Hammer, Axe, Paddle, Rod }
 
 /// <summary>
 /// Client: owns the sim, sends intents, draws the state. No game rule lives here.
@@ -33,7 +33,8 @@ public partial class Main : Node3D
     Hud _hud = null!;
     Sounds _sounds = null!;
     readonly SpearModel _shaft = new();
-    Node3D _body = null!, _hands = null!, _held = null!, _spear = null!, _hammer = null!, _paddle = null!, _rod = null!, _float = null!;
+    readonly AxeModel _blade = new();
+    Node3D _body = null!, _hands = null!, _held = null!, _spear = null!, _hammer = null!, _axe = null!, _paddle = null!, _rod = null!, _float = null!;
     RopeView _line = null!;
     SpotLight3D _lamp = null!;
     Camera3D _cam = null!;
@@ -154,6 +155,9 @@ public partial class Main : Node3D
         _hands.AddChild(_hammer = new Node3D { Visible = false });
         _hammer.AddChild(new HammerModel());
         _hammer.AddChild(new ArmModel(1, new Vector3(0.22f, -0.62f, 0.75f), 0.015f) { Position = new Vector3(0, -0.04f, 0) });
+        _hands.AddChild(_axe = new Node3D { Visible = false });
+        _axe.AddChild(_blade);
+        _axe.AddChild(new ArmModel(1, new Vector3(0.22f, -0.62f, 0.75f), 0.017f) { Position = new Vector3(0, -0.09f, 0) });
         _hands.AddChild(_paddle = new Node3D { Visible = false });
         _paddle.AddChild(new PaddleModel());
         _paddle.AddChild(new ArmModel(1, new Vector3(0.45f, -0.70f, 0.30f), 0.017f) { Position = new Vector3(0, 0.02f, 0) });
@@ -275,6 +279,7 @@ public partial class Main : Node3D
             _waitRelease = true;
         }
         else if (_tool == Tool.Spear) Strike(true);
+        else if (_tool == Tool.Axe) Chop();
         else if (_tool == Tool.Rod)
         {
             if (_world.Fishing.State != LineState.In) { _world.Fishing.Pull(); (_kick, _waitRelease) = (1, true); }
@@ -303,9 +308,31 @@ public partial class Main : Node3D
         _world.Strike((-_cam.GlobalBasis.Z).S(), spear);
     }
 
+    /// <summary>The blade needs an instant to come down: the wood answers then.</summary>
+    void Chop()
+    {
+        if (_world.StrikeCooldown > 0) return;
+        _swing = 1;
+        _sounds.Play("thrust", -12);
+        _world.Chop((-_cam.GlobalBasis.Z).S());
+    }
+    float _swing;
+    (int tree, bool down)? _bitten;
+
+    void Bitten(int tree, bool down)
+    {
+        _sounds.Play("chop", -3);
+        _island.Shake(_world.Island.Id, tree);
+        if (down) _sounds.Play("fell", 0);
+        var (at, eyes) = (_world.Island.BarkAt(tree, 1.15f).G(), _cam.GlobalPosition);
+        var toward = new Vector3(eyes.X - at.X, 0, eyes.Z - at.Z).Normalized();
+        Splinters(at + toward * 0.2f, new Color(0.76f, 0.60f, 0.38f));
+        _kick = Mathf.Max(_kick, 0.35f);
+    }
+
     static Tool ToolOf(Pile p) => p.Empty ? Tool.None : p.Item switch
     {
-        Item.Hook or Item.IronHook => Tool.Hook, Item.Spear or Item.IronSpear => Tool.Spear, Item.Hammer => Tool.Hammer, Item.Paddle => Tool.Paddle, Item.Rod => Tool.Rod, _ => Tool.None,
+        Item.Hook or Item.IronHook => Tool.Hook, Item.Spear or Item.IronSpear => Tool.Spear, Item.Hammer => Tool.Hammer, Item.Axe or Item.IronAxe => Tool.Axe, Item.Paddle => Tool.Paddle, Item.Rod => Tool.Rod, _ => Tool.None,
     };
 
     void Hold(int square) { (_world.Inventory.Hand, _placing) = (square, null); TakeInHand(); }
@@ -322,6 +349,7 @@ public partial class Main : Node3D
         _waitRelease = true;
         var tool = _tool = ToolOf(held);
         if (tool == Tool.Spear) _shaft.Iron = held.Item == Item.IronSpear;
+        if (tool == Tool.Axe) _blade.Iron = held.Item == Item.IronAxe;
         if (tool == Tool.Hook) _claws.Bright = _hookWorld.Bright = held.Item == Item.IronHook;
         ShowHeld(tool == Tool.None && !held.Empty ? held.Item : null);
     }
@@ -457,6 +485,7 @@ public partial class Main : Node3D
         var flat = new N.Vector2(fwd.X, fwd.Z);
         if (Playing && _tool != Tool.Hammer && _placing == null && Keys.Held(Act.Turn)) _world.TurnSail(flat);
         if (held && !_waitRelease && _tool == Tool.Paddle && _world.Paddle(flat)) _thrust = 1;
+        if (held && !_waitRelease && _tool == Tool.Axe && _world.TreeAhead(fwd.S()) != null) Chop();
         Dismantle((float)delta);
         if (Automated && _args.ContainsKey("go")) move = new Vector2(0, 1);
         var (before, wasAt) = (_world.Player.OnRaft, _world.Player.Head);
@@ -515,8 +544,14 @@ public partial class Main : Node3D
         _thrust = 1;
         _sounds.Play(soft ? "sand" : hard ? "chip" : "wood", soft ? 0 : hard ? -9 : -12);
         if (!soft && !hard || _world.PlaceOf(r) is not { } at) return;
-        ((StandardMaterial3D)((BoxMesh)_chips.DrawPass1).Material).AlbedoColor = item switch { Item.CopperOre => new Color(0.36f, 0.42f, 0.30f), Item.MetalOre => new Color(0.42f, 0.27f, 0.20f), Item.Scrap => new Color(0.40f, 0.30f, 0.22f), Item.Stone => new Color(0.45f, 0.44f, 0.42f), Item.Clay => new Color(0.55f, 0.33f, 0.22f), _ => new Color(0.80f, 0.72f, 0.56f) };
-        _chips.GlobalPosition = at.G();
+        Splinters(at.G(), item switch { Item.CopperOre => new Color(0.36f, 0.42f, 0.30f), Item.MetalOre => new Color(0.42f, 0.27f, 0.20f), Item.Scrap => new Color(0.40f, 0.30f, 0.22f), Item.Stone => new Color(0.45f, 0.44f, 0.42f), Item.Clay => new Color(0.55f, 0.33f, 0.22f), _ => new Color(0.80f, 0.72f, 0.56f) });
+    }
+
+    /// <summary>Bits thrown up by a blow.</summary>
+    void Splinters(Vector3 at, Color tint)
+    {
+        ((StandardMaterial3D)((BoxMesh)_chips.DrawPass1).Material).AlbedoColor = tint;
+        _chips.GlobalPosition = at;
         _chips.Restart();
     }
 
@@ -601,6 +636,7 @@ public partial class Main : Node3D
             case GameEventKind.Splash: _sounds.Play("splash", -4); return;
             case GameEventKind.ClimbedAboard: _sounds.Play("wood", -8); return;
             case GameEventKind.SpearMissed: return;
+            case GameEventKind.TreeHit or GameEventKind.TreeFelled: _bitten = (e.Count, e.Kind == GameEventKind.TreeFelled); return;
             case GameEventKind.Paddled: _sounds.Play("splash", -14); return;
             case GameEventKind.SailSet or GameEventKind.SailFurled: _sounds.Play("throw", -4); break;
             case GameEventKind.AnchorDown: _sounds.Play("splash", -4); break;
@@ -671,7 +707,7 @@ public partial class Main : Node3D
         Aim();
         UpdateWeather(dt);
         if (_settings.AutoScale && !_paused && !Automated) _pace.Watch(GetViewport(), dt);
-        _hintAt = null;
+        (_hintAt, _hud.Cut) = (null, 0);
         string hint = _hud.AnyOpen ? "" : Hint();
         Vector2? thing = _hintAt is { } seen && !_cam.IsPositionBehind(seen.G()) ? _cam.UnprojectPosition(seen.G()) : null;
         _hud.Refresh(_world, hint, thing, _charging ? _charge : Mathf.Max(0, _removing), _sure, delta);
@@ -785,6 +821,13 @@ public partial class Main : Node3D
         _hammer.Visible = _tool == Tool.Hammer && !BareHands;
         _hammer.Position = new Vector3(0.27f - go * 0.08f, -0.24f, -0.50f - go * 0.10f);
         _hammer.RotationDegrees = new Vector3(-12 - go * 62, 0, 10);
+        // The axe goes back over the shoulder, comes down across, stays a moment in the wood.
+        _swing = Mathf.MoveToward(_swing, 0, dt / 0.56f);
+        float s = 1 - _swing, bite = _swing == 0 ? 0 : s < 0.2f ? -0.55f * Mathf.SmoothStep(0, 0.2f, s) : s < 0.34f ? Mathf.Lerp(-0.55f, 1, Mathf.Pow((s - 0.2f) / 0.14f, 1.6f)) : 1 - Mathf.SmoothStep(0.46f, 1, s);
+        if (_bitten is { } cut && s >= 0.34f) { _bitten = null; Bitten(cut.tree, cut.down); }
+        _axe.Visible = _tool == Tool.Axe && !BareHands;
+        _axe.Position = new Vector3(0.29f - bite * 0.13f, -0.25f + Mathf.Abs(bite) * 0.03f, -0.50f - bite * 0.12f);
+        _axe.RotationDegrees = new Vector3(-10 - bite * 48, 8 + bite * 34, 6 + bite * 22);
         // The stroke: reach forward, pull back beside the hip.
         _paddle.Visible = _tool == Tool.Paddle && !BareHands;
         float pull = _thrust > 0 ? Mathf.Sin((1 - _thrust) * Mathf.Tau) : 0;
@@ -940,6 +983,11 @@ public partial class Main : Node3D
         {
             if (_world.Fishing.State == LineState.Biting) return T("rod.bite");
             if (_world.Fishing.State == LineState.Waiting) return T("rod.wait");
+        }
+        if (_world.TreeAhead((-_cam.GlobalBasis.Z).S()) is { } trunk)
+        {
+            (_hintAt, _hud.Cut) = (_world.Island.BarkAt(trunk, 1.35f), _world.Island.CutOf(trunk));
+            return T("hint.chop", T(trunk >= Island.TreeId ? "tree.jungle" : "tree.palm"));
         }
         var held = _world.Inventory.InHand;
         if (held is { Empty: false, Item: Item.Bottle } && !_world.Player.Swimming && _world.CanDip((-_cam.GlobalBasis.Z).S())) return T("bottle.fill");

@@ -45,7 +45,7 @@ public enum GameEventKind
     LineCast, LineIn, FishBites, FishGone, FishCaught, Cooked, CookStarted, Planted, Grown, DeskOpened, Studied, Learned, BaitThrown,
     LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow, Dug, TreasureFound, NoShovel,
     CacheOpened, SharkLost, SharkArrives, Stung, WhalePasses, WreckNear,
-    BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown, BottleFilled, NoBottle, Purified,
+    BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown, BottleFilled, NoBottle, Purified, TreeHit, TreeFelled,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkWounded, SharkSlain, SharkFlees, TileLost, PlayerBitten,
 }
 
@@ -129,6 +129,8 @@ public sealed class World
     public Item? Spear => Inventory.InHand is { Empty: false, Item: Item.Spear or Item.IronSpear } held ? held.Item
         : Has(Item.IronSpear) ? Item.IronSpear : Has(Item.Spear) ? Item.Spear : null;
     public bool HasSpear => Spear != null;
+    /// <summary>The axe in hand.</summary>
+    public Item? Axe => Inventory.InHand is { Empty: false, Item: Item.Axe or Item.IronAxe } held ? held.Item : null;
     public bool HasPaddle => HasTool(Recipe.Paddle);
     /// <summary>Studied at the desk.</summary>
     public IReadOnlySet<Item> Studied => _studied;
@@ -1157,6 +1159,35 @@ public sealed class World
         return false;
     }
 
+    /// <summary>The trunk the axe in hand would bite.</summary>
+    public int? TreeAhead(Vector3 look) => Axe != null && Player.Ashore && Flat(look) is var way && way.LengthSquared() > 1e-4f ? Island.TrunkBy(Player.Ground, Vector2.Normalize(way)) : null;
+
+    /// <summary>A stroke of the axe in hand. Each one brings down some wood, the last one the whole tree. It will do against a shark too.</summary>
+    public bool Chop(Vector3 look)
+    {
+        if (Axe is not { } axe || StrikeCooldown > 0) return false;
+        StrikeCooldown = 0.62f;
+        if (TreeAhead(look) is not { } tree)
+        {
+            if (!Shark.Struck(Player.Eyes, Vector3.Normalize(look), Items.Bite(axe))) { Events.Enqueue(new(GameEventKind.SpearMissed)); return false; }
+            WearOut(axe);
+            return true;
+        }
+        bool down = Island.Cut(tree, Items.Edge(axe));
+        Events.Enqueue(new(down ? GameEventKind.TreeFelled : GameEventKind.TreeHit, Count: tree));
+        Give(Item.Plank, Items.Edge(axe));
+        if (down)
+        {
+            bool palm = tree < Island.TreeId;
+            Give(Item.Leaf, palm ? 4 : 3);
+            if (!palm) Give(Item.Plank, 3);
+            else if (Island.Palms[tree - Island.PalmId].Kind != 2) Give(Item.Coconut, 2);
+            Goals.Reach(Goal.Tree);
+        }
+        WearOut(axe);
+        return true;
+    }
+
     public bool Repair(Square h)
     {
         if (!Raft.Tiles.TryGetValue(h, out var tile) || tile.Health >= 99) return false;
@@ -1301,9 +1332,19 @@ public sealed class World
         Shark.Position = Raft.Position + new Vector3(60, -3, 0);
     }
 
-    /// <summary>The raft in front of the bay, this many metres from the waterline.</summary>
+    /// <summary>One step away from a trunk, on the side of the centre, where the palms do not lean.</summary>
+    public void StageTree(int tree)
+    {
+        StageIsland(0, 4);
+        var foot = Island.FootOf(tree);
+        var at = new Vector2(foot.X, foot.Z) + Vector2.Normalize(Island.Centre - new Vector2(foot.X, foot.Z)) * 1.2f;
+        Player.Head = new(at.X, Island.HeightAt(at.X, at.Y) + PlayerBody.EyeHeight, at.Y);
+    }
+
     /// <summary>For measures: pulls the raft along.</summary>
     public void Tow(Vector2 by) => Raft.Position += new Vector3(by.X, 0, by.Y);
+
+    /// <summary>The raft in front of the bay, this many metres from the waterline.</summary>
     public void StageOffshore(float metres)
     {
         var p = Island.ToWorld(new Vector2(38 + metres, 0));
@@ -1317,6 +1358,7 @@ public sealed class World
     {
         var home = Sea.Home;
         SetSea(new Archipelago(_reefSalt, new Landfall(home.Id, home.Centre, home.Turn, -(Math.Abs(home.Seed) + 1), kind)));
+        Island = Sea.Home.Isle; // another one may be nearer to the raft
     }
 
     public void StageFire() => Island.Burning = FireMost;

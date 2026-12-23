@@ -391,6 +391,48 @@ public partial class SpearModel : Node3D
     }
 }
 
+/// <summary>A knapped stone tied in a split handle, or a forged hatchet. Handle along +Y, edge toward -Z.</summary>
+public partial class AxeModel : Node3D
+{
+    static readonly StandardMaterial3D Flint = new() { AlbedoColor = new Color(0.30f, 0.31f, 0.32f), Roughness = 0.62f, NormalEnabled = true, NormalScale = 0.8f, NormalTexture = Models.Tex("cliff_side/nor.jpg"), Uv1Triplanar = true, Uv1Scale = Vector3.One * 3 };
+    static Mesh? _head;
+    Node3D _stone = null!, _forged = null!;
+    bool _iron;
+    public bool Iron { get => _iron; set { _iron = value; if (_forged != null) (_forged.Visible, _stone.Visible) = (value, !value); } }
+
+    /// <summary>A flat pebble with one side struck into an edge.</summary>
+    static Mesh Head()
+    {
+        var m = new MeshData();
+        // Rings from the back of the stone (+Z) to its edge (-Z): tall and thin there.
+        var rings = new (float z, float high, float thick)[] { (0.088f, 0.0004f, 0.0004f), (0.086f, 0.018f, 0.013f), (0.075f, 0.036f, 0.024f), (0.03f, 0.044f, 0.030f), (-0.04f, 0.052f, 0.026f), (-0.10f, 0.070f, 0.014f), (-0.135f, 0.078f, 0.002f) };
+        const int around = 10;
+        foreach (var (z, high, thick) in rings)
+            for (int j = 0; j <= around; j++)
+            {
+                float a = Mathf.Tau * j / around, chip = 1 + 0.10f * Mathf.Sin(j * 5.1f + z * 90);
+                var n = new Vector3(Mathf.Cos(a) / Mathf.Max(thick, 0.008f), Mathf.Sin(a) / high, 0).Normalized();
+                m.V.Add(new Vector3(Mathf.Cos(a) * thick * chip, Mathf.Sin(a) * high * chip, z));
+                m.N.Add(n);
+                m.U.Add(new Vector2((float)j / around, z));
+            }
+        for (int i = 0; i < rings.Length - 1; i++) for (int j = 0; j < around; j++) { int a = i * (around + 1) + j; m.Quad(a, a + 1, a + around + 1, a + around + 2); }
+        return m.Commit();
+    }
+
+    public override void _Ready()
+    {
+        AddChild(_stone = new Node3D());
+        Mats.Part(_stone, Shapes.Tube([new(0, -0.16f, 0.012f), new(0, 0.02f, 0), new(0, 0.20f, -0.006f), new(0, 0.38f, 0)], [0.017f, 0.0145f, 0.015f, 0.021f], 9), Models.Deck[2]);
+        Mats.Part(_stone, _head ??= Head(), Flint, new Vector3(0, 0.32f, -0.012f));
+        foreach (float y in new[] { 0.265f, 0.285f, 0.355f, 0.375f }) Mats.Part(_stone, Mats.Cyl(0.026f, 0.017f, 10), Mats.Rope, new Vector3(0, y, 0));
+        foreach (int s in new[] { -1, 1 }) Mats.Part(_stone, Mats.Cyl(0.007f, 0.13f, 6), Mats.Rope, new Vector3(s * 0.028f, 0.32f, -0.004f), new Vector3(s * 28, 0, 0));
+        AddChild(_forged = new Node3D());
+        Models.Add(_forged, "hatchet", 0.52f, new Vector3(0, 0.11f, 0), new Vector3(0, 180, 0));
+        Iron = _iron;
+    }
+}
+
 /// <summary>Plank paddle, blade toward -Y.</summary>
 public partial class PaddleModel : Node3D
 {

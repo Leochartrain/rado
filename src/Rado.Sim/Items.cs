@@ -22,7 +22,7 @@ public enum Item
     // A bottle: empty, filled at the sea, fit to drink.
     Bottle, SeaWater, Water,
     // Gear, one to a square: Items.IsGear relies on the first and the last.
-    Hook, IronHook, Hammer, Spear, IronSpear, Paddle, Rod, Compass, Spyglass, DiveLamp, Backpack, AirFlask, Flippers,
+    Hook, IronHook, Hammer, Axe, IronAxe, Spear, IronSpear, Paddle, Rod, Compass, Spyglass, DiveLamp, Backpack, AirFlask, Flippers,
 }
 
 /// <summary>Bundle: what fell overboard for want of room, or was thrown away.</summary>
@@ -46,7 +46,7 @@ public static class DebrisInfo
 public enum Recipe
 {
     Rope, SeaweedRope, Nail, Brick,
-    Hammer, Hook, Spear, IronSpear, Paddle, ReinforcedHook, Rod, Bait,
+    Hammer, Hook, Axe, IronAxe, Spear, IronSpear, Paddle, ReinforcedHook, Rod, Bait,
     Purifier, Bottle, Still, Streamer, Sail, Anchor, Smelter, Lantern,
     Desk, Grill, Planter, Crate, Chest, Trunk,
     Backpack, Flippers, AirFlask, DiveLamp,
@@ -68,6 +68,8 @@ public static class Recipes
         Recipe.Brick => [(Item.Clay, 2), (Item.Sand, 2)],
         Recipe.Hammer => [(Item.Plank, 4), (Item.Rope, 2)],
         Recipe.Hook => [(Item.Plank, 3), (Item.Plastic, 2), (Item.Rope, 2)],
+        Recipe.Axe => [(Item.Plank, 3), (Item.Rope, 3), (Item.Stone, 4)],
+        Recipe.IronAxe => [(Item.Plank, 3), (Item.Rope, 3), (Item.MetalIngot, 2)],
         Recipe.Crate => [(Item.Plank, 6), (Item.Rope, 1)],
         Recipe.Chest => [(Item.Plank, 12), (Item.Nail, 4), (Item.Rope, 2)],
         Recipe.Trunk => [(Item.Plank, 20), (Item.Nail, 8), (Item.MetalIngot, 2)],
@@ -121,6 +123,7 @@ public static class Recipes
         Recipe.Bait => (Item.Bait, 1),
         Recipe.Bottle => (Item.Bottle, 1),
         Recipe.Hammer => (Item.Hammer, 1), Recipe.Hook => (Item.Hook, 1), Recipe.ReinforcedHook => (Item.IronHook, 1), Recipe.Spear => (Item.Spear, 1), Recipe.IronSpear => (Item.IronSpear, 1),
+        Recipe.Axe => (Item.Axe, 1), Recipe.IronAxe => (Item.IronAxe, 1),
         Recipe.Paddle => (Item.Paddle, 1), Recipe.Rod => (Item.Rod, 1), Recipe.Compass => (Item.Compass, 1), Recipe.Spyglass => (Item.Spyglass, 1),
         Recipe.Backpack => (Item.Backpack, 1), Recipe.Flippers => (Item.Flippers, 1), Recipe.AirFlask => (Item.AirFlask, 1), Recipe.DiveLamp => (Item.DiveLamp, 1),
         _ => null,
@@ -150,7 +153,7 @@ public static class Recipes
     /// <summary>What must have been studied at the desk before this can be made. Empty: known from the start.</summary>
     public static IReadOnlyList<Item> Study(Recipe r) => r switch
     {
-        Recipe.ReinforcedHook or Recipe.IronSpear or Recipe.Trunk => [Item.MetalIngot],
+        Recipe.ReinforcedHook or Recipe.IronAxe or Recipe.IronSpear or Recipe.Trunk => [Item.MetalIngot],
         Recipe.Bait => [Item.Fish],
         Recipe.Still => [Item.Glass],
         Recipe.Smelter => [Item.Brick, Item.Nail],

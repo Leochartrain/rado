@@ -23,6 +23,7 @@ public partial class IslandView(Landfall land) : Node3D
     Node3D _small = null!;
     bool _ready, _hurry;
     IEnumerator<int>? _work;
+    float _clock;
     readonly List<(int id, Node3D node)> _finds = [];
     Node3D? _lid, _flames;
     OmniLight3D? _glow;
@@ -93,13 +94,15 @@ public partial class IslandView(Landfall land) : Node3D
         float over = Mathf.Max(0, far - 170), low = -over * over * 2.8e-5f;
         if (Mathf.Abs(low - Position.Y) > 0.02f || over == 0 && Position.Y != 0) Position = new Vector3(0, low, 0);
 
-        if (_near != null && far > NearOut)
+        if (_near != null && (far > NearOut || _ready && SyncTrees(w, time - _clock)))
         {
             _near.QueueFree();
             (_near, _ready, _work, _lid, _flames, _glow, _swarm, _heap, _hoard) = (null, false, null, null, null, null, null, null, null);
             _finds.Clear();
             _pebbles.Clear();
+            ForgetTrees();
         }
+        _clock = time;
         if (_work == null && _far == null) _work = Coarse().GetEnumerator();
         else if (_work == null && _near == null && far < NearIn) _work = Detailed().GetEnumerator();
         if (_work != null && (now || !wait || far < 150))
@@ -175,8 +178,9 @@ public partial class IslandView(Landfall land) : Node3D
         AddChild(_near = new Node3D { Visible = false });
         _near.AddChild(_small = new Node3D());
         var ground = Task.Run(() => Ground(isle));
-        var palms = Task.Run(() => Palms(isle));
-        var jungle = Task.Run(() => Jungle(isle));
+        var gone = Gone(isle);
+        var palms = Task.Run(() => (Trunks(isle, gone), Palms(isle, gone)));
+        var jungle = Task.Run(() => Jungle(isle, gone));
         var under = Task.Run(() => Undergrowth(isle));
         while (Pending(ground)) yield return -1;
         foreach (var (mesh, fine, alone) in ground.Result)
@@ -188,27 +192,36 @@ public partial class IslandView(Landfall land) : Node3D
             yield return 0;
         }
         while (Pending(palms)) yield return -1;
-        var (trunks, fronds, nuts) = palms.Result;
-        Mats.Part(_near, trunks.Commit(), Plants.Bark);
+        var (trunks, (fronds, nuts, crowns)) = palms.Result;
+        _trunks = Mats.Part(_near, trunks.Commit(), Plants.Bark);
+        Remember(crowns);
+        foreach (int tree in gone) { _felled.Add(tree); Stump(tree); }
         yield return 0;
-        foreach (var part in fronds.Values)
+        foreach (var (key, part) in fronds)
         {
             // Leaflets drawn one by one only on the palms close by.
             const float swap = 62;
-            Many(Plants.Frond, Plants.PalmLeaves, part, true).VisibilityRangeEnd = swap;
-            Many(Plants.FrondFar, Plants.PalmLeaves, part, true).VisibilityRangeBegin = swap;
+            MultiMeshInstance3D fine = Many(Plants.Frond, Plants.PalmLeaves, part, true), plain = Many(Plants.FrondFar, Plants.PalmLeaves, part, true);
+            (fine.VisibilityRangeEnd, plain.VisibilityRangeBegin) = (swap, swap);
+            _patches[(0, key)] = (part, [fine, plain]);
             yield return 0;
         }
-        foreach (var part in nuts.Values) Many(Nut, NutSkin, part, false).VisibilityRangeEnd = 90;
+        foreach (var (key, part) in nuts)
+        {
+            var bunches = Many(Nut, NutSkin, part, false);
+            bunches.VisibilityRangeEnd = 90;
+            _patches[(1, key)] = (part, [bunches]);
+        }
         yield return 0;
         while (Pending(jungle)) yield return -1;
-        foreach (var ((_, what), part) in jungle.Result)
+        Remember(jungle.Result.where);
+        foreach (var (key, part) in jungle.Result.all)
         {
+            int what = key.Item2;
             if (what < 3)
             {
                 string end = "dcb"[what].ToString();
-                Many(Plants.Pick("pachira_aquatica_01", "bark_" + end), null, part, true);
-                Many(Plants.Pick("pachira_aquatica_01", "leaves_" + end), Plants.Canopy, part, true);
+                _patches[(2, key)] = (part, [Many(Plants.Pick("pachira_aquatica_01", "bark_" + end), null, part, true), Many(Plants.Pick("pachira_aquatica_01", "leaves_" + end), Plants.Canopy, part, true)]);
             }
             else if (what < 6) Many(Rocks[what - 3], Rock, part, true);
             else if (what == 6) Many(Plants.Paddle, Plants.BananaLeaves, part, true);
@@ -246,11 +259,12 @@ public partial class IslandView(Landfall land) : Node3D
     sealed class Patches<T>(float cell, Vector2 centre) where T : notnull
     {
         readonly Dictionary<(int, T), List<(Transform3D, Color)>> _all = [];
-        public void Add(T what, Transform3D t, Color c)
+        public ((int, T) key, int at) Add(T what, Transform3D t, Color c)
         {
             var key = (Mathf.FloorToInt((t.Origin.X - centre.X) / cell) * 100 + Mathf.FloorToInt((t.Origin.Z - centre.Y) / cell), what);
             if (!_all.TryGetValue(key, out var list)) _all[key] = list = [];
             list.Add((t, c));
+            return (key, list.Count - 1);
         }
         public Dictionary<(int, T), float[]> Done() => _all.ToDictionary(p => p.Key, p => MeshData.Buffer(p.Value));
     }
@@ -411,17 +425,24 @@ public partial class IslandView(Landfall land) : Node3D
 
     const float Patch = 27;
 
-    static (MeshData trunks, Dictionary<(int, int), float[]> fronds, Dictionary<(int, int), float[]> nuts) Palms(Island isle)
+    static (Dictionary<(int, int), float[]> fronds, Dictionary<(int, int), float[]> nuts, List<Copy> where) Palms(Island isle, HashSet<int> gone)
     {
-        var trunks = new MeshData();
+        var where = new List<Copy>();
         Patches<int> fronds = new(Patch, isle.Centre.G()), nuts = new(Patch, isle.Centre.G());
         var rng = new Random(isle.Seed + 3);
         float U() => (float)rng.NextDouble();
-        foreach (var p in isle.Palms)
+        for (int i = 0; i < isle.Palms.Count; i++)
         {
-            Vector3 foot = p.Foot.G(), top = p.Crown.G();
-            float Thick(float k) => k < 0.12f ? Mathf.Lerp(0.23f, 0.155f, k / 0.12f) : Mathf.Lerp(0.150f, 0.105f, (k - 0.12f) / 0.88f);
-            trunks.Tube([(foot + Vector3.Down * 0.3f, 0.25f), .. Enumerable.Range(0, 15).Select(k => (p.TrunkAt(k / 14f).G(), Thick(k / 14f)))], 9);
+            var p = isle.Palms[i];
+            int tree = Island.PalmId + i;
+            // The dice are thrown for a fallen one too: the others must not change.
+            void Put(int layer, Patches<int> into, Transform3D t, Color c)
+            {
+                if (gone.Contains(tree)) return;
+                var (key, at) = into.Add(0, t, c);
+                where.Add(new(tree, layer, key, at));
+            }
+            var top = p.Crown.G();
             int count = 15 + rng.Next(4);
             float size = 2.7f + U() * 0.7f;
             for (int f = 0; f < count; f++)
@@ -430,16 +451,16 @@ public partial class IslandView(Landfall land) : Node3D
                 float age = (f + U() * 0.6f) / count, turn = p.Turn + f * 2.4f, lift = Mathf.Lerp(0.55f, -1.05f, age * age * 0.35f + age * 0.65f);
                 bool dry = f >= count - 2;
                 var b = new Basis(Vector3.Up, turn) * new Basis(Vector3.Back, lift) * new Basis(Vector3.Right, (U() - 0.5f) * 0.5f);
-                fronds.Add(0, new Transform3D(b.Scaled(Vector3.One * size * (dry ? 0.8f : 0.85f + U() * 0.25f)), top + Vector3.Up * 0.05f), dry ? new Color(1.9f, 1.10f, 0.95f) : Colors.White * (0.8f + U() * 0.4f));
+                Put(0, fronds, new Transform3D(b.Scaled(Vector3.One * size * (dry ? 0.8f : 0.85f + U() * 0.25f)), top + Vector3.Up * 0.05f), dry ? new Color(1.9f, 1.10f, 0.95f) : Colors.White * (0.8f + U() * 0.4f));
             }
             if (p.Kind != 2)
                 for (int c = 0; c < 6; c++)
                 {
                     float a = c * 1.05f + p.Turn;
-                    nuts.Add(0, new Transform3D(new Basis(Vector3.Up, a).Scaled(new Vector3(0.115f, 0.14f, 0.115f)), top + new Vector3(Mathf.Cos(a) * 0.19f, -0.17f - c % 2 * 0.10f, Mathf.Sin(a) * 0.19f)), c % 3 == 0 ? new Color(1.3f, 0.9f, 0.5f) : Colors.White);
+                    Put(1, nuts, new Transform3D(new Basis(Vector3.Up, a).Scaled(new Vector3(0.115f, 0.14f, 0.115f)), top + new Vector3(Mathf.Cos(a) * 0.19f, -0.17f - c % 2 * 0.10f, Mathf.Sin(a) * 0.19f)), c % 3 == 0 ? new Color(1.3f, 0.9f, 0.5f) : Colors.White);
                 }
         }
-        return (trunks, fronds.Done(), nuts.Done());
+        return (fronds.Done(), nuts.Done(), where);
     }
 
     void Fireflies(Island isle)
@@ -455,20 +476,24 @@ public partial class IslandView(Landfall land) : Node3D
             many.SetInstanceTransform(k, new Transform3D(Basis.Identity, new Vector3(x, Mathf.Max(isle.HeightAt(x, z), k % 5 == 0 ? isle.Spring.Y : -9) + 0.4f + U() * 1.8f, z)));
             many.SetInstanceCustomData(k, new Color(U(), U(), U(), 0));
         }
-        _near.AddChild(_swarm = new MultiMeshInstance3D { Multimesh = many, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        _near!.AddChild(_swarm = new MultiMeshInstance3D { Multimesh = many, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
     static Mesh? _stemMesh;
     static Mesh StemMesh => _stemMesh ??= Shapes.Tube([new(0, -0.2f, 0), new(0.02f, 0.8f, 0), new(0, 1.7f, 0.03f)], [0.12f, 0.10f, 0.065f], 10, 3);
 
     /// <summary>0 to 2: trees; 3 to 5: rocks; 6: banana leaves; 7: banana stems.</summary>
-    static Dictionary<(int, int), float[]> Jungle(Island isle)
+    static (Dictionary<(int, int), float[]> all, List<Copy> where) Jungle(Island isle, HashSet<int> gone)
     {
         var all = new Patches<int>(Patch, isle.Centre.G());
-        foreach (var t in isle.Trees)
+        var where = new List<Copy>();
+        for (int i = 0; i < isle.Trees.Count; i++)
         {
+            var t = isle.Trees[i];
+            if (gone.Contains(Island.TreeId + i)) continue;
             float tall = (t.Kind % 3) switch { 0 => 1.89f, 1 => 1.15f, _ => 0.73f };
-            all.Add(t.Kind % 3, new Transform3D(new Basis(Vector3.Up, t.Turn).Scaled(Vector3.One * t.Size / tall), t.Foot.G() - Vector3.Up * 0.06f), Colors.White);
+            var (key, at) = all.Add(t.Kind % 3, new Transform3D(new Basis(Vector3.Up, t.Turn).Scaled(Vector3.One * t.Size / tall), t.Foot.G() - Vector3.Up * 0.06f), Colors.White);
+            where.Add(new(Island.TreeId + i, 2, key, at));
         }
         foreach (var b in isle.Bananas)
         {
@@ -481,7 +506,7 @@ public partial class IslandView(Landfall land) : Node3D
         float Low(Growth r) => Enumerable.Range(0, 8).Min(k => isle.HeightAt(r.Foot.X + Mathf.Cos(k * 0.785f) * r.Size * 0.7f, r.Foot.Z + Mathf.Sin(k * 0.785f) * r.Size * 0.7f));
         foreach (var r in isle.Boulders)
             all.Add(3 + r.Kind % 3, new Transform3D(new Basis(Vector3.Up, r.Turn).Scaled(new Vector3(1, 0.85f, 1) * r.Size), r.Foot.G() with { Y = Low(r) + r.Size * 0.38f }), RockTone(isle.Kind));
-        return all.Done();
+        return (all.Done(), where);
     }
 
     const float UnderCell = 13;
@@ -567,7 +592,7 @@ public partial class IslandView(Landfall land) : Node3D
     void Camp(Island isle)
     {
         var hut = new Node3D { Position = isle.Hut.G(), Rotation = new Vector3(0, -isle.HutTurn, 0) };
-        _near.AddChild(hut);
+        _near!.AddChild(hut);
         var bamboo = Tiled("bamboo_wall", new Color(1.0f, 0.88f, 0.66f), 1.6f);
         var pole = Tiled("bamboo_wall", new Color(0.75f, 0.62f, 0.42f), 0.12f, 0.4f);
         var thatch = Tiled("thatch_roof_angled", new Color(1.75f, 1.35f, 0.85f), 1.5f, 1.6f);

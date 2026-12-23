@@ -18,6 +18,8 @@ public partial class Hud : CanvasLayer
     ProgressBar _breath = null!;
     readonly NeedsView _needsView = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
     readonly Prompt _prompt = new();
+    /// <summary>How far the trunk in front is cut.</summary>
+    public float Cut;
     readonly Crosshair _crosshair = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
     readonly PickupFeed _feed = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
     Label _log = null!, _clock = null!, _fps = null!;
@@ -201,12 +203,12 @@ public partial class Hud : CanvasLayer
     static readonly Vector3 StudioView = new Vector3(0.75f, 0.65f, 1).Normalized();
 
     /// <summary>Long thin tools: laid across the picture and thickened, or they would be a hair in a small slot.</summary>
-    static Node3D Slanted(Node3D tool, float thicker)
+    static Node3D Slanted(Node3D tool, float thicker, float turn = 0)
     {
         var right = Vector3.Up.Cross(StudioView).Normalized();
         var along = (right + StudioView.Cross(right)).Normalized();
         var (frame, turned) = (new Node3D(), new Node3D { Basis = new Basis(along.Cross(StudioView), along, StudioView) });
-        tool.Scale = new Vector3(thicker, 1, thicker);
+        (tool.Scale, tool.RotationDegrees) = (new Vector3(thicker, 1, thicker), new Vector3(0, turn, 0));
         frame.AddChild(turned);
         turned.AddChild(tool);
         return frame;
@@ -326,7 +328,7 @@ public partial class Hud : CanvasLayer
         _needsView.Refresh(s, (float)delta);
         _breathBox.Visible = s.Breath < 99.5f;
         _breath.Value = s.Breath;
-        _prompt.Show(_page != null ? "" : hint, thing, w.Work, (float)delta);
+        _prompt.Show(_page != null ? "" : hint, thing, Mathf.Max(w.Work, Cut), (float)delta);
         _feed.Refresh(w, (float)delta);
         _messages.RemoveAll(m => m.until < _now);
         _log.Text = string.Join("\n", _messages.Select(m => m.text));

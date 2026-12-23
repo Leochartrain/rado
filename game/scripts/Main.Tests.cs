@@ -52,6 +52,7 @@ public partial class Main
         if (_args.ContainsKey("island")) { var d = F("island"); _world.StageIsland(d[0], d[1]); }
         if (_args.ContainsKey("lagoon")) { var c = _world.Island.Centre; _world.StageDive(c.X, c.Y, ArgF("lagoon", 1.5f)); }
         if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
+        if (_args.ContainsKey("tree")) StageTree();
         if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];
         if (_args.ContainsKey("bag")) StageBag();
         if (_args.ContainsKey("gear")) { _world.StageRiches(40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass, Recipe.Spyglass }) _world.Craft(r); foreach (var i in new[] { Item.Flippers, Item.AirFlask, Item.DiveLamp }) _world.Worn.Add(i); }
@@ -117,6 +118,17 @@ public partial class Main
         if (!_args.ContainsKey("pack")) return;
         _world.Worn.Add(Item.Backpack); _world.Worn.Add(Item.Flippers);
         foreach (var (item, n) in new[] { (Item.Glass, 5), (Item.CopperIngot, 3), (Item.Gear, 1), (Item.Seaweed, 13) }) bag.Add(item, n);
+    }
+
+    /// <summary>--tree=2003: a step away from a trunk (from 3000 on, in the jungle). --cut=4 --since=0.9: that many strokes, the last one that long before the picture.</summary>
+    void StageTree()
+    {
+        int tree = (int)ArgF("tree", Island.PalmId + 3), cut = (int)ArgF("cut", 0);
+        _world.StageTree(tree);
+        var to = (_world.Island.BarkAt(tree, 1.2f) - _world.Player.Head).G();
+        void Look() => _yaw = Mathf.Atan2(-to.X, -to.Z);
+        GetTree().CreateTimer(0.1).Timeout += Look;
+        for (int k = 0; k < cut; k++) GetTree().CreateTimer(ArgF("at", 3) - ArgF("since", 1) - (cut - 1 - k) * 0.66).Timeout += Chop;
     }
 
     /// <summary>For captures: the arm drawn back, by as much as --draw says, at the nearest thing afloat with --at.</summary>
@@ -466,6 +478,16 @@ public partial class Main
         await Take(Item.Hook);
         Click(MouseButton.Left, true); await Wait(0.3); Click(MouseButton.Left, false); await Wait(0.1);
         Check("the hook stays in the bag ashore", _world.Hook.State == HookState.Idle);
+        const int palm = Island.PalmId + 3;
+        _world.Craft(Recipe.Axe);
+        await Take(Item.Axe);
+        _world.StageTree(palm);
+        var trunk = isle.BarkAt(palm, 1.2f) - player.Head;
+        _yaw = Mathf.Atan2(-trunk.X, -trunk.Z);
+        await Wait(0.2);
+        Check("a hint shows the palm to fell", Hint() == T("hint.chop", T("tree.palm")));
+        Click(MouseButton.Left, true); await Wait(2.4); Click(MouseButton.Left, false);
+        Check("holding the click fells it", isle.IsFelled(palm));
         player.PutOnDeck(default);
         await Wait(0.3);
 

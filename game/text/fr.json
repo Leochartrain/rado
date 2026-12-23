@@ -521,5 +521,18 @@
   "debris.Carcass": "carcasse",
   "hint.carve": "[<Use>] Maintenir pour dépecer {0}",
   "ev.SharkWounded": "{0} perd du sang : il ne tiendra plus longtemps",
-  "ev.SharkSlain": "{0} est mort ! Dépèce-le avant qu'un autre arrive"
+  "ev.SharkSlain": "{0} est mort ! Dépèce-le avant qu'un autre arrive",
+  "item.Axe": "Hache de pierre",
+  "item.IronAxe": "Hache en fer",
+  "about.Axe": "Abat les palmiers et les arbres des îles : du bois, des feuilles, parfois des noix de coco.",
+  "about.IronAxe": "Un vrai tranchant : deux fois moins de coups, quatre fois plus de coupes.",
+  "recipe.Axe": "Hache de pierre",
+  "recipe.IronAxe": "Hache en fer",
+  "make.Axe": "Abat les palmiers et les arbres des îles : du bois, des feuilles, des noix de coco. Ils repoussent quand tu t'éloignes.",
+  "make.IronAxe": "Abat un arbre en deux fois moins de coups, et dure quatre fois plus.",
+  "goal.Tree": "Fabrique une hache et abats un palmier",
+  "done.Tree": "un premier arbre abattu",
+  "hint.chop": "[<Main>] Abattre : {0}",
+  "tree.palm": "palmier",
+  "tree.jungle": "arbre"
 }

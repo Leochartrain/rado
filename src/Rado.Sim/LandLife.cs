@@ -31,6 +31,7 @@ public sealed class LandLife(World world)
             for (int i = 0; i < parrots; i++)
             {
                 int palm = i * 7 % isle.Palms.Count;
+                if (isle.IsFelled(Island.PalmId + palm)) continue;
                 Add(AnimalKind.Parrot, Perch(palm), rng).Crate = palm;
             }
         }
@@ -205,8 +206,9 @@ public sealed class LandLife(World world)
         {
             (a.Position, a.Velocity) = (perch, Vector3.Zero);
             bool scared = world.Player.Ashore && Vector2.Distance(new(perch.X, perch.Z), new(world.Player.Ground.X, world.Player.Ground.Z)) < 5;
-            if (!scared && a.Timer > 0) return;
-            a.Crate = rng.Int(0, palms.Count);
+            bool fallen = world.Island.IsFelled(Island.PalmId + (a.Crate ?? 0));
+            if (!scared && !fallen && a.Timer > 0) return;
+            for (int k = 0; k < 12; k++) if (!world.Island.IsFelled(Island.PalmId + (a.Crate = rng.Int(0, palms.Count)).Value)) break;
             (a.State, a.Timer, a.Velocity) = (AnimalState.Fly, 20, new Vector3(0, 2.5f, 0));
             world.Events.Enqueue(new(GameEventKind.ParrotFlew));
             return;

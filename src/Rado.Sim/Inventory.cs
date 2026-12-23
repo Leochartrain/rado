@@ -16,9 +16,11 @@ public static class Items
     /// <summary>Kept at hand: held, eaten or drunk.</summary>
     public static bool Handy(Item i) => IsGear(i) || i is Item.Bait or Item.Bottle or Item.SeaWater || Recipes.Quench(i) > 0 || Recipes.Meal(i) != null;
     /// <summary>How many times it serves before it breaks. 0: it does not wear.</summary>
-    public static int Uses(Item i) => i switch { Item.Hook => 200, Item.IronHook => 700, Item.Spear => 40, Item.IronSpear => 160, Item.Rod => 40, _ => 0 };
+    public static int Uses(Item i) => i switch { Item.Hook => 200, Item.IronHook => 700, Item.Spear => 40, Item.IronSpear => 160, Item.Axe => 60, Item.IronAxe => 260, Item.Rod => 40, _ => 0 };
     /// <summary>Health taken by a blow. The hook, for want of better, takes 1.</summary>
-    public static int Bite(Item? i) => i switch { Item.IronSpear => 4, Item.Spear => 2, _ => 1 };
+    public static int Bite(Item? i) => i switch { Item.IronSpear => 4, Item.Spear or Item.IronAxe => 2, _ => 1 };
+    /// <summary>What a stroke of the axe takes off a trunk. A palm holds for four, a tree of the jungle for six.</summary>
+    public static int Edge(Item i) => i switch { Item.Axe => 1, Item.IronAxe => 2, _ => 0 };
     /// <summary>The square of the body where it is worn, -1 for the rest: head, back, side, feet.</summary>
     public static int WornAt(Item i) => i switch { Item.DiveLamp => 0, Item.Backpack => 1, Item.AirFlask => 2, Item.Flippers => 3, _ => -1 };
     public static readonly IReadOnlyList<Item> Loose = [.. Enum.GetValues<Item>().Where(i => !IsGear(i))];

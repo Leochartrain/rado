@@ -63,7 +63,8 @@ public sealed class Island
     public float HutTurn => Turn;
     /// <summary>The castaway's ship, broken on the edge of the lagoon.</summary>
     public Wreck Ship { get; }
-    readonly List<(Vector2 at, float radius)> _solids = [];
+    /// <summary>What stops a body. With the tree it belongs to, or none.</summary>
+    readonly List<(Vector2 at, float radius, int tree)> _solids = [];
 
     readonly Dictionary<int, double> _taken = [];
     /// <summary>What was picked, and when it is back.</summary>
@@ -71,6 +72,8 @@ public sealed class Island
     /// <summary>Next page of the journal.</summary>
     public int Page { get; internal set; }
     public const int Pages = 5, ChestId = 1000, DigsNeeded = 3;
+    /// <summary>Palms and trees are counted from there among what can be taken.</summary>
+    public const int PalmId = 2000, TreeId = 3000;
 
     public Island(Vector2 centre, float turn, int seed, IslandKind kind = IslandKind.Jungle)
     {
@@ -127,10 +130,10 @@ public sealed class Island
                 var w = ToWorld(p + over);
                 palms.Add(new Palm(foot, new Vector3(w.X, foot.Y + tall, w.Y), rng.Range(0, MathF.Tau), i % 3));
                 // The trunk leans: solid from the foot up to the eyes.
-                for (float h = 0; h < 1.9f; h += 0.45f) { var at = palms[^1].TrunkAt(h / tall); _solids.Add((new(at.X, at.Z), h == 0 ? 0.22f : 0.17f)); }
+                for (float h = 0; h < 1.9f; h += 0.45f) { var at = palms[^1].TrunkAt(h / tall); _solids.Add((new(at.X, at.Z), h == 0 ? 0.22f : 0.17f, PalmId + palms.Count - 1)); }
             }
         Palms = palms;
-        List<Growth> Many(int n, float from, float to, float room, float small, float big, float solid)
+        List<Growth> Many(int n, float from, float to, float room, float small, float big, float solid, int tree = -1)
         {
             var all = new List<Growth>();
             for (int i = 0; i < n; i++)
@@ -139,14 +142,14 @@ public sealed class Island
                     float size = rng.Range(small, big);
                     var foot = At(p);
                     all.Add(new Growth(foot, size, rng.Range(0, MathF.Tau), i));
-                    _solids.Add((new(foot.X, foot.Z), solid > 0 ? solid : size * 0.85f));
+                    _solids.Add((new(foot.X, foot.Z), solid > 0 ? solid : size * 0.85f, tree < 0 ? -1 : tree + all.Count - 1));
                 }
             return all;
         }
         // A volcano throws its rocks everywhere, down to the beach.
         var (rocks, near, far) = Kind switch { IslandKind.Atoll => (6, 1.2f, 6f), IslandKind.Volcano => (42, 1.5f, 34f), _ => (17, 6f, 44f) };
         Boulders = Many(rocks, near, far, Kind == IslandKind.Jungle ? 1.6f : 1.3f, 0.7f, Kind == IslandKind.Atoll ? 1.2f : 2.3f, 0);
-        Trees = Many(Kind switch { IslandKind.Atoll => 0, IslandKind.Volcano => 11, _ => 38 }, Kind == IslandKind.Volcano ? 7 : 13, Kind == IslandKind.Volcano ? 17 : 40, 1.35f, 3.4f, Kind == IslandKind.Volcano ? 4.8f : 6.4f, 0.3f);
+        Trees = Many(Kind switch { IslandKind.Atoll => 0, IslandKind.Volcano => 11, _ => 38 }, Kind == IslandKind.Volcano ? 7 : 13, Kind == IslandKind.Volcano ? 17 : 40, 1.35f, 3.4f, Kind == IslandKind.Volcano ? 4.8f : 6.4f, 0.3f, TreeId);
         Bananas = Many(Kind == IslandKind.Jungle ? 10 : 0, 12, 30, 1.2f, 0.9f, 1.25f, 0.2f);
 
         var finds = new List<Find>();
@@ -171,8 +174,8 @@ public sealed class Island
         }
         Finds = finds;
 
-        if (!Wild) _solids.Add((ToWorld(Camp + new Vector2(-4.6f, 0)), 0.9f)); // back wall of the hut
-        if (!Wild) foreach (float s in new[] { -1f, 1f }) for (int k = 0; k < 3; k++) _solids.Add((ToWorld(Camp + new Vector2(-1.4f - k * 1.05f, s * 2.35f)), 0.45f));
+        if (!Wild) _solids.Add((ToWorld(Camp + new Vector2(-4.6f, 0)), 0.9f, -1)); // back wall of the hut
+        if (!Wild) foreach (float s in new[] { -1f, 1f }) for (int k = 0; k < 3; k++) _solids.Add((ToWorld(Camp + new Vector2(-1.4f - k * 1.05f, s * 2.35f)), 0.45f, -1));
         Ship = Wreck();
         // Drawn last: nothing else on the island moves because of it.
         if (Wild) Treasure = At(Place(atoll ? 3 : 4.5f, 9, atoll ? 0.8f : 1.5f) ?? Place(3, 30, 0.9f) ?? Vector2.Zero);
@@ -306,8 +309,9 @@ public sealed class Island
     /// <summary>Trunks, boulders and the walls of the hut stop whoever walks.</summary>
     public Vector2 Collide(Vector2 p, float body)
     {
-        foreach (var (at, radius) in _solids)
+        foreach (var (at, radius, tree) in _solids)
         {
+            if (tree >= 0 && IsFelled(tree)) continue;
             float d = Vector2.Distance(p, at), near = radius + body;
             if (d < near) p = at + (d > 1e-3f ? (p - at) / d : Vector2.UnitX) * near;
         }
@@ -337,13 +341,52 @@ public sealed class Island
     internal bool Renew()
     {
         bool full = Emptied;
-        var back = _taken.Keys.Where(k => k < ChestId || !full).ToList();
+        var back = _taken.Keys.Where(k => k < ChestId || k >= PalmId || !full).ToList();
+        _cuts.Clear();
         foreach (int k in back) _taken.Remove(k);
         Burning = 0;
         return back.Count > 0;
     }
     internal void Empty() { if (Wild) for (int k = 1; k <= DigsNeeded; k++) Take(ChestId + k, double.MaxValue); else Take(ChestId, double.MaxValue); }
     internal void Load(IReadOnlyDictionary<int, double> taken, int page, float burning) { Burning = burning; foreach (var (k, v) in taken) _taken[k] = v; Page = page; }
+
+    // --- Trees ----------------------------------------------------------------------------------
+
+    /// <summary>Blows already given to a trunk. Not saved.</summary>
+    readonly Dictionary<int, int> _cuts = [];
+    public bool IsFelled(int tree) => _taken.ContainsKey(tree);
+    public static int Stout(int tree) => tree >= TreeId ? 6 : 4;
+    /// <summary>How far a trunk is cut, 0..1.</summary>
+    public float CutOf(int tree) => MathF.Min(1, _cuts.GetValueOrDefault(tree) / (float)Stout(tree));
+    /// <summary>The middle of the trunk at some height.</summary>
+    public Vector3 BarkAt(int tree, float height) => tree >= TreeId ? FootOf(tree) + new Vector3(0, height, 0) : Palms[tree - PalmId] is var p ? p.TrunkAt(height / (p.Crown.Y - p.Foot.Y)) : default;
+    public Vector3 FootOf(int tree) => tree >= TreeId ? Trees[tree - TreeId].Foot : Palms[tree - PalmId].Foot;
+
+    /// <summary>The standing trunk at arm's length of someone, roughly where they look.</summary>
+    public int? TrunkBy(Vector3 at, Vector2 look, float reach = 1.9f)
+    {
+        int? best = null;
+        float min = reach;
+        void Try(int tree, Vector3 trunk, float thick)
+        {
+            var to = new Vector2(trunk.X - at.X, trunk.Z - at.Z);
+            float d = to.Length();
+            if (d - thick >= min || MathF.Abs(trunk.Y - at.Y) > 3 || IsFelled(tree) || d > 0.3f && Vector2.Dot(to / d, look) < 0.8f) return;
+            (best, min) = (tree, d - thick);
+        }
+        for (int i = 0; i < Palms.Count; i++) { var p = Palms[i]; Try(PalmId + i, p.TrunkAt(1.2f / (p.Crown.Y - p.Foot.Y)), 0.15f); }
+        for (int i = 0; i < Trees.Count; i++) Try(TreeId + i, Trees[i].Foot, 0.3f);
+        return best;
+    }
+
+    /// <summary>A blow. True when the trunk gives way.</summary>
+    internal bool Cut(int tree, int depth)
+    {
+        _cuts[tree] = _cuts.GetValueOrDefault(tree) + depth;
+        if (_cuts[tree] < Stout(tree)) return false;
+        Take(tree, double.MaxValue);
+        return true;
+    }
 
     // --- The ship -------------------------------------------------------------------------------
 

@@ -57,6 +57,22 @@ public partial class Sounds : Node
         _bank["blow"] = Make(1.5, (t, _) => { s += (Noise() - s) * (0.10 + 0.35 * Math.Exp(-t * 3)); return s * Math.Min(1, t * 14) * Math.Exp(-t * 2.6) * 1.2; });
         _bank["leaves"] = Make(0.24, (t, _) => (Noise() * 0.5 * (Math.Sin(t * 190) > 0.2 ? 1 : 0.25)) * Math.Sin(Math.PI * t / 0.24) * 0.6);
         _bank["wade"] = Make(0.45, (t, _) => { s += (Noise() - s) * (0.30 * Math.Exp(-t * 7) + 0.05); return s * Math.Sin(Math.PI * Math.Min(1, t / 0.45)) * 1.3; });
+        _bank["chop"] = Make(0.34, (t, _) => (Math.Sin(t * Math.Tau * (172 - 130 * t)) * 0.9 + Math.Sin(t * Math.Tau * 431) * 0.4 * Math.Exp(-t * 34) + Noise() * 0.8 * Math.Exp(-t * 85)) * Math.Exp(-t * 17) * 0.85);
+        // A tree going down: fibres that give way one after the other, then the crown on the ground.
+        double crack = 0, thud = 0;
+        _bank["fell"] = Make(3.1, (t, _) =>
+        {
+            const double down = IslandView.FallSeconds;
+            if (t < down)
+            {
+                crack += (7 + 44 * Math.Pow(t / down, 2)) / Rate;
+                double p = crack % 1, own = Math.Sin(Math.Floor(crack) * 12.99);
+                return Math.Tanh((Math.Sin(p * Math.Tau * (8 + 4 * own)) * Math.Exp(-p * 8) * 0.8 + Noise() * 0.5 * Math.Exp(-p * 26)) * (0.35 + 0.65 * t / down)) * 0.7;
+            }
+            double after = t - down;
+            thud += (Noise() - thud) * (0.05 + 0.30 * Math.Exp(-after * 9));
+            return Math.Tanh(thud * 3.4 * Math.Exp(-after * 5) + Math.Sin(after * Math.Tau * (56 - 16 * after)) * Math.Exp(-after * 8) + Noise() * 0.26 * Math.Exp(-after * 3.4) * (0.6 + 0.4 * Math.Sin(after * 61))) * 0.95 * Math.Min(1, (3.1 - t) * 4);
+        });
         double gp = 0;
         _bank["goat"] = Make(0.8, (t, _) =>
         {
