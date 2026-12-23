@@ -26,6 +26,7 @@ public sealed class Waves
     public const float LoopSeconds = 600f;
 
     readonly GerstnerWave[] _waves;
+    readonly (float k, float omega, float a)[] _known; // K, Omega and amplitude never change: this runs thousands of times a second
     public IReadOnlyList<GerstnerWave> List => _waves;
     public float Amplitude { get; set; } = 1f;
 
@@ -36,6 +37,7 @@ public sealed class Waves
             var d = Vector2.Normalize(new Vector2(w.DirX, w.DirZ));
             return w with { DirX = d.X, DirZ = d.Y };
         }).ToArray();
+        _known = [.. _waves.Select(w => (w.K, w.Omega, w.Steepness / w.K))];
         if (_waves.Length is 0 or > MaxWaves) throw new ArgumentException($"1..{MaxWaves} waves expected");
         if (_waves.Sum(w => w.Steepness) > 1f) throw new ArgumentException("Total steepness must be <= 1 (no loops)");
     }
@@ -52,14 +54,14 @@ public sealed class Waves
     public Vector3 Displacement(float x, float z, float t)
     {
         var d = Vector3.Zero;
-        foreach (var w in _waves)
+        for (int i = 0; i < _waves.Length; i++)
         {
-            float k = w.K;
-            float f = k * (w.DirX * x + w.DirZ * z) - w.Omega * t;
-            float a = w.Steepness / k * Amplitude;
-            float c = MathF.Cos(f);
+            ref readonly var w = ref _waves[i];
+            var (k, omega, high) = _known[i];
+            var (s, c) = MathF.SinCos(k * (w.DirX * x + w.DirZ * z) - omega * t);
+            float a = high * Amplitude;
             d.X += w.DirX * a * c;
-            d.Y += a * MathF.Sin(f);
+            d.Y += a * s;
             d.Z += w.DirZ * a * c;
         }
         return d;

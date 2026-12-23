@@ -257,6 +257,7 @@ public class IslandArrivalTests
         var beached = w.Raft.Position;
         IslandTests.Run(w, 20);
         Assert.InRange(Vector2.Distance(Flat(beached), Flat(w.Raft.Position)), 0, 2);
+        Assert.All(w.Debris, d => Assert.True(w.Island.HeightAt(d.Position.X, d.Position.Z) < 0.4f, $"debris in the jungle: {d.Kind} {d.Id} next {w.Debris.Max(x => x.Id)} at height {w.Island.HeightAt(d.Position.X, d.Position.Z):0.0} depth {d.Depth} hooked {d.Hooked}"));
         for (k = 0; k < 60 * 360 && w.Island.Covers(w.Raft.Position.X, w.Raft.Position.Z); k++)
         {
             w.Step(Idle);

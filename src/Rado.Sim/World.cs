@@ -185,7 +185,7 @@ public sealed class World
         Fishing.Step(Dt);
         StepBody();
         int barrels = Debris.Count(d => d.Kind == DebrisKind.SunkBarrel);
-        for (int i = Debris.Count - barrels; i < TargetDebris; i++) SpawnDebris(initial: false, intents.ViewDirection);
+        if (Debris.Count - barrels < TargetDebris) SpawnDebris(initial: false, intents.ViewDirection);
         for (; barrels < TargetBarrels; barrels++) SpawnBarrel(initial: false);
         Time += Dt;
     }
@@ -403,7 +403,8 @@ public sealed class World
         var up = ComingFrom;
         var side = new Vector2(-up.Y, up.X);
         Vector2 p = raft;
-        for (int attempt = 0; attempt < 12; attempt++)
+        bool free = false;
+        for (int attempt = 0; attempt < 12 && !free; attempt++)
         {
             if (initial)
             {
@@ -420,8 +421,9 @@ public sealed class World
                 if (view.LengthSquared() > 0.1f && Vector2.Dot(to, Vector2.Normalize(view)) > 0.64f
                     && Vector2.Distance(p, raft) < 160f) continue;
             }
-            break;
+            free = true;
         }
+        if (!free) return; // the island is in the way: later
         Debris.Add(new Debris
         {
             Id = _nextId++,
@@ -443,6 +445,7 @@ public sealed class World
         var p = raft + (initial ? new Vector2(MathF.Cos(a), MathF.Sin(a)) * Range(12, 70)
             : up * Range(65, 90) + new Vector2(-up.Y, up.X) * Range(-20, 20));
         float depth = Range(3.5f, 8f);
+        if (Island.HeightAt(p.X, p.Y) > -3) return; // the island is in the way: later
         Debris.Add(new Debris
         {
             Id = _nextId++, Kind = DebrisKind.SunkBarrel, Position = new Vector3(p.X, -depth, p.Y), Velocity = c,
