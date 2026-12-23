@@ -53,6 +53,8 @@ public partial class Sounds : Node
         });
         // The island. Placeholders too, until real recordings.
         _bank["sand"] = Make(0.16, (t, _) => { s += (Noise() - s) * 0.45; return s * Math.Sin(Math.PI * t / 0.16) * 0.8; });
+        _bank["chip"] = Make(0.20, (t, _) => (Math.Sin(t * Math.Tau * 2350) * 0.5 + Math.Sin(t * Math.Tau * 3710) * 0.3 + Noise() * 0.5 * Math.Exp(-t * 60)) * Math.Exp(-t * 34) * 0.7);
+        _bank["blow"] = Make(1.5, (t, _) => { s += (Noise() - s) * (0.10 + 0.35 * Math.Exp(-t * 3)); return s * Math.Min(1, t * 14) * Math.Exp(-t * 2.6) * 1.2; });
         _bank["leaves"] = Make(0.24, (t, _) => (Noise() * 0.5 * (Math.Sin(t * 190) > 0.2 ? 1 : 0.25)) * Math.Sin(Math.PI * t / 0.24) * 0.6);
         _bank["wade"] = Make(0.45, (t, _) => { s += (Noise() - s) * (0.30 * Math.Exp(-t * 7) + 0.05); return s * Math.Sin(Math.PI * Math.Min(1, t / 0.45)) * 1.3; });
         double gp = 0;

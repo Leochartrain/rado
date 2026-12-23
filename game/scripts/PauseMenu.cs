@@ -75,6 +75,7 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
             Slider(body, "set.scale", s.Scale, 0.5f, 1, 100, "%", v => Set(() => s.Scale = v));
             Slider(body, "set.fov", s.Fov, 60, 100, 1, "°", v => Set(() => s.Fov = v));
             Slider(body, "set.brightness", s.Brightness, 0.6f, 1.5f, 100, "%", v => Set(() => s.Brightness = v));
+            Slider(body, "set.bob", s.Bob, 0, 1, 100, "%", v => Set(() => s.Bob = v));
             Slider(body, "menu.roll", s.Roll, 0, 1, 100, "%", v => Set(() => s.Roll = v));
         }
         else if (_tab == 1)

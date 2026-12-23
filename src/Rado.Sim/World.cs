@@ -41,7 +41,9 @@ public readonly record struct Intents(
     /// <summary>Vertical part of the view direction, -1..1.</summary>
     float LookY = 0,
     bool Up = false,
-    bool Down = false);
+    bool Down = false,
+    /// <summary>The use key is held: what takes time is being worked on.</summary>
+    bool Work = false);
 
 public enum GameEventKind
 {
@@ -51,7 +53,7 @@ public enum GameEventKind
     SailSet, SailFurled, AnchorDown, AnchorUp, Paddled, MeltStarted, MeltDone, Removed, WindTurns,
     LineCast, LineIn, FishBites, FishGone, FishCaught, Cooked, CookStarted, Planted, Grown, DeskOpened, Studied, Learned, BaitThrown,
     LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow, Dug, TreasureFound, NoShovel,
-    CacheOpened, SharkLost, Stung, WhalePasses, WreckNear,
+    CacheOpened, SharkLost, SharkArrives, Stung, WhalePasses, WreckNear,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkFlees, TileLost, PlayerBitten,
 }
 
@@ -183,6 +185,7 @@ public sealed class World
         Shark.Step(Dt);
         Fauna.Step(Dt, _rng, Player.OnRaft);
         LandLife.Step(Dt, _rng);
+        StepWork(intents.Work);
         Island.Burning = MathF.Max(0, Island.Burning - Dt);
         Fishing.Step(Dt);
         StepBody();
@@ -202,7 +205,7 @@ public sealed class World
         Health = Survival.Health, Breath = Survival.Breath, Tools = [.. _tools.Order()], Studied = [.. _studied.Order()], StrikeCooldown = StrikeCooldown,
         Player = Player.Save(), Shark = Shark.Save(),
         Weather = new(Weather.Now, Weather.Next, Weather.Left, Weather.Look),
-        Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal))],
+        Animals = [.. Fauna.Animals.Select(a => new SaveData.AnimalData(a.Id, a.Kind, a.State, a.Position, a.Velocity, a.Angle, a.Timer, a.Crate, a.Perch, a.Fed, a.Goal, a.Whale))],
         Items = new(Inventory.Counts),
         Island = new(Island.Centre, Island.Turn, Island.Seed, new(Island.Taken), Island.Page, _beached, _clear, Raft.ShoreWay, Island.Burning),
         Goals = [.. Goals.Done.Order()],
@@ -228,7 +231,7 @@ public sealed class World
         Fauna.Animals.AddRange(s.Animals.Select(a => new Animal
         {
             Id = a.Id, Kind = a.Kind, State = a.State, Position = a.Position, Velocity = a.Velocity, Angle = a.Angle,
-            Timer = a.Timer, Crate = a.Crate, Perch = a.Perch, Fed = a.Fed, Goal = a.Goal,
+            Timer = a.Timer, Crate = a.Crate, Perch = a.Perch, Fed = a.Fed, Goal = a.Goal, Whale = a.Whale,
         }));
         Player.Load(s.Player);
         Shark.Load(s.Shark);
@@ -855,6 +858,61 @@ public sealed class World
         Events.Enqueue(new(GameEventKind.Collected, item, n));
     }
 
+    // --- What takes a moment ------------------------------------------------------------------
+
+    /// <summary>Seconds of work before it gives way: ore, stone, digging, locks. Zero for what is simply picked up.</summary>
+    public float WorkFor(Reach r)
+    {
+        if (r.Place == IslandPlace.Chest || r.Cache != null) return 1.2f;
+        if (r.Place == IslandPlace.Treasure) return HasPaddle ? 0.9f : 0;
+        if (r.Debris is { Kind: DebrisKind.SunkBarrel }) return 0.8f;
+        return (r.Node?.Item ?? r.Find?.Item) switch
+        {
+            Item.MetalOre or Item.CopperOre => 1.8f, Item.Stone => 1.1f, Item.Scrap => 1.0f, Item.Clay => 0.8f, Item.Sand => 0.6f, _ => 0,
+        };
+    }
+
+    /// <summary>How far the work in hand has come, 0..1. Not saved: letting go starts it over, and so does loading.</summary>
+    public float Work { get; private set; }
+    Reach _workOn;
+
+    void StepWork(bool held)
+    {
+        var r = held ? InReach() : default;
+        float need = held ? WorkFor(r) : 0;
+        if (need <= 0 || r != _workOn) Work = 0;
+        _workOn = r;
+        if (need <= 0 || (Work += Dt / need) < 1) return;
+        Work = 0;
+        Use();
+    }
+
+    /// <summary>The use key goes down: acts at once, except on what must be worked on by holding it.</summary>
+    public bool Touch() => WorkFor(InReach()) <= 0 && Use();
+
+    /// <summary>Where the thing in reach is, for whoever wants to point at it.</summary>
+    public Vector3? PlaceOf(Reach r)
+    {
+        static Vector3 Up(Vector3 p, float h) => p + Vector3.UnitY * h;
+        if (r.Gull is { } gull) return Raft.LocalToWorld(Up(gull.Perch, 0.4f));
+        if (r.Station is { } c) return Raft.LocalToWorld(Up(new Spot(Piece.Floor, c.Hex, c.Level).Centre, 0.7f));
+        if (r.Beast is { } beast) return Up(beast.Position, beast.Kind == AnimalKind.Goat ? 0.9f : 0.2f);
+        if (r.Node is { } node) return Up(node.Position, 0.15f);
+        if (r.Find is { } find) return Up(find.Position, 0.15f);
+        if (r.Debris is { } d) return d.Position;
+        if (r.Cache is { } id)
+        {
+            foreach (var w in Wrecks.Near(Player.Head.X, Player.Head.Z, 30))
+                for (int i = 0; i < w.Caches.Count; i++) if (CacheId(w, i) == id) return Up(w.Caches[i], 0.2f);
+        }
+        return r.Place switch
+        {
+            IslandPlace.Spring => Island.Spring, IslandPlace.Chest => Up(Island.Chest, 0.4f), IslandPlace.Journal => Up(Island.Journal, 0.7f),
+            IslandPlace.Fire => Up(Island.Fire, 0.4f), IslandPlace.Bed => Up(Island.Bed, 0.4f), IslandPlace.Treasure => Up(Island.Treasure, 0.2f), _ => null,
+        };
+    }
+
+    /// <summary>The act itself, whatever time it should take.</summary>
     public bool Use()
     {
         var r = InReach();
@@ -1161,11 +1219,12 @@ public sealed class World
         Shark.Position = Raft.Position + new Vector3(60, -3, 0);
     }
 
-    public void StageBig(AnimalKind kind, Vector3 at, Vector3 speed)
+    public void StageBig(AnimalKind kind, Vector3 at, Vector3 speed, WhaleKind whale = default)
     {
         Step(new Intents(false, Vector2.UnitX));
         var a = Fauna.Animals.First(a => a.Kind == kind);
         (a.State, a.Position, a.Velocity, a.Angle, a.Timer) = (AnimalState.Swim, at, speed, MathF.Atan2(speed.Z, speed.X), 60);
+        a.Whale = whale;
     }
 
     public void StagePlayer(Vector3 feet) => Player.Feet = feet;
@@ -1181,7 +1240,14 @@ public sealed class World
     }
 
     /// <summary>The shark is about to bite the raft.</summary>
-    public void StageShark() => Shark.RaftIn = 0;
+    /// <summary>A shark swimming past the player, for a portrait.</summary>
+    public void StagePortrait(SharkKind kind, Vector3 at, Vector3 heading)
+    {
+        Shark.Become(kind);
+        (Shark.State, Shark.Timer, Shark.Position, Shark.Velocity, Shark.Heading) = (SharkState.Patrol, 99, at, heading * 2, heading);
+    }
+
+    public void StageShark(SharkKind kind = default) { Shark.Become(kind); Shark.RaftIn = 0; }
 
     float Range(float a, float b) => _rng.Range(a, b);
 }

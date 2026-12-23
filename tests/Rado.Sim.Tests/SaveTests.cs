@@ -37,6 +37,15 @@ public class SaveTests
     }
 
     [Fact]
+    public void Version_7_save_still_opens_with_its_blue_shark()
+    {
+        var w = Open("save-v7.json");
+        Assert.Equal(SharkKind.Blue, w.Shark.Kind);
+        Assert.True(w.Raft.Tiles.Count > 1);
+        Play(w, 0, 3000);
+    }
+
+    [Fact]
     public void Version_6_save_still_opens_and_knows_what_was_done()
     {
         var w = Open("save-v6.json");

@@ -32,7 +32,7 @@ void vertex() {
 }
 
 void fragment() {
-	float n = texture(noise, op.zy * mark_scale * 0.1 + op.x * 0.07 * mark_scale).r;
+	float n = texture(noise, vec2(op.z, op.y + op.x * 0.75) * mark_scale * 0.1).r;
 	float top = smoothstep(-0.10, 0.10, (op.y - split) / half_length + (n - 0.5) * 0.12);
 	vec3 c = mix(belly, back, top);
 	c = mix(c, mark, smoothstep(0.58 - marks * 0.3, 0.74 - marks * 0.3, n) * step(0.01, marks));

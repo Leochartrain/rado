@@ -16,7 +16,7 @@ public partial class Main
     SeabedView _seabed = null!;
     DirectionalLight3D _sun = null!;
     Godot.Environment _env = null!;
-    GpuParticles3D _rain = null!, _motes = null!;
+    GpuParticles3D _chips = null!, _rain = null!, _motes = null!;
     Vector2 _drift, _cloudShift = new(0.13f, 0.4f);
     float _skyIn;
 
@@ -114,6 +114,13 @@ public partial class Main
                 Direction = new Vector3(0.12f, -1, 0.05f), Spread = 1.5f, InitialVelocityMin = 13, InitialVelocityMax = 16, Gravity = Vector3.Zero,
             },
             DrawPass1 = new QuadMesh { Size = new Vector2(0.007f, 0.42f), Material = Flat(new Color(0.75f, 0.83f, 0.88f, 0.28f), BaseMaterial3D.BillboardModeEnum.FixedY) },
+        });
+        // Splinters under the blows, drawn again for each of them.
+        AddChild(_chips = new GpuParticles3D
+        {
+            Amount = 16, Lifetime = 0.6, OneShot = true, Explosiveness = 1, Emitting = false, LocalCoords = false, VisibilityAabb = new Aabb(new Vector3(-2, -2, -2), Vector3.One * 4),
+            ProcessMaterial = new ParticleProcessMaterial { Direction = Vector3.Up, Spread = 62, InitialVelocityMin = 1.0f, InitialVelocityMax = 2.6f, Gravity = new Vector3(0, -6, 0), DampingMin = 1, DampingMax = 2, ScaleMin = 0.4f, ScaleMax = 1.3f, AngleMin = 0, AngleMax = 360, ParticleFlagRotateY = true },
+            DrawPass1 = new BoxMesh { Size = new Vector3(0.022f, 0.016f, 0.028f), Material = new StandardMaterial3D { Roughness = 0.9f } },
         });
         // Specks in suspension: without them, nothing tells a diver that they move.
         AddChild(_motes = new GpuParticles3D

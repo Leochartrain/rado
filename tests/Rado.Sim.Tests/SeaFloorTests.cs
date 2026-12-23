@@ -179,8 +179,56 @@ public class SeaFloorTests
             top = MathF.Max(top, whale.Position.Y);
         }
         Assert.InRange(near, 9, 24);
-        Assert.InRange(top, -4, -1);
+        Assert.InRange(top, -4, -0.4f);
         Assert.Equal(AnimalState.Away, whale.State);
+    }
+
+    [Theory]
+    [InlineData(WhaleKind.Humpback)] [InlineData(WhaleKind.Sperm)] [InlineData(WhaleKind.Blue)] [InlineData(WhaleKind.Orca)]
+    public void Every_whale_breathes_beside_the_raft_and_another_kind_follows(WhaleKind kind)
+    {
+        var w = new World(21);
+        w.Step(new Intents(false, Vector2.UnitX));
+        var whale = w.Fauna.Animals.First(a => a.Kind == AnimalKind.Whale);
+        for (int tries = 0; whale.Whale != kind || whale.State != AnimalState.Swim; tries++)
+        {
+            Assert.True(tries < 200);
+            var before = whale.Whale;
+            (whale.State, whale.Timer) = (AnimalState.Away, 0);
+            w.Step(new Intents(false, Vector2.UnitX));
+            Assert.NotEqual(before, whale.Whale);
+        }
+        float top = -99;
+        for (int i = 0; i < 60 * 80 && whale.State != AnimalState.Away; i++) { w.Step(new Intents(false, Vector2.UnitX)); top = MathF.Max(top, whale.Position.Y); }
+        Assert.InRange(top, -1.6f, -0.4f);
+        Assert.Equal(kind, new World(SaveData.FromJson(w.Save().ToJson())).Fauna.Animals.First(a => a.Kind == AnimalKind.Whale).Whale);
+    }
+
+    [Fact]
+    public void Ore_takes_work_and_letting_go_starts_over()
+    {
+        var w = Diver(4);
+        ReefNode? found = null;
+        for (int x = -40; x < 40 && found == null; x++)
+            foreach (var n in w.Reef.InCell(x, 3)) if (n.Item is Item.MetalOre or Item.CopperOre) { found = n; break; }
+        var ore = found!.Value;
+        int had = w.Inventory[ore.Item];
+        void Hold(float seconds, bool work)
+        {
+            for (int i = 0; i < seconds * 60; i++) { w.Player.Head = ore.Position + new Vector3(0, 0.6f, 0); w.Player.Velocity = default; w.Step(new Intents(false, Vector2.UnitX, Work: work)); }
+        }
+        Hold(0.1f, false);
+        Assert.Equal(ore.Id, w.InReach().Node?.Id);
+        Assert.False(w.Touch());
+        Hold(1.2f, true);
+        Assert.InRange(w.Work, 0.6f, 0.75f);
+        Hold(0.1f, false);
+        Assert.Equal(0, w.Work);
+        Hold(1.5f, true);
+        Assert.Equal(had, w.Inventory[ore.Item]);
+        Hold(0.4f, true);
+        Assert.Equal(had + 2, w.Inventory[ore.Item]);
+        Assert.True(w.Reef.IsTaken(ore.Id));
     }
 
     [Fact]

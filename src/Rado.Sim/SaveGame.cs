@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -43,6 +43,7 @@ public sealed record SaveData
     public required IslandData Island { get; init; }
     // Version 7: goals. None listed: found out from the rest.
     public required List<Goal>? Goals { get; init; }
+    // Version 8: kinds of sharks and whales.
     public required float WindAngle { get; init; }
     public required float WindTarget { get; init; }
     public required int ReefSalt { get; init; }
@@ -61,10 +62,10 @@ public sealed record SaveData
     /// <summary>Beached: seconds left on the beach. Clear: seconds since the raft last touched it.</summary>
     public sealed record IslandData(Vector2 Centre, float Turn, int Seed, Dictionary<int, double> Taken, int Page, float Beached, float Clear, int Way, float Burning);
     public sealed record SharkData(SharkState State, Vector3 Position, Vector3 Velocity, Vector3 Heading, float Angle, float Timer,
-        float RaftIn, int Courage, int? TargetQ, int? TargetR);
+        float RaftIn, int Courage, int? TargetQ, int? TargetR, SharkKind Kind);
     public sealed record WeatherData(WeatherKind Now, WeatherKind Next, float Left, WeatherLook Look);
     public sealed record AnimalData(int Id, AnimalKind Kind, AnimalState State, Vector3 Position, Vector3 Velocity, float Angle,
-        float Timer, int? Crate, Vector3 Perch, int Fed, Vector3? Goal);
+        float Timer, int? Crate, Vector3 Perch, int Fed, Vector3? Goal, WhaleKind Whale);
     public sealed record HookData(HookState State, Vector3 Position, Vector3 Velocity, int? DebrisId, float Strain,
         float RopeLength, float StrainMax, bool Reinforced);
     public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth);
@@ -132,6 +133,11 @@ public sealed record SaveData
             save["Island"] = JsonSerializer.SerializeToNode(new IslandData(ahead, wind + MathF.PI, 1, [], 0, 0, 999, -1, 0), Options);
         },
         [6] = save => save["Goals"] = null,
+        [7] = save =>
+        {
+            save["Shark"]!["Kind"] = "Blue";
+            foreach (var a in save["Animals"]!.AsArray()) a!["Whale"] = "Humpback";
+        },
     };
 
     static readonly JsonSerializerOptions Options = new()

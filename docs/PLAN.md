@@ -172,6 +172,12 @@ Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras vi
 - Mesure à terre, 1080p : 108 img/s sur la plage, 104 dans la jungle sauvage, 79 devant le feu la nuit (840 Mo de mémoire vidéo).
 - Orage : éclairs au loin, tonnerre retardé selon la distance (`Lightning.cs`, réglage pour couper les flashs). Lucioles sur les îles la nuit (`firefly.gdshader`).
 - Trésor enterré sur chaque île sauvage, sous une croix de pierres : trois coups de pagaie (`Island.Treasure`, `World.Dig`). Mise en scène : `--wild --beast=Treasure --give --paddle --use=2`.
+- Retours de Léo du 23 décembre au matin :
+  - Butin en bas à droite, avec image et nombre (`PickupFeed.cs`). Les lignes « +2 … » ont quitté le centre de l'écran.
+  - Touche dessinée sur l'objet à portée (`Prompt.cs`). Maintenir pour miner, creuser ou ouvrir : `World.WorkFor`, `World.Work`, `Intents.Work`. Un appui bref (`World.Touch`) ne suffit que pour ce qui se ramasse.
+  - Démarche : `Main.Gait`, calée sur la distance parcourue, réglage « Mouvement de la vue en marchant ».
+  - Quatre requins (`SharkTraits`) : bleu, marteau, tigre, blanc. Un autre peut venir après une fuite de plus de 40 m. Quatre baleines (`Whales.cs`) : à bosse, cachalot, bleue, famille d'orques, avec leur souffle.
+  - Sauvegarde version 8 : espèce du requin et de la baleine. Mise en scène : `--portrait=Tiger`, `--whale=Sperm`, `--shark=White`, `--beast=Iron --work`.
 - **Sauvegarde version 7** (objectifs), versions 1 à 6 encore lues.
 
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)

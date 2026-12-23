@@ -8,7 +8,7 @@ namespace Rado.Client;
 public sealed class Settings
 {
     const string Path = "user://settings.cfg";
-    public float Volume, SeaVolume, Mouse, Roll, Fov, Scale, Brightness;
+    public float Volume, SeaVolume, Mouse, Roll, Fov, Scale, Brightness, Bob;
     public int Quality; // 0 low, 1 medium, 2 high
     public bool Fullscreen, Vsync, ShowFps, InvertY, ShowGoals, Flashes;
 
@@ -19,7 +19,7 @@ public sealed class Settings
 
     public void Reset()
     {
-        (Volume, SeaVolume, Mouse, Roll, Fov, Scale, Brightness) = (0.8f, 0.8f, 1f, 0.35f, 75f, 1f, 1f);
+        (Volume, SeaVolume, Mouse, Roll, Fov, Scale, Brightness, Bob) = (0.8f, 0.8f, 1f, 0.35f, 75f, 1f, 1f, 0.7f);
         (Quality, Fullscreen, Vsync, ShowFps, InvertY, ShowGoals, Flashes) = (1, true, true, false, false, true, true);
         Keys.Reset();
     }
@@ -38,6 +38,7 @@ public sealed class Settings
         s.Fov = F("fov", s.Fov, 60, 100);
         s.Scale = F("scale", s.Scale, 0.5f, 1);
         s.Brightness = F("brightness", s.Brightness, 0.6f, 1.5f);
+        s.Bob = F("bob", s.Bob, 0, 1);
         s.Quality = Mathf.Clamp((int)f.GetValue("game", "quality", s.Quality), 0, 2);
         (s.Fullscreen, s.Vsync, s.ShowFps, s.InvertY, s.ShowGoals, s.Flashes) = (B("fullscreen", s.Fullscreen), B("vsync", s.Vsync), B("show_fps", s.ShowFps), B("invert_y", s.InvertY), B("show_goals", s.ShowGoals), B("flashes", s.Flashes));
         Keys.Load(f);
@@ -51,7 +52,7 @@ public sealed class Settings
         Keys.Save(f);
         foreach (var (k, v) in new (string, Variant)[]
         {
-            ("volume", Volume), ("sea_volume", SeaVolume), ("mouse", Mouse), ("roll", Roll), ("fov", Fov), ("scale", Scale), ("brightness", Brightness),
+            ("volume", Volume), ("sea_volume", SeaVolume), ("mouse", Mouse), ("roll", Roll), ("fov", Fov), ("scale", Scale), ("brightness", Brightness), ("bob", Bob),
             ("quality", Quality), ("fullscreen", Fullscreen), ("vsync", Vsync), ("show_fps", ShowFps), ("invert_y", InvertY), ("show_goals", ShowGoals), ("flashes", Flashes),
         }) f.SetValue("game", k, v);
         f.Save(Path);

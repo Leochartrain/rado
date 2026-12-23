@@ -5,14 +5,29 @@ namespace Rado.Sim;
 
 public enum SharkState { Patrol, Approach, Bite, Stalk, Lunge, Flee }
 
+/// <summary>Kinds of sharks, from the usual one to the most feared.</summary>
+public enum SharkKind { Blue, Hammerhead, Tiger, White }
+
+/// <summary>What sets a shark apart. Size: compared to the blue shark. Bite: health taken. Gnaw: tile damage per second. From: seconds into the voyage before it shows up.</summary>
+public readonly record struct SharkTraits(float Size, int Courage, float Bite, float Gnaw, float Lunge, float Weight, float From)
+{
+    public static SharkTraits Of(SharkKind k) => k switch
+    {
+        // Quick but shy.
+        SharkKind.Hammerhead => new(1.12f, 4, 18, 5, 6.0f, 28, 0),
+        // Slower, and it tears the raft apart.
+        SharkKind.Tiger => new(1.32f, 8, 26, 10, 4.7f, 22, World.DayLengthSeconds * 0.75f),
+        SharkKind.White => new(1.60f, 10, 34, 12, 5.0f, 12, World.DayLengthSeconds * 1.75f),
+        _ => new(1, 6, 22, 7, 5.2f, 38, 0),
+    };
+}
+
 /// <summary>
-/// One blue shark follows the raft. It circles with its fin out, comes to chew an outer tile every few minutes,
-/// and hunts anyone who stays in the water. Three good spear thrusts send it away, and it cannot follow into the kelp. Always visible before it strikes.
+/// One shark follows the raft; once driven off far enough, another kind may take its place. It circles with its fin out, comes to chew an outer tile every few minutes,
+/// and hunts anyone who stays in the water. A few good spear thrusts send it away (three for a blue shark), and it cannot follow into the kelp. Always visible before it strikes.
 /// </summary>
 public sealed class Shark(World world)
 {
-    public const float BiteDamage = 22f, TileDamagePerSecond = 7f;
-    public const int CourageMax = 6; // a spear thrust takes 2, the hook 1
     const float Cruise = 0.28f, Reach = 2.9f, Grace = 7f;
 
     public SharkState State { get; internal set; } = SharkState.Patrol;
@@ -24,11 +39,29 @@ public sealed class Shark(World world)
     public float Timer { get; internal set; }
     /// <summary>Seconds before it goes for the raft again.</summary>
     public float RaftIn { get; internal set; } = 280f;
-    public int Courage { get; internal set; } = CourageMax;
+    public SharkKind Kind { get; private set; }
+    public SharkTraits Traits => SharkTraits.Of(Kind);
+    /// <summary>A spear thrust takes 2, the hook 1.</summary>
+    public int Courage { get; internal set; } = SharkTraits.Of(default).Courage;
+    /// <summary>From the middle of the body to the snout, more than for a blue shark.</summary>
+    float Longer => 1.45f * (Traits.Size - 1);
     public Hex? Target { get; internal set; }
 
     /// <summary>Close enough to be worth a thrust, and up to no good.</summary>
-    public bool InReach => State is SharkState.Bite or SharkState.Lunge && Vector3.Distance(Position, world.Player.Eyes) < Reach + 0.9f;
+    public bool InReach => State is SharkState.Bite or SharkState.Lunge && Vector3.Distance(Position, world.Player.Eyes) < Reach + 0.9f + Longer;
+
+    internal void Become(SharkKind kind) => (Kind, Courage) = (kind, SharkTraits.Of(kind).Courage);
+
+    /// <summary>Drawn among those that already sail these waters.</summary>
+    void Another()
+    {
+        var all = Enum.GetValues<SharkKind>().Where(k => SharkTraits.Of(k).From <= world.Time).ToList();
+        float r = world.Random.Range(0, all.Sum(k => SharkTraits.Of(k).Weight));
+        var next = all.FirstOrDefault(k => (r -= SharkTraits.Of(k).Weight) < 0);
+        bool other = next != Kind;
+        Become(next);
+        if (other) world.Events.Enqueue(new(GameEventKind.SharkArrives));
+    }
 
     /// <summary>Bait: it leaves at once and stays busy for a few minutes.</summary>
     internal void Lure()
@@ -54,7 +87,7 @@ public sealed class Shark(World world)
                 if (prey) { State = SharkState.Stalk; Timer = world.Random.Range(5, 9); world.Events.Enqueue(new(GameEventKind.SharkStalks)); break; }
                 if (RaftIn <= 0 && PickTile() is { } t)
                 {
-                    (State, Target, Courage) = (SharkState.Approach, t, CourageMax);
+                    (State, Target, Courage) = (SharkState.Approach, t, Traits.Courage);
                     world.Events.Enqueue(new(GameEventKind.SharkComes));
                     break;
                 }
@@ -79,7 +112,7 @@ public sealed class Shark(World world)
                 Velocity = Vector3.Zero;
                 var c = hex.ToLocal();
                 Turn(world.Raft.LocalToWorld(new Vector3(c.X, -0.1f, c.Y)) - Position, dt * 8);
-                tile.Health -= TileDamagePerSecond * dt;
+                tile.Health -= Traits.Gnaw * dt;
                 if (Timer <= 0) { Timer = 0.8f; world.Events.Enqueue(new(GameEventKind.SharkBites)); }
                 if (tile.Health > 0) break;
                 world.Raft.Remove(new Spot(Piece.Foundation, hex));
@@ -97,9 +130,9 @@ public sealed class Shark(World world)
 
             case SharkState.Lunge:
                 if (!body.Swimming || Timer <= 0 || body.Hidden) { Leave(short_: true); break; }
-                SwimTo(body.Head + new Vector3(0, -0.45f, 0), 5.2f, 3.2f, dt);
-                if (Vector3.Distance(Position, body.Head) > 1.25f) break;
-                world.Survival.Health = MathF.Max(0, world.Survival.Health - BiteDamage);
+                SwimTo(body.Head + new Vector3(0, -0.45f, 0), Traits.Lunge, 3.2f, dt);
+                if (Vector3.Distance(Position, body.Head) > 1.25f + Longer * 0.7f) break;
+                world.Survival.Health = MathF.Max(0, world.Survival.Health - Traits.Bite);
                 world.Events.Enqueue(new(GameEventKind.PlayerBitten));
                 Leave(short_: true);
                 break;
@@ -109,7 +142,10 @@ public sealed class Shark(World world)
                 away.Y = 0;
                 away = away.LengthSquared() > 0.01f ? Vector3.Normalize(away) : Vector3.UnitX;
                 SwimTo(Position + away * 10 + new Vector3(0, -4 - Position.Y, 0) * 0.8f, 4.5f, 2f, dt);
-                if (Timer <= 0) { State = SharkState.Patrol; Angle = MathF.Atan2(away.Z, away.X); }
+                if (Timer > 0) break;
+                (State, Angle) = (SharkState.Patrol, MathF.Atan2(away.Z, away.X));
+                // Far out of sight: it may well be another one that comes back.
+                if (Vector3.Distance(Position, raft) > 40) Another();
                 break;
         }
         Position = world.Island.Offshore(Position, 21);
@@ -135,12 +171,12 @@ public sealed class Shark(World world)
         // Distance from the shark to the thrust line, not only to the point: aiming must be forgiving.
         var to = Position - eyes;
         float along = Math.Clamp(Vector3.Dot(to, look), 0, Reach);
-        if (Vector3.Distance(eyes + look * along, Position) > 1.15f || State == SharkState.Flee) return false;
+        if (Vector3.Distance(eyes + look * along, Position) > 1.15f * Traits.Size || State == SharkState.Flee) return false;
         Courage -= spear ? 2 : 1;
         world.Events.Enqueue(new(GameEventKind.SharkHit));
         if (Courage > 0 && State is SharkState.Approach or SharkState.Bite) return true;
         bool beaten = Courage <= 0;
-        if (beaten) { Courage = CourageMax; world.Events.Enqueue(new(GameEventKind.SharkFlees)); }
+        if (beaten) { Courage = Traits.Courage; world.Events.Enqueue(new(GameEventKind.SharkFlees)); }
         Leave(short_: !beaten);
         return true;
     }
@@ -159,7 +195,7 @@ public sealed class Shark(World world)
         var c = hex.ToLocal();
         var side = hex.Neighbors().Where(n => !world.Raft.Tiles.ContainsKey(n)).Select(n => n.ToLocal() - c)
             .OrderByDescending(d => Vector2.Dot(d, c)).First();
-        var p = c + Vector2.Normalize(side) * (Hex.Size + 0.95f);
+        var p = c + Vector2.Normalize(side) * (Hex.Size + 0.95f + Longer);
         return world.Raft.LocalToWorld(new Vector3(p.X, -0.45f, p.Y));
     }
 
@@ -192,10 +228,11 @@ public sealed class Shark(World world)
         if (h.LengthSquared() > 1e-4f) Heading = Vector3.Normalize(h);
     }
 
-    internal SaveData.SharkData Save() => new(State, Position, Velocity, Heading, Angle, Timer, RaftIn, Courage, Target?.Q, Target?.R);
+    internal SaveData.SharkData Save() => new(State, Position, Velocity, Heading, Angle, Timer, RaftIn, Courage, Target?.Q, Target?.R, Kind);
 
     internal void Load(SaveData.SharkData d)
     {
+        Kind = d.Kind;
         (State, Position, Velocity, Heading, Angle, Timer, RaftIn, Courage) = (d.State, d.Position, d.Velocity, d.Heading, d.Angle, d.Timer, d.RaftIn, d.Courage);
         Target = d is { TargetQ: { } q, TargetR: { } r } ? new Hex(q, r) : null;
     }

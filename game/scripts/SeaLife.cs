@@ -21,12 +21,12 @@ static class SeaLife
     }
 
     /// <summary>Flat triangle fan, doubled by the two-sided skin: fins and tails.</summary>
-    static void Fin(SurfaceTool st, params Vector3[] p)
+    public static void Fin(SurfaceTool st, params Vector3[] p)
     {
         for (int i = 1; i < p.Length - 1; i++) foreach (var v in new[] { p[0], p[i], p[i + 1] }) st.AddVertex(v);
     }
 
-    static ArrayMesh Join(Mesh body, Action<SurfaceTool> fins)
+    public static ArrayMesh Join(Mesh body, Action<SurfaceTool> fins)
     {
         var f = new SurfaceTool();
         f.Begin(Mesh.PrimitiveType.Triangles);
@@ -65,14 +65,12 @@ static class SeaLife
             (k, a) => 1 + (Mathf.Sin(a) < -0.15f && k < 0.55f ? 0.022f * Mathf.Sin(a * 34) * Mathf.SmoothStep(0.55f, 0.35f, k) : 0));
         var mesh = Join(body, st =>
         {
-            foreach (float s in new[] { -1f, 1f })
-            {
-                Fin(st, new(0, 0.28f, 5.1f), new(s * 0.9f, 0.28f, 5.45f), new(s * 2.1f, 0.30f, 6.35f), new(s * 1.1f, 0.28f, 6.30f), new(0, 0.28f, 6.05f));
-                Fin(st, new(s * 1.15f, -0.55f, -3.3f), new(s * 2.3f, -0.95f, -2.7f), new(s * 3.9f, -1.35f, -1.2f), new(s * 3.6f, -1.32f, -1.0f), new(s * 2.2f, -0.98f, -1.9f), new(s * 1.15f, -0.62f, -2.3f));
-            }
             Fin(st, new(0, 1.05f, 1.2f), new(0, 1.45f, 2.05f), new(0, 0.85f, 2.5f));
         });
         Mats.Part(root, mesh, skin).ExtraCullMargin = 3;
+        Whales.Fins(root, skin, 0.13f, [new(0.05f, 0.28f, 5.65f), new(1.0f, 0.28f, 5.80f), new(1.7f, 0.29f, 6.10f), new(2.25f, 0.30f, 6.55f)], [0.56f, 0.46f, 0.30f, 0.05f]);
+        // Its long flippers, white below: wings, more than fins.
+        Whales.Fins(root, skin, 0.18f, [new(1.05f, -0.52f, -3.0f), new(1.9f, -0.85f, -2.7f), new(2.9f, -1.15f, -2.0f), new(3.8f, -1.35f, -1.0f)], [0.40f, 0.46f, 0.36f, 0.08f]);
         foreach (float s in new[] { -1f, 1f }) Mats.Part(root, new SphereMesh { Radius = 0.07f, Height = 0.14f, RadialSegments = 10, Rings = 6 }, Mats.Std(Colors.Black, 0.1f), new Vector3(s * 1.14f, -0.30f, -4.1f));
         return root;
     }

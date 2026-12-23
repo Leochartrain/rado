@@ -10,6 +10,8 @@ public partial class SharkView : Node3D
 {
     readonly ShaderMaterial _skin = new() { Shader = GD.Load<Shader>("res://shaders/shark.gdshader") };
     float _phase, _swing = 1;
+    SharkKind? _kind;
+    readonly Node3D[] _eyes = new Node3D[2];
 
     public override void _Ready()
     {
@@ -18,11 +20,29 @@ public partial class SharkView : Node3D
         AddChild(new MeshInstance3D { Mesh = Models.MeshOf("res://assets/polyhaven/shark/shark.glb"), MaterialOverride = _skin, ExtraCullMargin = 1 });
         // Eyes: the statue's are only carved.
         foreach (float side in new[] { -1f, 1f })
-            Mats.Part(this, new SphereMesh { Radius = 0.022f, Height = 0.044f, RadialSegments = 10, Rings = 6 }, Mats.Std(new Color(0.01f, 0.01f, 0.012f), 0.1f), new Vector3(side * 0.128f, 0.0f, -1.13f));
+            AddChild(_eyes[side < 0 ? 0 : 1] = new Node3D());
+        foreach (float side in new[] { -1f, 1f })
+            Mats.Part(_eyes[side < 0 ? 0 : 1], new SphereMesh { Radius = 0.022f, Height = 0.044f, RadialSegments = 10, Rings = 6 }, Mats.Std(new Color(0.01f, 0.01f, 0.012f), 0.1f));
+    }
+
+    /// <summary>One sculpted body, reshaped and repainted by its shader.</summary>
+    void Dress(SharkKind kind)
+    {
+        _kind = kind;
+        var (dark, light, belly, girth, hammer, stripes, fin) = kind switch
+        {
+            SharkKind.Hammerhead => (new Vector3(0.050f, 0.050f, 0.040f), new Vector3(0.120f, 0.115f, 0.090f), new Vector3(0.54f, 0.54f, 0.50f), 0.98f, 1f, 0f, 1.45f),
+            SharkKind.Tiger => (new Vector3(0.040f, 0.048f, 0.040f), new Vector3(0.130f, 0.145f, 0.115f), new Vector3(0.55f, 0.55f, 0.46f), 1.14f, 0f, 1f, 1f),
+            SharkKind.White => (new Vector3(0.050f, 0.056f, 0.062f), new Vector3(0.115f, 0.125f, 0.135f), new Vector3(0.70f, 0.71f, 0.69f), 1.26f, 0f, 0f, 1.12f),
+            _ => (new Vector3(0.012f, 0.026f, 0.042f), new Vector3(0.032f, 0.062f, 0.092f), new Vector3(0.50f, 0.54f, 0.54f), 1f, 0f, 0f, 1f),
+        };
+        foreach (var (k, v) in new (string, Variant)[] { ("back_dark", dark), ("back_light", light), ("belly", belly), ("girth", girth), ("hammer", hammer), ("stripes", stripes), ("fin", fin) }) _skin.SetShaderParameter(k, v);
+        for (int i = 0; i < 2; i++) _eyes[i].Position = hammer > 0 ? new Vector3((i * 2 - 1) * 0.440f, 0.0f, -1.17f) : new Vector3((i * 2 - 1) * 0.128f * girth, 0, -1.13f);
     }
 
     public void Sync(Shark s, float dt)
     {
+        if (_kind != s.Kind) Dress(s.Kind);
         bool biting = s.State == SharkState.Bite;
         float speed = s.Velocity.Length();
         _phase = (_phase + dt * (biting ? 13 : 2.2f + speed * 1.7f)) % Mathf.Tau;
@@ -32,7 +52,7 @@ public partial class SharkView : Node3D
         var h = s.Heading.G();
         var basis = Basis.LookingAt(h, Mathf.Abs(h.Y) > 0.95f ? Vector3.Forward : Vector3.Up);
         if (biting) basis *= new Basis(Vector3.Back, Mathf.Sin(_phase) * 0.22f);
-        Transform = new Transform3D(basis, s.Position.G());
+        Transform = new Transform3D(basis.Scaled(Vector3.One * s.Traits.Size), s.Position.G());
     }
 }
 
@@ -48,24 +68,32 @@ public partial class AnimalsView : Node3D
         public float Beat, Yaw;
     }
     readonly Dictionary<int, Body> _bodies = [];
-    sealed class Swimmer { public required Node3D Root; public ShaderMaterial? Skin; public Node3D[] Flippers = []; public float Phase, Yaw; }
+    sealed class Swimmer { public required Node3D Root; public List<ShaderMaterial> Skins = []; public Node3D[] Flippers = []; public WhaleKind Whale; public Vector3 Hole; public GpuParticles3D? Breath; public float Blow = 1; public float Phase, Yaw; }
     readonly Dictionary<int, Swimmer> _swimmers = [];
 
     void SyncSwimmer(Animal a, float dt)
     {
-        if (!_swimmers.TryGetValue(a.Id, out var b))
+        bool whale = a.Kind == AnimalKind.Whale;
+        if (!_swimmers.TryGetValue(a.Id, out var b) || whale && b.Whale != a.Whale)
         {
-            b = _swimmers[a.Id] = a.Kind == AnimalKind.Whale ? new Swimmer { Root = SeaLife.Whale(out var skin), Skin = skin } : new Swimmer { Root = SeaLife.Turtle(out var f), Flippers = f };
+            b?.Root.QueueFree();
+            b?.Breath?.QueueFree();
+            if (whale)
+            {
+                b = new Swimmer { Root = Whales.Of(a.Whale, out var skins, out var hole), Skins = skins, Hole = hole, Whale = a.Whale, Breath = Whales.Breath(a.Whale) };
+                AddChild(b.Breath);
+            }
+            else b = new Swimmer { Root = SeaLife.Turtle(out var f), Flippers = f };
+            _swimmers[a.Id] = b;
             AddChild(b.Root);
         }
-        bool whale = a.Kind == AnimalKind.Whale;
         b.Root.Visible = a.State != AnimalState.Away;
         if (!b.Root.Visible) return;
         var v = a.Velocity.G();
         float speed = v.Length(), flat = new Vector2(v.X, v.Z).Length();
         if (flat > 0.05f) b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(-v.X, -v.Z), Mathf.Min(1, dt * (whale ? 0.8f : 2)));
-        b.Phase = (b.Phase + dt * (whale ? 1.25f : 1.4f + speed * 1.2f)) % Mathf.Tau;
-        b.Skin?.SetShaderParameter("phase", b.Phase);
+        b.Phase = (b.Phase + dt * (whale ? a.Whale == WhaleKind.Orca ? 2.6f : a.Whale == WhaleKind.Blue ? 1.0f : 1.25f : 1.4f + speed * 1.2f)) % Mathf.Tau;
+        for (int i = 0; i < b.Skins.Count; i++) b.Skins[i].SetShaderParameter("phase", b.Phase - i / 4 * 1.3f);
         for (int i = 0; i < b.Flippers.Length; i++)
         {
             float s = i % 2 == 0 ? -1 : 1, p = b.Phase - (i < 2 ? 0 : 1.6f);
@@ -73,7 +101,16 @@ public partial class AnimalsView : Node3D
             b.Flippers[i].Rotation = i < 2 ? new Vector3(Mathf.Cos(p) * 0.35f, s * Mathf.Sin(p) * -0.30f, s * Mathf.Sin(p) * 0.75f) : new Vector3(0, s * Mathf.Sin(p) * 0.25f, s * Mathf.Sin(p) * 0.25f);
         }
         b.Root.Transform = new Transform3D(new Basis(Vector3.Up, b.Yaw) * new Basis(Vector3.Right, Mathf.Atan2(v.Y, flat + 0.2f) * 0.8f), a.Position.G());
+        if (b.Breath == null || a.Position.Y < -3.2f || a.State == AnimalState.Away || (b.Blow -= dt) > 0) return;
+        b.Blow = a.Whale == WhaleKind.Orca ? 4.5f : 8;
+        b.Breath.GlobalTransform = new Transform3D(new Basis(Vector3.Up, b.Yaw), b.Root.Transform * b.Hole);
+        b.Breath.GlobalPosition = b.Breath.GlobalPosition with { Y = Mathf.Max(b.Breath.GlobalPosition.Y, 0.1f) };
+        b.Breath.Restart();
+        Blew?.Invoke(b.Breath.GlobalPosition);
     }
+
+    /// <summary>A whale breathes out, there.</summary>
+    public event Action<Vector3>? Blew;
 
     public void Sync(World w, float dt)
     {

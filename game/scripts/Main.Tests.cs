@@ -53,9 +53,10 @@ public partial class Main
         if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
         if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];
         if (_args.ContainsKey("gear")) { foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass, Recipe.Spyglass }) _world.Craft(r); }
-        if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, 1.5f, -13), new N.Vector3(2.4f, 0, 0.1f));
+        if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, ArgF("up", 1.5f), -13), new N.Vector3(2.4f, 0, 0.1f), Enum.TryParse<WhaleKind>(_args["whale"], out var big) ? big : default);
         if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
-        if (_args.ContainsKey("shark")) _world.StageShark();
+        if (_args.TryGetValue("portrait", out var who)) GetTree().CreateTimer(ArgF("at", 3) - 0.35).Timeout += () => _world.StagePortrait(Enum.Parse<SharkKind>(who), (_cam.GlobalTransform * (_args.ContainsKey("below") ? new Vector3(-0.5f, -0.5f, -2.6f) : new Vector3(-0.6f, 0.1f, -3.4f))).S(), (_cam.GlobalBasis * (_args.ContainsKey("face") ? new Vector3(0.45f, -0.25f, 0.86f) : new Vector3(0.94f, 0, 0.34f))).S());
+        if (_args.ContainsKey("shark")) _world.StageShark(Enum.TryParse<SharkKind>(_args["shark"], out var sort) ? sort : default);
         if (_args.ContainsKey("animals")) _world.StageAnimals();
     }
 
@@ -95,6 +96,7 @@ public partial class Main
         N.Vector3 at = _stageBeast switch
         {
             "Hut" => _world.Island.Fire, "Chest" => _world.Island.Chest, "Treasure" => _world.Island.Treasure, "Journal" => _world.Island.Journal, "Spring" => _world.Island.Spring, "Ship" => _world.Island.Ship.Position,
+            _ when Enum.TryParse<FindKind>(_stageBeast, out var kind) => _world.Island.Finds.First(f => f.Kind == kind).Position,
             _ => _world.Fauna.Animals.FirstOrDefault(a => a.Kind.ToString() == _stageBeast)?.Position ?? default,
         };
         if (at == default) return;
@@ -299,7 +301,11 @@ public partial class Main
         Beside(isle.Chest, 1.2f); await Wait(0.2);
         Check("a hint shows the castaway's chest", Hint() == T("hint.Chest"));
         await Tap(Key.E);
-        Check("[E] opens it", isle.ChestOpen);
+        Check("a tap is not enough to open it", !isle.ChestOpen);
+        Hold(Key.E, true); await Wait(0.6);
+        Check("holding [E] fills the bar", _world.Work is > 0.2f and < 0.9f);
+        await Wait(1.0); Hold(Key.E, false);
+        Check("then the chest opens", isle.ChestOpen);
         Beside(isle.Journal, 0.9f); await Wait(0.2);
         await Tap(Key.E); await Wait(0.2);
         Check("[E] opens the journal on a page", isle.Page == 1 && _hud.Reading);

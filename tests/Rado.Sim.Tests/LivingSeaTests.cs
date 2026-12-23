@@ -214,6 +214,48 @@ public class SwimTests
 
 public class SharkTests
 {
+    [Fact]
+    public void Other_kinds_come_in_time_and_only_after_a_long_retreat()
+    {
+        var w = new World(8);
+        var seen = new HashSet<SharkKind>();
+        void Retreat()
+        {
+            (w.Shark.State, w.Shark.Timer, w.Shark.Position) = (SharkState.Flee, 0.01f, w.Raft.Position + new Vector3(60, -4, 0));
+            for (int k = 0; k < 5; k++) w.Step(new Intents(false, Vector2.UnitX));
+            seen.Add(w.Shark.Kind);
+        }
+        for (int k = 0; k < 40; k++) Retreat();
+        Assert.Equal([SharkKind.Blue, SharkKind.Hammerhead], seen.Order());
+        // Two more days at sea.
+        var later = System.Text.Json.Nodes.JsonNode.Parse(w.Save().ToJson())!;
+        later["Time"] = w.Time + 2 * World.DayLengthSeconds;
+        w = new World(SaveData.FromJson(later.ToJsonString()));
+        for (int k = 0; k < 80; k++) Retreat();
+        Assert.Equal(Enum.GetValues<SharkKind>(), seen.Order());
+        var kind = w.Shark.Kind;
+        (w.Shark.State, w.Shark.Timer, w.Shark.Position) = (SharkState.Flee, 0.01f, w.Raft.Position + new Vector3(15, -2, 0));
+        w.Step(new Intents(false, Vector2.UnitX));
+        Assert.Equal(kind, w.Shark.Kind);
+        Assert.Equal(kind, new World(SaveData.FromJson(w.Save().ToJson())).Shark.Kind);
+    }
+
+    [Theory]
+    [InlineData(SharkKind.Blue)] [InlineData(SharkKind.Hammerhead)] [InlineData(SharkKind.Tiger)] [InlineData(SharkKind.White)]
+    public void Every_kind_reaches_the_raft_and_can_be_driven_off(SharkKind kind)
+    {
+        var w = new World(12);
+        w.Inventory.Add(Item.Plank, 40); w.Inventory.Add(Item.Plastic, 40); w.Inventory.Add(Item.Rope, 40); w.Inventory.Add(Item.Scrap, 40);
+        for (int q = 1; q < 4; q++) w.Build(new Spot(Piece.Foundation, new Hex(q, 0)));
+        w.StageShark(kind);
+        for (int k = 0; k < 60 * 60 && w.Shark.State != SharkState.Bite; k++) w.Step(new Intents(false, Vector2.UnitX));
+        Assert.Equal(SharkState.Bite, w.Shark.State);
+        int thrusts = 0;
+        for (; w.Shark.State == SharkState.Bite && thrusts < 9; thrusts++) w.Shark.Struck(w.Shark.Position + new Vector3(0, 1.5f, 0), -Vector3.UnitY, spear: true);
+        Assert.Equal(SharkTraits.Of(kind).Courage / 2, thrusts);
+        Assert.Equal(SharkState.Flee, w.Shark.State);
+    }
+
     static World Attack(int seed)
     {
         var w = new World(seed);

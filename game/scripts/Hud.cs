@@ -21,7 +21,9 @@ public partial class Hud : CanvasLayer
     public event Action<Item>? StudyAsked;
 
     ProgressBar _health = null!, _thirst = null!, _hunger = null!, _charge = null!, _breath = null!;
-    Label _hint = null!, _log = null!, _clock = null!, _fps = null!, _about = null!;
+    readonly Prompt _prompt = new();
+    readonly PickupFeed _feed = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
+    Label _log = null!, _clock = null!, _fps = null!, _about = null!;
     PanelContainer _helpBox = null!;
     Control _inventory = null!, _breathBox = null!, _pieceMenu = null!;
     Label _help = null!, _note = null!;
@@ -112,8 +114,9 @@ public partial class Hud : CanvasLayer
         _breathBox = breathPanel;
         _breath = Bar(breath, T("breath"), Sea.Lightened(0.35f));
 
-        _hint = Text(root, 26, centered: true);
-        Place(_hint, Control.LayoutPreset.CenterBottom, new Vector2(-500, -300), new Vector2(1000, 40));
+        root.AddChild(_prompt);
+        root.AddChild(_feed);
+        Place(_feed, Control.LayoutPreset.BottomRight, new Vector2(-28, -30), Vector2.Zero);
         _log = Text(root, 22, centered: true);
         Place(_log, Control.LayoutPreset.CenterTop, new Vector2(-500, 124), new Vector2(1000, 160));
         _clock = Text(root, 20);
@@ -526,6 +529,9 @@ public partial class Hud : CanvasLayer
         if (_messages.Count > 5) _messages.RemoveAt(0);
     }
 
+    /// <summary>Something went into the bag.</summary>
+    public void Gained(Item item, int n, string note = "") => _feed.Add(item, n, _itemPics[item], note);
+
     PanelContainer? _page;
     double _pageUntil;
     public bool Reading => _page != null;
@@ -566,7 +572,7 @@ public partial class Hud : CanvasLayer
         CreateTween().TweenProperty(_hurt, "modulate:a", 0f, 0.9f);
     }
 
-    public void Refresh(World w, Tool tool, string hint, float charge, double delta)
+    public void Refresh(World w, Tool tool, string hint, Vector2? thing, float charge, double delta)
     {
         _now += delta;
         if (_page != null)
@@ -582,7 +588,8 @@ public partial class Hud : CanvasLayer
         }
         _breathBox.Visible = s.Breath < 99.5f;
         _breath.Value = s.Breath;
-        _hint.Text = hint;
+        _prompt.Show(_page != null ? "" : hint, thing, w.Work, (float)delta);
+        _feed.Refresh(w, (float)delta);
         _messages.RemoveAll(m => m.until < _now);
         _log.Text = string.Join("\n", _messages.Select(m => m.text));
         _clock.Text = $"{T("weather." + w.Weather.Now)} · {(int)w.Hour:00} h {(int)(w.Hour % 1 * 60):00}";
