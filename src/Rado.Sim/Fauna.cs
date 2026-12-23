@@ -3,9 +3,9 @@ using Rado.Sim.Sea;
 
 namespace Rado.Sim;
 
-public enum AnimalKind { Ray, Gull, Turtle, Whale }
+public enum AnimalKind { Ray, Gull, Turtle, Whale, Goat, Crab, Parrot }
 
-public enum AnimalState { Swim, Leap, Circle, ToCrate, OnCrate, ToRaft, OnRaft, Away }
+public enum AnimalState { Swim, Leap, Circle, ToCrate, OnCrate, ToRaft, OnRaft, Away, Graze, Walk, Come, Flee, Fly }
 
 public sealed class Animal
 {
@@ -21,7 +21,7 @@ public sealed class Animal
     /// <summary>Raft-local perch.</summary>
     public Vector3 Perch { get; set; }
     public int Fed { get; set; }
-    /// <summary>Where the turtle leads.</summary>
+    /// <summary>Where the turtle leads, or where a goat or a crab goes.</summary>
     public Vector3? Goal { get; set; }
     public bool Tame => Fed >= Fauna.MealsToTame;
 }
@@ -46,13 +46,14 @@ public sealed class Fauna(World world)
         while (Animals.Count(a => a.Kind == AnimalKind.Gull) < Gulls) Animals.Add(Spawn(AnimalKind.Gull, rng));
         if (Animals.All(a => a.Kind != AnimalKind.Turtle)) Animals.Add(Spawn(AnimalKind.Turtle, rng));
         if (Animals.All(a => a.Kind != AnimalKind.Whale)) Animals.Add(Spawn(AnimalKind.Whale, rng));
+        var sea = world.Island;
         foreach (var a in Animals)
             switch (a.Kind)
             {
-                case AnimalKind.Ray: StepRay(a, dt, rng); break;
+                case AnimalKind.Ray: StepRay(a, dt, rng); a.Position = sea.Offshore(a.Position, 19); break;
                 case AnimalKind.Gull: StepGull(a, dt, rng, player); break;
-                case AnimalKind.Turtle: StepTurtle(a, dt); break;
-                default: StepWhale(a, dt, rng); break;
+                case AnimalKind.Turtle: StepTurtle(a, dt); a.Position = sea.Offshore(a.Position, 22); break;
+                case AnimalKind.Whale: StepWhale(a, dt, rng); if (a.State != AnimalState.Away) a.Position = sea.Offshore(a.Position, 38); break;
             }
     }
 
@@ -265,7 +266,7 @@ public sealed class Fauna(World world)
     /// <summary>What follows the raft moves with it: speeds are relative.</summary>
     Vector3 Carry => new(world.Raft.Velocity.X, 0, world.Raft.Velocity.Y);
 
-    static void Steer(Animal a, Vector3 target, float speed, float agility, float dt, Vector3 carry = default)
+    internal static void Steer(Animal a, Vector3 target, float speed, float agility, float dt, Vector3 carry = default)
     {
         var to = target - a.Position;
         float d = to.Length();

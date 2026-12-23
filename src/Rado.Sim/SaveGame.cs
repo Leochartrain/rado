@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -39,6 +39,8 @@ public sealed record SaveData
     // Version 5: study desk, fishing, cooking, diving gear. Replaces HasSpear and HasPaddle.
     public required List<Recipe> Tools { get; init; }
     public required List<Item> Studied { get; init; }
+    // Version 6: the island.
+    public required IslandData Island { get; init; }
     public required float WindAngle { get; init; }
     public required float WindTarget { get; init; }
     public required int ReefSalt { get; init; }
@@ -53,7 +55,9 @@ public sealed record SaveData
         Vector3 Normal, List<TileData> Tiles, List<PieceData> Pieces);
     public sealed record TileData(int Q, int R, int Level, Station Station, float StillWater, float Health, bool Armored, bool Open, float Turn, Item? Melting, float MeltLeft);
     public sealed record PieceData(Piece Piece, int Q, int R, int Level, int Side);
-    public sealed record PlayerData(bool Swimming, Vector3 Feet, float FallSpeed, Vector3 Head, Vector3 Velocity, float InWater);
+    public sealed record PlayerData(bool Swimming, bool Ashore, Vector3 Feet, float FallSpeed, Vector3 Head, Vector3 Velocity, float InWater);
+    /// <summary>Beached: seconds left on the beach. Clear: seconds since the raft last touched it.</summary>
+    public sealed record IslandData(Vector2 Centre, float Turn, int Seed, Dictionary<int, double> Taken, int Page, float Beached, float Clear, int Way);
     public sealed record SharkData(SharkState State, Vector3 Position, Vector3 Velocity, Vector3 Heading, float Angle, float Timer,
         float RaftIn, int Courage, int? TargetQ, int? TargetR);
     public sealed record WeatherData(WeatherKind Now, WeatherKind Next, float Left, WeatherLook Look);
@@ -116,6 +120,15 @@ public sealed record SaveData
             save.Remove("HasSpear");
             save.Remove("HasPaddle");
         },
+        [5] = save =>
+        {
+            save["Player"]!["Ashore"] = false;
+            // It rises ahead of the raft.
+            float wind = (float)save["WindAngle"]!;
+            var at = save["Raft"]!["Position"]!;
+            var ahead = new Vector2((float)at["X"]!, (float)at["Z"]!) + new Vector2(MathF.Cos(wind), MathF.Sin(wind)) * World.FirstIsland;
+            save["Island"] = JsonSerializer.SerializeToNode(new IslandData(ahead, wind + MathF.PI, 1, [], 0, 0, 999, -1), Options);
+        },
     };
 
     static readonly JsonSerializerOptions Options = new()
@@ -142,7 +155,7 @@ public sealed record SaveData
             }
             var data = node.Deserialize<SaveData>(Options) ?? throw new SaveException("empty");
             if (data.Raft?.Tiles is null or { Count: 0 } || data.Raft.Pieces is null || data.ReefTaken is null || data.Hook is null || data.Debris is null || data.Items is null || data.Weather is null || data.Animals is null
-                || data.Player is null || data.Shark is null || data.Raft.Tiles.All(t => t is not { Q: 0, R: 0, Level: 0 }))
+                || data.Player is null || data.Island?.Taken is null || data.Shark is null || data.Raft.Tiles.All(t => t is not { Q: 0, R: 0, Level: 0 }))
                 throw new SaveException("missing part");
             return data;
         }

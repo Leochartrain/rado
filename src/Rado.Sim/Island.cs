@@ -1,0 +1,246 @@
+using System.Numerics;
+
+namespace Rado.Sim;
+
+/// <summary>Trunk from Foot to Crown. Some carry coconuts.</summary>
+public readonly record struct Palm(Vector3 Foot, Vector3 Crown, float Turn, int Kind);
+/// <summary>A jungle tree, a banana plant or a boulder. Solid up to its radius.</summary>
+public readonly record struct Growth(Vector3 Foot, float Size, float Turn, int Kind);
+public enum FindKind { Coconut, Bananas, Driftwood, Leaves, Stones, Clay, Seaweed }
+/// <summary>Something to pick up. It is there again after Regrow seconds.</summary>
+public readonly record struct Find(int Id, FindKind Kind, Item Item, int Count, Vector3 Position, float Turn, float Regrow);
+public enum IslandPlace { None, Spring, Chest, Journal }
+
+/// <summary>
+/// The desert island: a bay, a beach, palms, a jungle with a spring, a hill, and what a castaway left behind (ADR 0010).
+/// Computed from a seed, so the save only holds where it is and what was taken. Local +X is the bay, turned toward whoever arrives.
+/// </summary>
+public sealed class Island
+{
+    /// <summary>Beyond this distance from the centre, there is only the ordinary sea floor.</summary>
+    public const float Reach = 125f;
+    public const float SpringLevel = 2.2f, SpringRadius = 4.1f;
+    const float Sink = -70f;
+    static readonly Vector2 Hill = new(-14, 4), Knoll = new(3, -24), Pond = new(-2, 15), Camp = new(19, -7);
+
+    public Vector2 Centre { get; }
+    public float Turn { get; }
+    public int Seed { get; }
+    readonly float _cos, _sin, _p0, _p1, _p2, _campLevel;
+
+    public IReadOnlyList<Palm> Palms { get; }
+    public IReadOnlyList<Growth> Trees { get; }
+    public IReadOnlyList<Growth> Bananas { get; }
+    public IReadOnlyList<Growth> Boulders { get; }
+    public IReadOnlyList<Find> Finds { get; }
+    public Vector3 Spring { get; }
+    public Vector3 Hut { get; }
+    public Vector3 Chest { get; }
+    public Vector3 Journal { get; }
+    public Vector3 Fire { get; }
+    /// <summary>Direction the hut opens to, radians in XZ.</summary>
+    public float HutTurn => Turn;
+    /// <summary>The castaway's ship, broken on the edge of the lagoon.</summary>
+    public Wreck Ship { get; }
+    readonly List<(Vector2 at, float radius)> _solids = [];
+
+    readonly Dictionary<int, double> _taken = [];
+    /// <summary>What was picked, and when it is back.</summary>
+    public IReadOnlyDictionary<int, double> Taken => _taken;
+    /// <summary>Next page of the journal.</summary>
+    public int Page { get; internal set; }
+    public const int Pages = 5, ChestId = 1000;
+
+    public Island(Vector2 centre, float turn, int seed)
+    {
+        (Centre, Turn, Seed) = (centre, turn, seed);
+        (_cos, _sin) = (MathF.Cos(turn), MathF.Sin(turn));
+        var rng = new Rng(unchecked((ulong)(seed * 7919L + 17)));
+        (_p0, _p1, _p2) = (rng.Range(0, MathF.Tau), rng.Range(0, MathF.Tau), rng.Range(0, MathF.Tau));
+        _campLevel = Natural(Camp);
+
+        Spring = At(Pond) with { Y = SpringLevel };
+        Hut = At(Camp + new Vector2(-2.4f, 0));
+        Chest = At(Camp + new Vector2(-3.2f, 0.9f));
+        Journal = At(Camp + new Vector2(-1.2f, -1.9f));
+        Fire = At(Camp + new Vector2(2.6f, 0.6f));
+
+        var taken = new List<(Vector2 p, float r)> { (Camp, 6.2f), (Pond, 5.2f), (Camp + new Vector2(7, 0), 3) };
+        bool Free(Vector2 p, float r) => taken.All(t => Vector2.Distance(t.p, p) > t.r + r);
+        Vector2? Place(float from, float to, float room)
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                float a = rng.Range(0, MathF.Tau), d = Shore(a) - rng.Range(from, to);
+                var p = new Vector2(MathF.Cos(a), MathF.Sin(a)) * MathF.Max(0, d);
+                if (d > 0 && Free(p, room)) { taken.Add((p, room)); return p; }
+            }
+            return null;
+        }
+
+        var palms = new List<Palm>();
+        for (int i = 0; i < 46; i++)
+            if (Place(3.5f, i < 34 ? 13 : 24, 1.35f) is { } p)
+            {
+                var foot = At(p);
+                float tall = rng.Range(6.2f, 9.6f), lean = rng.Range(0.3f, 3.4f), swing = rng.Range(-0.7f, 0.7f);
+                var sea = Vector2.Normalize(p);
+                var over = new Vector2(sea.X * MathF.Cos(swing) - sea.Y * MathF.Sin(swing), sea.X * MathF.Sin(swing) + sea.Y * MathF.Cos(swing)) * lean;
+                var w = ToWorld(p + over);
+                palms.Add(new Palm(foot, new Vector3(w.X, foot.Y + tall, w.Y), rng.Range(0, MathF.Tau), i % 3));
+                _solids.Add((new(foot.X, foot.Z), 0.22f));
+            }
+        Palms = palms;
+        List<Growth> Many(int n, float from, float to, float room, float small, float big, float solid)
+        {
+            var all = new List<Growth>();
+            for (int i = 0; i < n; i++)
+                if (Place(from, to, room) is { } p)
+                {
+                    float size = rng.Range(small, big);
+                    var foot = At(p);
+                    all.Add(new Growth(foot, size, rng.Range(0, MathF.Tau), i));
+                    _solids.Add((new(foot.X, foot.Z), solid > 0 ? solid : size * 0.85f));
+                }
+            return all;
+        }
+        Boulders = Many(17, 6, 44, 1.6f, 0.7f, 2.3f, 0);
+        Trees = Many(38, 13, 40, 1.35f, 3.4f, 6.4f, 0.3f);
+        Bananas = Many(10, 12, 30, 1.2f, 0.9f, 1.25f, 0.2f);
+
+        var finds = new List<Find>();
+        void Add(FindKind kind, Item item, int n, Vector3 at, float regrow) => finds.Add(new Find(finds.Count, kind, item, n, at, rng.Range(0, MathF.Tau), regrow));
+        Vector3 Beside(Vector3 p, float d) { float a = rng.Range(0, MathF.Tau); return Stand(p.X + MathF.Cos(a) * d, p.Z + MathF.Sin(a) * d); }
+        for (int i = 0; i < 12; i++) Add(FindKind.Coconut, Item.Coconut, 1, Beside(Palms[i * 2 % Palms.Count].Foot, rng.Range(0.8f, 1.7f)), 700);
+        foreach (var b in Bananas) Add(FindKind.Bananas, Item.Banana, 2, b.Foot + new Vector3(0, 1.45f * b.Size, 0), 900);
+        for (int i = 0; i < 7; i++) Add(FindKind.Leaves, Item.Leaf, 2, Beside(Palms[(i * 3 + 1) % Palms.Count].Foot, rng.Range(1.0f, 2.2f)), 600);
+        void Scatter(int n, float from, float to, FindKind kind, Item item, int count, float regrow)
+        {
+            for (int i = 0; i < n; i++) if (Place(from, to, 0.6f) is { } p) Add(kind, item, count, At(p), regrow);
+        }
+        Scatter(9, 0.8f, 5, FindKind.Driftwood, Item.Plank, 2, 1200);
+        Scatter(5, 0.2f, 1.6f, FindKind.Seaweed, Item.Seaweed, 2, 900);
+        Scatter(8, 4, 34, FindKind.Stones, Item.Stone, 2, 1500);
+        for (int i = 0; i < 5; i++) { float a = i * 1.26f + 0.4f; Add(FindKind.Clay, Item.Clay, 2, At(Pond + new Vector2(MathF.Cos(a), MathF.Sin(a)) * 4.7f), 1500); }
+        Finds = finds;
+
+        _solids.Add((ToWorld(Camp + new Vector2(-4.6f, 0)), 0.9f)); // back wall of the hut
+        foreach (float s in new[] { -1f, 1f }) for (int k = 0; k < 3; k++) _solids.Add((ToWorld(Camp + new Vector2(-1.4f - k * 1.05f, s * 2.35f)), 0.45f));
+        Ship = Wreck();
+    }
+
+    // --- Ground -------------------------------------------------------------------------------
+
+    public Vector2 ToLocal(float x, float z)
+    {
+        float dx = x - Centre.X, dz = z - Centre.Y;
+        return new(dx * _cos + dz * _sin, dz * _cos - dx * _sin);
+    }
+
+    public Vector2 ToWorld(Vector2 l) => Centre + new Vector2(l.X * _cos - l.Y * _sin, l.X * _sin + l.Y * _cos);
+
+    static float Smooth(float a, float b, float x)
+    {
+        float t = Math.Clamp((x - a) / (b - a), 0, 1);
+        return t * t * (3 - 2 * t);
+    }
+
+    /// <summary>Distance from the centre to the waterline at this local angle.</summary>
+    float Shore(float a)
+    {
+        float front = MathF.IEEERemainder(a, MathF.Tau) / 0.42f;
+        return 45 + 4.5f * MathF.Sin(2 * a + _p0) + 2.6f * MathF.Sin(3 * a + _p1) + 1.2f * MathF.Sin(5 * a + _p2) - 8 * MathF.Exp(-front * front);
+    }
+
+    /// <summary>Metres inland, negative at sea.</summary>
+    public float Inland(float x, float z)
+    {
+        var l = ToLocal(x, z);
+        return Shore(MathF.Atan2(l.Y, l.X)) - l.Length();
+    }
+
+    float Natural(Vector2 l)
+    {
+        float t = Shore(MathF.Atan2(l.Y, l.X)) - l.Length();
+        if (t <= 0)
+        {
+            float u = -t;
+            return MathF.Max(Sink, -(0.09f * u + 0.085f * MathF.Pow(MathF.Max(0, u - 14), 1.5f)));
+        }
+        float hill = Vector2.Distance(l, Hill) / 13, knoll = Vector2.Distance(l, Knoll) / 9;
+        return 0.115f * MathF.Min(t, 9) + 1.6f * Smooth(8, 22, t)
+            + 0.30f * MathF.Sin(l.X * 0.31f + _p1) * MathF.Sin(l.Y * 0.27f + _p2) * Smooth(6, 14, t)
+            + (11.5f * MathF.Exp(-hill * hill) + 3.5f * MathF.Exp(-knoll * knoll)) * Smooth(3, 17, t);
+    }
+
+    float HeightLocal(Vector2 l)
+    {
+        float h = Natural(l), camp = Vector2.Distance(l, Camp), pond = Vector2.Distance(l, Pond);
+        if (camp < 13) h += (_campLevel - h) * Smooth(13, 5.2f, camp);
+        if (pond < 7) h += (SpringLevel - 0.75f + 0.75f * MathF.Min(1.3f, pond * pond / (SpringRadius * SpringRadius)) - h) * Smooth(7, 4.6f, pond);
+        return h;
+    }
+
+    /// <summary>Ground of the island, sinking far below the sea floor around it.</summary>
+    public float HeightAt(float x, float z) => Vector2.DistanceSquared(new(x, z), Centre) > Reach * Reach ? Sink : HeightLocal(ToLocal(x, z));
+
+    Vector3 At(Vector2 l) { var w = ToWorld(l); return new(w.X, HeightLocal(l), w.Y); }
+    Vector3 Stand(float x, float z) => new(x, HeightAt(x, z), z);
+
+    public bool Covers(float x, float z, float margin = 0) => Vector2.Distance(new(x, z), Centre) < Reach + margin;
+
+    /// <summary>Keeps what needs deep water off the shelf: at least this many metres from the waterline.</summary>
+    public Vector3 Offshore(Vector3 p, float metres)
+    {
+        if (!Covers(p.X, p.Z)) return p;
+        float short_ = Inland(p.X, p.Z) + metres;
+        if (short_ <= 0) return p;
+        var away = new Vector2(p.X, p.Z) - Centre;
+        away = away.LengthSquared() > 1e-3f ? Vector2.Normalize(away) : Vector2.UnitX;
+        return p + new Vector3(away.X, 0, away.Y) * short_;
+    }
+
+    /// <summary>Trunks, boulders and the walls of the hut stop whoever walks.</summary>
+    public Vector2 Collide(Vector2 p, float body)
+    {
+        foreach (var (at, radius) in _solids)
+        {
+            float d = Vector2.Distance(p, at), near = radius + body;
+            if (d < near) p = at + (d > 1e-3f ? (p - at) / d : Vector2.UnitX) * near;
+        }
+        return p;
+    }
+
+    /// <summary>A dry place somewhere inland.</summary>
+    internal Vector3 Somewhere(Rng rng, float from, float to)
+    {
+        float a = rng.Range(0, MathF.Tau), d = MathF.Max(3, Shore(a) - rng.Range(from, to));
+        var w = Collide(ToWorld(new Vector2(MathF.Cos(a), MathF.Sin(a)) * d), 0.5f);
+        return Stand(w.X, w.Y);
+    }
+
+    // --- Taking things --------------------------------------------------------------------------
+
+    public bool IsThere(int id, double time) => !_taken.TryGetValue(id, out double back) || time >= back;
+    public bool ChestOpen => _taken.ContainsKey(ChestId);
+    internal void Take(int id, double back) => _taken[id] = back;
+    internal void Load(IReadOnlyDictionary<int, double> taken, int page) { foreach (var (k, v) in taken) _taken[k] = v; Page = page; }
+
+    // --- The ship -------------------------------------------------------------------------------
+
+    Wreck Wreck()
+    {
+        // On the edge of the shelf, to one side of the bay: broken in two, half out of the water.
+        float a = 0.62f;
+        var l = new Vector2(MathF.Cos(a), MathF.Sin(a)) * (Shore(a) + 15.5f);
+        var at = At(l);
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -(Turn + a) + 1.15f);
+        Quaternion Tilt(float roll, float pitch) => turn * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, pitch) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, roll);
+        var stern = new HullPart(at + new Vector3(0, 1.75f, 0), Tilt(0.24f, -0.05f), -10.4f, Wrecks.Break, true);
+        var b = At(l * 0.93f + new Vector2(-l.Y, l.X) / l.Length() * -8);
+        var bow = new HullPart(b + new Vector3(0, 1.3f, 0), Tilt(-0.95f, 0.10f), Wrecks.Break, 14, false);
+        Vector3 Hold(float x, float y, float z) { var w = stern.ToWorld(new(x, y, z)); return w with { Y = MathF.Max(w.Y, HeightAt(w.X, w.Z) + 0.22f) }; }
+        var beside = b + Vector3.Normalize(new Vector3(Centre.X - b.X, 0, Centre.Y - b.Z)) * 4.5f;
+        return new Wreck((1L << 60) + ((long)Seed << 8), at, true, [stern, bow], [Hold(-5.5f, -1.0f, 0.2f), Hold(-2.6f, -1.2f, -0.5f), Stand(beside.X, beside.Z) + new Vector3(0, 0.2f, 0)]);
+    }
+}

@@ -31,9 +31,11 @@ public sealed class Fishing(World world)
         // Never onto the deck.
         for (; d < Reach - 2; d += 0.5f)
         {
+            if (world.Island.HeightAt(from.X + flat.X * d, from.Z + flat.Y * d) > -0.45f) continue;
             var l = world.Raft.WorldToLocal(new Vector3(from.X + flat.X * d, world.Raft.Position.Y, from.Z + flat.Y * d));
             if (!world.Raft.Tiles.ContainsKey(Hex.FromLocal(l.X, l.Z))) break;
         }
+        if (world.Island.HeightAt(from.X + flat.X * d, from.Z + flat.Y * d) > -0.45f) { world.Events.Enqueue(new(GameEventKind.NoWater)); return false; }
         Float = new Vector3(from.X + flat.X * d, 0, from.Z + flat.Y * d);
         (State, Timer) = (LineState.Waiting, Wait());
         world.Events.Enqueue(new(GameEventKind.LineCast));
@@ -62,7 +64,7 @@ public sealed class Fishing(World world)
     internal void Step(float dt)
     {
         if (State == LineState.In) return;
-        var c = world.Raft.Velocity; // towed
+        var c = world.Player.Ashore ? Vector2.Zero : world.Raft.Velocity; // towed
         Float += new Vector3(c.X, 0, c.Y) * dt;
         Float = Float with { Y = world.Waves.HeightAt(Float.X, Float.Z, world.WaveTime) - (State == LineState.Biting ? 0.22f : 0) };
         var to = Float - world.Player.Eyes;

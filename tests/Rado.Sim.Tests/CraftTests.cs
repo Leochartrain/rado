@@ -52,7 +52,7 @@ public class CraftTests
     {
         // From known recipes, sea and wrecks, every study material can be had without the recipe it opens.
         var known = Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).Count == 0).ToHashSet();
-        var have = new HashSet<Item> { Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Water, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre, Item.Gear };
+        var have = new HashSet<Item> { Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Water, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre, Item.Gear, Item.Coconut, Item.Banana, Item.Milk, Item.Crab };
         for (int k = 0; k < 12; k++)
         {
             foreach (var r in Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).All(have.Contains))) known.Add(r);

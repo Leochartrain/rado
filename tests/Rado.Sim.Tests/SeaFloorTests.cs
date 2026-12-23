@@ -135,6 +135,7 @@ public class SeaFloorTests
     public void Jellyfish_sting_but_not_without_a_pause()
     {
         var w = Diver(3);
+        IslandTests.OpenSea(w);
         Jelly? jelly = null;
         for (int c = 1; jelly == null; c++) jelly = Jellies.InCell(c, 2, w.Time);
         w.Player.Head = jelly.Value.Position + Vector3.UnitY * 0.4f;

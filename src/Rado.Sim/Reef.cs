@@ -24,6 +24,7 @@ public sealed class Reef(int salt)
         _ => 3 + slope * 9 + (height < -24 ? 18 : 0),
     };
 
+    internal Island? Island { get; set; }
     readonly List<long> _taken = [];
     public IReadOnlyList<long> Taken => _taken;
     public bool IsTaken(long id) => _taken.Contains(id);
@@ -41,7 +42,10 @@ public sealed class Reef(int salt)
             float x = (cx + rng.Unit()) * Cell, z = (cz + rng.Unit()) * Cell, pick = rng.Range(0, 100), turn = rng.Range(0, MathF.Tau);
             long id = ((long)cx & 0xFFFFFF) << 32 | ((long)cz & 0xFFFFFF) << 4 | (long)i;
             if (_taken.Contains(id)) continue;
-            float h = Seabed.HeightAt(x, z), slope = Seabed.SlopeAt(x, z), kelp = Seabed.KelpAt(x, z);
+            // In the lagoon things lie on its white sand; on land the island has its own.
+            float land = Island?.HeightAt(x, z) ?? -99;
+            if (land > -0.8f) continue;
+            float h = MathF.Max(land, Seabed.HeightAt(x, z)), slope = Seabed.SlopeAt(x, z), kelp = Seabed.KelpAt(x, z);
             pick *= Kinds.Sum(k => Weight(k, h, slope, kelp)) / 100;
             var item = Kinds[^1];
             foreach (var k in Kinds) { if ((pick -= Weight(k, h, slope, kelp)) < 0) { item = k; break; } }

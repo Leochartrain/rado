@@ -75,6 +75,12 @@ public sealed partial class Raft
     public const float SailSpeed = 2.3f;
     /// <summary>Someone is overboard: the lifeline trails in the water and the raft goes no faster than the sea.</summary>
     public bool Trailing { get; internal set; }
+    /// <summary>Direction away from the shore the raft touches, if any.</summary>
+    public Vector2? Shore { get; internal set; }
+    /// <summary>Which way round the island it slides: 1 or -1.</summary>
+    public int ShoreWay { get; internal set; } = -1;
+    /// <summary>Beached or moored: it stays where it is.</summary>
+    public bool Held { get; internal set; }
 
     public Dictionary<Hex, Tile> Tiles { get; } = [];
     public Vector3 Position { get; set; }
@@ -84,10 +90,10 @@ public sealed partial class Raft
     public Vector2 ExternalPull { get; set; }
 
     /// <summary>The raft slides around a mast that pierces the surface.</summary>
-    internal void PushOff(Vector2 mast)
+    internal void PushOff(Vector2 mast, float thick = 0.4f)
     {
         var to = new Vector2(Position.X, Position.Z) - mast;
-        float d = to.Length(), near = Radius + 0.4f;
+        float d = to.Length(), near = Radius + thick;
         if (d >= near) return;
         to = d > 1e-3f ? to / d : Vector2.UnitX;
         Position += new Vector3(to.X, 0, to.Y) * MathF.Min(near - d, 0.03f);
@@ -134,7 +140,20 @@ public sealed partial class Raft
     {
         bool anchored = Anchored;
         var target = anchored ? Vector2.Zero : (Trailing ? wind.Current : SailPush(wind) ?? wind.Direction * Drift) + ExternalPull;
-        Velocity = Vector2.Lerp(Velocity, target, MathF.Min(1f, dt * (anchored || Trailing ? 1.5f : 0.6f)));
+        if (Held) target = ExternalPull;
+        if (Shore is { } off)
+        {
+            // Never through the beach: it slides along until it is free.
+            float into = Vector2.Dot(target, off);
+            if (into < 0) target -= off * into;
+            var along = new Vector2(-off.Y, off.X);
+            // Left to itself, it keeps to one way round: in a hollow bay it would go back and forth for ever.
+            float side = Vector2.Dot(target, along) * ShoreWay;
+            if (!Held && !anchored && SailPush(wind) == null && side < 1.2f) target += along * ShoreWay * (1.2f - side) + off * 0.05f;
+            float inward = Vector2.Dot(Velocity, off);
+            if (inward < 0) Velocity -= off * inward;
+        }
+        Velocity = Vector2.Lerp(Velocity, target, MathF.Min(1f, dt * (anchored || Trailing || Held ? 1.5f : 0.6f)));
         ExternalPull = Vector2.Zero;
 
         var yawRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw);

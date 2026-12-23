@@ -42,7 +42,9 @@ public sealed class Shark(World world)
         var raft = world.Raft.Position;
         var body = world.Player;
         float surface = world.Waves.HeightAt(Position.X, Position.Z, world.WaveTime);
-        bool prey = body.Swimming && body.InWater > Grace && !body.Hidden;
+        bool prey = body.Swimming && body.InWater > Grace && !body.Hidden && !Lagoon(body.Head);
+        // Too shallow for it: the raft is safe on the beach.
+        if (Lagoon(raft)) RaftIn = MathF.Max(RaftIn, 45);
         Timer -= dt;
         if (!body.Swimming) RaftIn -= dt;
 
@@ -88,7 +90,7 @@ public sealed class Shark(World world)
 
             case SharkState.Stalk:
                 if (!body.Swimming) { State = SharkState.Patrol; break; }
-                if (body.Hidden) { Leave(short_: true); world.Events.Enqueue(new(GameEventKind.SharkLost)); break; }
+                if (body.Hidden || Lagoon(body.Head)) { Leave(short_: true); world.Events.Enqueue(new(GameEventKind.SharkLost)); break; }
                 Circle(body.Head, 5.5f, 3.0f, MathF.Min(body.Head.Y - 0.5f, surface - Cruise), dt);
                 if (Timer <= 0) { State = SharkState.Lunge; Timer = 3.2f; }
                 break;
@@ -110,11 +112,14 @@ public sealed class Shark(World world)
                 if (Timer <= 0) { State = SharkState.Patrol; Angle = MathF.Atan2(away.Z, away.X); }
                 break;
         }
+        Position = world.Island.Offshore(Position, 21);
         float floor = Seabed.HeightAt(Position.X, Position.Z) + 0.8f;
         if (Position.Y < floor) Position = Position with { Y = floor };
         // A shark left behind by the drift catches up out of sight.
         if (Vector3.Distance(Position, raft) > 90) Position = raft + Vector3.Normalize(Position - raft) * 60;
     }
+
+    bool Lagoon(Vector3 p) => world.Island.Covers(p.X, p.Z) && world.Island.Inland(p.X, p.Z) > -17;
 
     void Leave(bool short_ = false)
     {

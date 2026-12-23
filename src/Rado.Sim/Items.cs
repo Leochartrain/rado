@@ -16,6 +16,8 @@ public enum Item
     Gear,
     // Fished and cooked
     Fish, GrilledFish, BakedPotato, Bait,
+    // From the island
+    Coconut, Banana, Milk, Crab, GrilledCrab,
     Water,
 }
 
@@ -157,15 +159,19 @@ public static class Recipes
     /// <summary>What a station turns into something else, given time.</summary>
     public static IReadOnlyDictionary<Item, Item> Turns(Station s) => s switch { Station.Smelter => Smelting, Station.Grill => Cooking, Station.Planter => Growing, _ => new Dictionary<Item, Item>() };
 
-    public static readonly IReadOnlyDictionary<Item, Item> Cooking = new Dictionary<Item, Item> { [Item.Fish] = Item.GrilledFish, [Item.Potato] = Item.BakedPotato };
+    public static readonly IReadOnlyDictionary<Item, Item> Cooking = new Dictionary<Item, Item> { [Item.Fish] = Item.GrilledFish, [Item.Crab] = Item.GrilledCrab, [Item.Potato] = Item.BakedPotato };
 
     /// <summary>A planted vegetable gives several.</summary>
     public static readonly IReadOnlyDictionary<Item, Item> Growing = new Dictionary<Item, Item> { [Item.Potato] = Item.Potato, [Item.Beet] = Item.Beet };
 
+    /// <summary>What one unit does for thirst.</summary>
+    public static float Quench(Item i) => i switch { Item.Water => 40, Item.Milk => 32, Item.Coconut => 22, Item.Banana => 4, _ => 0 };
+
     /// <summary>What one unit restores: hunger, health. Null: not food.</summary>
     public static (float hunger, float health)? Meal(Item i) => i switch
     {
-        Item.BakedPotato => (42, 0), Item.GrilledFish => (38, 6), Item.Potato => (25, 0), Item.Beet => (18, 0), Item.Fish => (12, -6), _ => null,
+        Item.BakedPotato => (42, 0), Item.GrilledFish => (38, 6), Item.Potato => (25, 0), Item.Beet => (18, 0), Item.Fish => (12, -6),
+        Item.GrilledCrab => (36, 5), Item.Banana => (16, 2), Item.Coconut => (12, 0), Item.Milk => (14, 4), Item.Crab => (10, -6), _ => null,
     };
 
     /// <summary>Smelter: raw to refined.</summary>
