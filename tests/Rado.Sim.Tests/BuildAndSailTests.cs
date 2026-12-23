@@ -20,7 +20,7 @@ static class Rich
     public static World Deck(int seed, int n)
     {
         var w = Player(seed);
-        for (int q = 1; q < n; q++) w.Build(new Spot(Piece.Foundation, new Hex(q, 0)));
+        for (int q = 1; q < n; q++) w.Build(new Spot(Piece.Foundation, new Square(q, 0)));
         return w;
     }
 
@@ -136,7 +136,7 @@ public class SailTests
     {
         var one = Sailing(0);
         var two = Rich.Player(3);
-        foreach (var h in new Hex[] { new(0, 0), new(1, 0) })
+        foreach (var h in new Square[] { new(0, 0), new(1, 0) })
         {
             Assert.True(two.Craft(Recipe.Sail, new Cell(h, 0)));
             two.Raft.Tiles[h].Open = true;
@@ -226,7 +226,7 @@ public class SailingDebrisTests
         {
             w.Step(Rich.Idle);
             var l = w.Raft.WorldToLocal(d.Position);
-            Assert.False(w.Raft.Tiles.ContainsKey(Hex.FromLocal(l.X, l.Z)));
+            Assert.False(w.Raft.Tiles.ContainsKey(Square.FromLocal(l.X, l.Z)));
         }
         Assert.True(Vector2.Dot(new Vector2(d.Position.X - w.Raft.Position.X, d.Position.Z - w.Raft.Position.Z), dir) < 0);
     }
@@ -280,7 +280,7 @@ public class StructureTests
     {
         var w = Rich.Deck(1, 6);
         Assert.False(w.Build(new Spot(Piece.Floor, default, 1)));
-        Assert.True(w.Build(new Spot(Piece.Posts, default, 0, 3)));
+        Assert.True(w.Build(new Spot(Piece.Posts, default, 0, 2)));
         for (int q = 0; q <= Raft.Overhang; q++) Assert.True(w.Build(new Spot(Piece.Floor, new(q, 0), 1)), $"tile {q}");
         Assert.False(w.Build(new Spot(Piece.Floor, new(Raft.Overhang + 1, 0), 1)));
         Assert.True(w.Build(new Spot(Piece.Posts, new(4, 0), 0, 0)));
@@ -291,7 +291,7 @@ public class StructureTests
     public void Half_walls_carry_nothing()
     {
         var w = Rich.Deck(1, 2);
-        Assert.True(w.Build(new Spot(Piece.HalfWall, default, 0, 3)));
+        Assert.True(w.Build(new Spot(Piece.HalfWall, default, 0, 2)));
         Assert.False(w.Build(new Spot(Piece.Floor, default, 1)));
     }
 
@@ -300,21 +300,21 @@ public class StructureTests
     {
         var w = Rich.Deck(1, 2);
         Assert.True(w.Build(new Spot(Piece.Wall, default, 0, 0)));
-        Assert.False(w.Build(new Spot(Piece.Door, new(1, 0), 0, 3)));
+        Assert.False(w.Build(new Spot(Piece.Door, new(1, 0), 0, 2)));
     }
 
     [Fact]
     public void What_loses_its_support_falls_and_gives_half_back()
     {
         var w = Rich.Deck(1, 4);
-        w.Build(new Spot(Piece.Posts, default, 0, 3));
+        w.Build(new Spot(Piece.Posts, default, 0, 2));
         w.Build(new Spot(Piece.Floor, default, 1));
         w.Build(new Spot(Piece.Floor, new(1, 0), 1));
         w.Build(new Spot(Piece.Wall, new(1, 0), 1, 0));
         w.Build(new Spot(Piece.Roof, new(1, 0), 2));
         Assert.True(w.Craft(Recipe.Smelter, new Cell(default, 1)));
         int planks = w.Inventory[Item.Plank], bricks = w.Inventory[Item.Brick];
-        Assert.True(w.Dismantle(new Spot(Piece.Posts, default, 0, 3)));
+        Assert.True(w.Dismantle(new Spot(Piece.Posts, default, 0, 2)));
         Assert.Empty(w.Raft.Floors); Assert.Empty(w.Raft.Edges); Assert.Empty(w.Raft.Roofs);
         Assert.Equal(planks + 1 + 1 + 1 + 1 + 2, w.Inventory[Item.Plank]);
         Assert.Equal(bricks + 2, w.Inventory[Item.Brick]);
@@ -344,11 +344,11 @@ public class RandomBuildingTests
             foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 100000); w.LearnAll();
             for (int k = 0; k < 900; k++)
             {
-                var s = new Spot((Piece)rng.Int(0, 10), new(rng.Int(-3, 4), rng.Int(-3, 4)), rng.Int(0, 4), rng.Int(0, 6));
+                var s = new Spot((Piece)rng.Int(0, Enum.GetValues<Piece>().Length), new(rng.Int(-3, 4), rng.Int(-3, 4)), rng.Int(0, 4), rng.Int(0, 4));
                 if (k % 4 == 3) w.Dismantle(s); else w.Build(s);
             }
             var r = w.Raft;
-            Assert.All(r.Edges.Keys, e => Assert.True(r.TileAt(new(e.Hex, e.Level)) != null || r.TileAt(new(e.Other, e.Level)) != null));
+            Assert.All(r.Edges.Keys, e => Assert.True(r.TileAt(new(e.Square, e.Level)) != null || r.TileAt(new(e.Other, e.Level)) != null));
             Assert.All(r.Stairs.Keys, c => Assert.NotNull(r.TileAt(c)));
             Assert.All(r.Floors.Keys, c => Assert.DoesNotContain(c, r.Roofs));
             // Removing nothing more: a second pass finds nothing to drop.
@@ -376,7 +376,7 @@ public class StoreyWalkTests
         var east = new Vector2(ahead.X, ahead.Z);
         Rich.Run(w, 4, new Intents(false, east, Vector2.UnitY));
         Assert.Equal(Raft.Storey, w.Player.Feet.Y, 0.01f);
-        Assert.Equal(new Hex(3, 0), Hex.FromLocal(w.Player.OnRaft.X, w.Player.OnRaft.Y));
+        Assert.Equal(new Square(3, 0), Square.FromLocal(w.Player.OnRaft.X, w.Player.OnRaft.Y));
         Rich.Run(w, 5, new Intents(false, -east, Vector2.UnitY));
         Assert.Equal(0, w.Player.Feet.Y, 0.01f);
         Assert.False(w.Player.Swimming);
@@ -390,7 +390,7 @@ public class StoreyWalkTests
         w.Player.Feet = default;
         var ahead = w.Raft.LocalToWorld(Vector3.UnitX) - w.Raft.Position;
         for (int k = 0; k < 240; k++) w.Step(new Intents(false, new Vector2(ahead.X, ahead.Z), Vector2.UnitY, Up: k is > 60 and < 120));
-        if (!w.Player.Swimming) Assert.Equal(passes, w.Player.OnRaft.X > 1.8f);
+        if (!w.Player.Swimming) Assert.Equal(passes, w.Player.OnRaft.X > 2.3f);
         else Assert.True(passes);
     }
 
@@ -410,7 +410,7 @@ public class StoreyWalkTests
         var eyes = new Vector3(0, 1.62f, 0);
         foreach (var piece in Enum.GetValues<Piece>().Where(p => p is not (Piece.Floor or Piece.Roof)))
         {
-            var goal = new Spot(piece, piece == Piece.Foundation ? new(1, 1) : new(2, 0));
+            var goal = new Spot(piece, piece == Piece.Foundation ? new(2, 1) : new(2, 0));
             if (w.Raft.Has(goal)) continue;
             var got = w.Raft.AimFree(piece, 0, eyes, Vector3.Normalize(goal.Centre - eyes));
             Assert.NotNull(got);

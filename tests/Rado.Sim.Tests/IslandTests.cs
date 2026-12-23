@@ -299,13 +299,13 @@ public class NightTests
     {
         var w = Night(3);
         foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 30);
-        var bed = new Cell(new Hex(1, 0), 0);
+        var bed = new Cell(new Square(1, 0), 0);
         Assert.True(w.Craft(Recipe.Hammock, bed));
-        Assert.True(w.Craft(Recipe.Grill, new Cell(new Hex(0, 0), 0)));
-        var grill = w.Raft.TileAt(new Cell(new Hex(0, 0), 0))!;
+        Assert.True(w.Craft(Recipe.Grill, new Cell(new Square(0, 0), 0)));
+        var grill = w.Raft.TileAt(new Cell(new Square(0, 0), 0))!;
         (grill.Melting, grill.MeltLeft) = (Item.Fish, 25);
         w.Fauna.Animals.Clear();
-        w.Player.PutOnDeck(new Hex(1, 0).ToLocal() + new Vector2(0.4f, 0));
+        w.Player.PutOnDeck(new Square(1, 0).ToLocal() + new Vector2(0.4f, 0));
         w.Survival.Health = 40;
         float thirst = w.Survival.Thirst;
         Assert.Equal(bed, w.InReach().Station);

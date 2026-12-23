@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -174,6 +174,42 @@ public sealed record SaveData
             save["Sea"] = JsonSerializer.SerializeToNode(new SeaData(centre, turn, seed, IslandKind.Jungle, [], Did("Ashore") ? [.. home] : [], opened ? [.. home] : [], null), Options);
             save["Gathered"] = save["ReefTaken"]!.AsArray().Count;
             save["ReefTaken"] = new JsonArray();
+        },
+        [9] = save =>
+        {
+            // Hexagons become squares. The deck and what stands on it stay; the storeys no longer fit and go back to the bag.
+            var raft = save["Raft"]!;
+            var items = save["Items"]!.AsObject();
+            void Refund(IReadOnlyList<(Item item, int n)> cost) { foreach (var (item, n) in cost) items[$"{item}"] = n + ((int?)items[$"{item}"] ?? 0); }
+            foreach (var p in raft["Pieces"]!.AsArray()) Refund(Recipes.Cost(Enum.Parse<Piece>((string)p!["Piece"]!)));
+            raft["Pieces"] = new JsonArray();
+            var deck = new Dictionary<Square, JsonNode>();
+            foreach (var t in raft["Tiles"]!.AsArray())
+            {
+                var station = Enum.Parse<Station>((string)t!["Station"]!);
+                if ((int)t["Level"]! > 0)
+                {
+                    Refund(Recipes.Cost(Piece.Floor));
+                    if (station != Station.None) Refund(Recipes.Cost(Recipes.Of(station)));
+                    continue;
+                }
+                if (station != Station.Sail) t["Turn"] = 0f;
+                int r = (int)t["R"]!, q = (int)t["Q"]! + (r - (r & 1)) / 2;
+                (t["Q"], t["R"]) = (q, r);
+                deck[new(q, r)] = t.DeepClone();
+            }
+            JsonNode Plain(Square s) => JsonSerializer.SerializeToNode(new Tile().Save(new Cell(s, 0)), Options)!;
+            // Some neighbours of a hexagon are only diagonal now: planks fill the way back to the first tile. Never less than a new raft.
+            foreach (var s in deck.Keys.Concat([new(1, 0), new(0, 1), new(1, 1)]).ToList())
+                for (var at = s; ; at = at.R != 0 ? at with { R = at.R - Math.Sign(at.R) } : at with { Q = at.Q - Math.Sign(at.Q) })
+                {
+                    if (!deck.ContainsKey(at)) deck[at] = Plain(at);
+                    if (at == default) break;
+                }
+            raft["Tiles"] = new JsonArray([.. deck.Values]);
+            (save["Shark"]!["TargetQ"], save["Shark"]!["TargetR"]) = (null, null);
+            if ((bool)save["Player"]!["Swimming"]! || (bool)save["Player"]!["Ashore"]!) return;
+            save["Player"]!["Feet"] = JsonSerializer.SerializeToNode(Vector3.Zero, Options);
         },
     };
 

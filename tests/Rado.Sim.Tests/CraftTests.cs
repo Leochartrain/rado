@@ -19,10 +19,10 @@ public class CraftTests
 
     static Tile Put(World w, Recipe r)
     {
-        var cell = new Cell(new Hex(-1, 0), 0);
-        if (w.Raft.TileAt(cell) == null) Assert.True(w.Build(new Spot(Piece.Foundation, cell.Hex)));
+        var cell = new Cell(new Square(-1, 0), 0);
+        if (w.Raft.TileAt(cell) == null) Assert.True(w.Build(new Spot(Piece.Foundation, cell.Square)));
         Assert.True(w.Craft(r, cell));
-        w.Player.PutOnDeck(cell.Hex.ToLocal());
+        w.Player.PutOnDeck(cell.Square.ToLocal());
         return w.Raft.TileAt(cell)!;
     }
 
@@ -75,7 +75,7 @@ public class CraftTests
         w.Craft(Recipe.Rod);
         Assert.True(w.Fishing.Cast(new Vector3(1, -0.3f, 0), 0.5f));
         var l = w.Raft.WorldToLocal(w.Fishing.Float);
-        Assert.False(w.Raft.Tiles.ContainsKey(Hex.FromLocal(l.X, l.Z)));
+        Assert.False(w.Raft.Tiles.ContainsKey(Square.FromLocal(l.X, l.Z)));
         int fish = w.Inventory[Item.Fish] + w.Inventory[Item.Seaweed];
         // Too early: nothing.
         w.Fishing.Pull();
@@ -198,7 +198,7 @@ public class GoalTests
         var idle = new Intents(false, Vector2.UnitX);
         Assert.Equal(Goal.Planks, w.Goals.Next);
         foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 30);
-        Assert.True(w.Craft(Recipe.Grill, new Cell(new Hex(1, 0), 0)));
+        Assert.True(w.Craft(Recipe.Grill, new Cell(new Square(1, 0), 0)));
         for (int k = 0; k < 60; k++) w.Step(idle);
         Assert.Equal([Goal.Planks, Goal.Grill], w.Goals.Done.Order());
         Assert.Equal(Goal.Still, w.Goals.Next);

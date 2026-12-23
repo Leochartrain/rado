@@ -209,4 +209,24 @@ public class ArchipelagoTests
         Assert.Contains(Archipelago.HomeId, w.Sighted);
         Assert.Equal(w.Save().ToJson(), new World(SaveData.FromJson(w.Save().ToJson())).Save().ToJson());
     }
+
+    [Fact]
+    public void A_version_9_save_becomes_a_square_raft_with_something_to_catch_soon()
+    {
+        // One hexagon left, an empty bag, and nothing afloat for ninety metres ahead.
+        var w = new World(SaveData.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "save-v9.json"))));
+        Assert.True(w.Raft.Tiles.Count >= 4);
+        Assert.All(new Square[] { default, new(1, 0), new(0, 1), new(1, 1) }, s => Assert.True(w.Raft.Tiles.ContainsKey(s)));
+        Assert.Empty(w.Raft.Floors);
+        Assert.Equal(4, w.Inventory[Item.Plank]); // the posts and the upper floor
+        Assert.Equal(12, w.Inventory[Item.Clay]);
+        var near = new HashSet<int>();
+        for (int k = 0; k < 60 * 90; k++)
+        {
+            w.Step(Rich.Idle);
+            foreach (var d in w.Debris) if (d.Depth == 0 && Vector2.Distance(Flat(d.Position), Flat(w.Raft.Position)) < 14) near.Add(d.Id);
+        }
+        Assert.True(near.Count >= 6, $"{near.Count} within reach of the hook in 90 s");
+        Assert.Equal(w.Save().ToJson(), new World(SaveData.FromJson(w.Save().ToJson())).Save().ToJson());
+    }
 }

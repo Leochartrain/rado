@@ -12,6 +12,8 @@ public sealed class Debris
     public float Yaw { get; set; }
     public float YawRate { get; set; }
     public bool Hooked { get; set; }
+    /// <summary>Metres still to climb: what turns up close to the raft comes from below, not out of thin air.</summary>
+    public float Rise { get; set; }
     /// <summary>Metres below the surface for sunken barrels, 0 for everything that floats.</summary>
     public float Depth { get; init; }
 }
@@ -83,10 +85,10 @@ public sealed class World
 {
     public const float Dt = 1f / 60f;
     public const float DayLengthSeconds = 40f * 60f;
-    const int TargetDebris = 56, TargetBarrels = 7;
+    const int NearDebris = 14, TargetDebris = 56, TargetBarrels = 7;
     const float GrabReach = 1.9f;
     const float CollectMargin = 1.2f;
-    const float CatchRadius = 1.6f;
+    const float CatchRadius = 2.3f;
     const float NetRadius = 2.2f;
 
     readonly Rng _rng;
@@ -201,7 +203,8 @@ public sealed class World
         StepBody();
         if (Math.Floor(Time * 2) != Math.Floor((Time + Dt) * 2)) { Goals.Check(); Travel(); }
         int barrels = Debris.Count(d => d.Kind == DebrisKind.SunkBarrel);
-        if (Debris.Count - barrels < TargetDebris) SpawnDebris(initial: false, intents.ViewDirection);
+        bool scarce = Scarce;
+        if (Debris.Count - barrels < TargetDebris + (scarce ? NearDebris : 0)) SpawnDebris(initial: false, intents.ViewDirection, scarce);
         for (; barrels < TargetBarrels; barrels++) SpawnBarrel(initial: false);
         Time += Dt;
     }
@@ -397,7 +400,8 @@ public sealed class World
                 continue;
             }
             float x = d.Position.X + d.Velocity.X * Dt, z = d.Position.Z + d.Velocity.Y * Dt;
-            d.Position = new Vector3(x, Waves.HeightAt(x, z, t) * (d.Depth > 0 ? 0.4f : 1) - DebrisInfo.Draft(d.Kind) - d.Depth, z);
+            d.Position = new Vector3(x, Waves.HeightAt(x, z, t) * (d.Depth > 0 ? 0.4f : 1) - DebrisInfo.Draft(d.Kind) - d.Depth - d.Rise, z);
+            d.Rise = MathF.Max(0, d.Rise - 0.9f * Dt);
             if (d.Depth > 0) d.Position = d.Position with { Y = MathF.Max(d.Position.Y, GroundAt(x, z) + 0.6f) };
             // What the raft has left behind makes room for new things ahead.
             var off = new Vector2(x, z) - raft;
@@ -407,10 +411,10 @@ public sealed class World
         _netCooldown = MathF.Max(0, _netCooldown - Dt);
         if (_netCooldown > 0) return;
         _netCooldown = 0.25f;
-        foreach (var (hex, tile) in Raft.Tiles)
+        foreach (var (square, tile) in Raft.Tiles)
         {
             if (tile.Station != Station.Net) continue;
-            var l = hex.ToLocal();
+            var l = square.ToLocal();
             var net = Raft.LocalToWorld(new Vector3(l.X, 0, l.Y));
             var near = Debris.FirstOrDefault(d => !d.Hooked && d.Depth == 0
                 && Vector2.Distance(new Vector2(d.Position.X, d.Position.Z), new Vector2(net.X, net.Z)) < NetRadius);
@@ -424,11 +428,9 @@ public sealed class World
         var l = Raft.WorldToLocal(d.Position);
         var p = new Vector2(l.X, l.Z);
         if (p.Length() > Raft.Radius + 1) return;
-        var hex = Raft.Tiles.Keys.MinBy(h => Vector2.DistanceSquared(h.ToLocal(), p));
-        var away = p - hex.ToLocal();
-        float gap = Hex.Size + 0.4f - away.Length();
+        var (distance, away) = Raft.Tiles.Keys.MinBy(h => Vector2.DistanceSquared(h.ToLocal(), p)).From(p);
+        float gap = 0.4f - distance;
         if (gap <= 0) return;
-        away = away.LengthSquared() > 1e-6f ? Vector2.Normalize(away) : Vector2.UnitX;
         l += new Vector3(away.X, 0, away.Y) * MathF.Min(gap, 3 * Dt);
         var w = Raft.LocalToWorld(l);
         d.Position = new Vector3(w.X, d.Position.Y, w.Z);
@@ -449,7 +451,25 @@ public sealed class World
         }
     }
 
-    void SpawnDebris(bool initial, Vector2 view)
+    /// <summary>Too little on its way to the raft. After a turn of the wind or a change of course, everything afloat is off to the side.</summary>
+    bool Scarce
+    {
+        get
+        {
+            var up = ComingFrom;
+            int n = 0;
+            foreach (var d in Debris)
+            {
+                if (d.Hooked || d.Depth > 0) continue;
+                var off = new Vector2(d.Position.X - Raft.Position.X, d.Position.Z - Raft.Position.Z);
+                float along = Vector2.Dot(off, up);
+                if (along is > 5 and < 90 && (off - up * along).Length() < 14) n++;
+            }
+            return n < NearDebris;
+        }
+    }
+
+    void SpawnDebris(bool initial, Vector2 view, bool close = false)
     {
         var raft = new Vector2(Raft.Position.X, Raft.Position.Z);
         var c = Wind.Current;
@@ -463,6 +483,11 @@ public sealed class World
             {
                 p = raft + up * Range(-25, 170) + side * (Range(-16, 16) + Range(-16, 16));
                 if (Vector2.Distance(p, raft) < 6 || Sea.HeightAt(p.X, p.Y) > -2) continue;
+            }
+            else if (close)
+            {
+                p = raft + up * Range(28, 95) + side * (Range(-6, 6) + Range(-6, 6));
+                if (Sea.HeightAt(p.X, p.Y) > -2) continue;
             }
             else
             {
@@ -481,7 +506,8 @@ public sealed class World
         {
             Id = _nextId++,
             Kind = PickKind(),
-            Position = new Vector3(p.X, 0, p.Y),
+            Rise = close ? 4 : 0,
+            Position = new Vector3(p.X, close ? -4 : 0, p.Y),
             Velocity = c,
             Yaw = Range(0, MathF.Tau),
             YawRate = Range(-0.25f, 0.25f),
@@ -670,7 +696,7 @@ public sealed class World
         return true;
     }
 
-    public bool Craft(Recipe r, Cell? where = null)
+    public bool Craft(Recipe r, Cell? where = null, float? turn = null)
     {
         if (!Knows(r)) return false;
         if (Recipes.Places(r) is var station and not Station.None)
@@ -684,7 +710,7 @@ public sealed class World
             if (!Pay(Recipes.Cost(r))) return false;
             var tile = Raft.TileAt(cell)!;
             (tile.Station, tile.Open, tile.Melting, tile.StillWater) = (station, false, null, 0);
-            tile.Turn = Raft.SailTurnFor(Wind.Direction);
+            tile.Turn = station == Station.Sail ? Raft.SailTurnFor(Wind.Direction) : turn ?? 0;
         }
         else
         {
@@ -712,7 +738,7 @@ public sealed class World
     }
 
     public bool DeskNear => Player.Aboard && Raft.AllTiles().Any(t => t.tile.Station == Station.Desk
-        && Vector3.Distance(new Spot(Piece.Floor, t.cell.Hex, t.cell.Level).Centre, Player.Feet) < 2.2f);
+        && Vector3.Distance(new Spot(Piece.Floor, t.cell.Square, t.cell.Level).Centre, Player.Feet) < 2.2f);
 
     /// <summary>Everything the desk can teach, for tests and staged scenes.</summary>
     public void LearnAll() => _studied.UnionWith(Recipes.Studies);
@@ -832,8 +858,8 @@ public sealed class World
         {
             var gull = Fauna.Animals.Where(a => a is { Kind: AnimalKind.Gull, State: AnimalState.OnRaft, Tame: false })
                 .FirstOrDefault(a => Vector3.Distance(a.Perch, Player.Feet) < 1.9f);
-            var near = Raft.AllTiles().Where(t => t.tile.Station is Station.SolarStill or Station.Sail or Station.Anchor or Station.Smelter or Station.Desk or Station.Grill or Station.Planter or Station.Hammock)
-                .Select(t => (t.cell, dist: Vector3.Distance(new Spot(Piece.Floor, t.cell.Hex, t.cell.Level).Centre, Player.Feet)))
+            var near = Raft.AllTiles().Where(t => t.tile.Station is Station.SolarStill or Station.Sail or Station.Anchor or Station.Smelter or Station.Desk or Station.Grill or Station.Planter or Station.Hammock or Station.Bed)
+                .Select(t => (t.cell, dist: Vector3.Distance(new Spot(Piece.Floor, t.cell.Square, t.cell.Level).Centre, Player.Feet)))
                 .Where(t => t.dist < 1.5f).OrderBy(t => t.dist).Take(1).ToList();
             // The closer of the two: a bird across the tile must not take the key from the sail underfoot.
             if (gull != null && GullFood != null && (near.Count == 0 || Vector3.Distance(gull.Perch, Player.Feet) < near[0].dist)) return new(Gull: gull);
@@ -942,7 +968,7 @@ public sealed class World
     {
         static Vector3 Up(Vector3 p, float h) => p + Vector3.UnitY * h;
         if (r.Gull is { } gull) return Raft.LocalToWorld(Up(gull.Perch, 0.4f));
-        if (r.Station is { } c) return Raft.LocalToWorld(Up(new Spot(Piece.Floor, c.Hex, c.Level).Centre, 0.7f));
+        if (r.Station is { } c) return Raft.LocalToWorld(Up(new Spot(Piece.Floor, c.Square, c.Level).Centre, 0.7f));
         if (r.Beast is { } beast) return Up(beast.Position, beast.Kind == AnimalKind.Goat ? 0.9f : 0.2f);
         if (r.Node is { } node) return Up(node.Position, 0.15f);
         if (r.Find is { } find) return Up(find.Position, 0.15f);
@@ -1079,7 +1105,7 @@ public sealed class World
         {
             case Station.SolarStill: return CollectStill(cell);
             case Station.Smelter or Station.Grill or Station.Planter: return UseSlow(tile);
-            case Station.Hammock: return Sleep();
+            case Station.Hammock or Station.Bed: return Sleep();
             case Station.Desk: Events.Enqueue(new(GameEventKind.DeskOpened)); return true;
             default:
                 tile.Open = !tile.Open;
@@ -1102,7 +1128,7 @@ public sealed class World
         return false;
     }
 
-    public bool Repair(Hex h)
+    public bool Repair(Square h)
     {
         if (!Raft.Tiles.TryGetValue(h, out var tile) || tile.Health >= 99) return false;
         if (!Inventory.TryTake([(Item.Plank, 1)])) { Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }

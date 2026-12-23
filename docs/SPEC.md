@@ -52,7 +52,7 @@ Chaque système a ses règles dans `Rado.Sim` (C# pur, testé). Le client Godot 
 - **Vent** : séparé du courant. Il agit sur la voile et sur les épaves émergées, selon leur prise au vent.
 
 ### 5.2 Radeau
-- **Grille hexagonale** (axiale q, r) de plaques de 1,2 m (de plat à plat). Ce choix est volontaire : il change de la grille carrée habituelle du genre, et il colle aux planchers de phare, qui sont polygonaux.
+- **Grille carrée** de plaques de 1,5 m de côté (modifié le 2026-12-23 à la demande de Léo ; c'était un hexagone, voir ADR 0012). Fondation, plancher, poteaux, mur, demi-mur, rambarde, fenêtre, porte, portillon, escalier, toit, blindage.
 - **Plaque** = plancher + liaison (cordage, puis chevilles, puis ferrures) + flotteur (liège, tonnelet, verre soufflé). Chaque flotteur a un volume, une masse et une usure.
 - **Flottabilité** : calculée par plaque sur la surface Gerstner. Le centre de masse et le centre de poussée donnent le gîte et l'assiette. Un radeau mal chargé penche, et au-delà de 12° les objets non fixés glissent.
 - **Intégrité** : chaque liaison a des points de vie. La houle, les chocs et la Veilleuse les usent ; une liaison rompue détache la plaque, qui part au courant.

@@ -38,19 +38,10 @@ uniform vec3 island = vec3(0.0); // centre XZ, and how far its surf reaches
 varying vec3 wpos;
 varying float crest;
 
+// Metres outside the nearest square of the raft (1.5 m a side), 0 on the deck.
 float raft_distance(vec2 l) {
 	float best = 1e6;
-	for (int i = 0; i < raft_tile_count; i++) best = min(best, distance(l, raft_tiles[i]));
-	return best;
-}
-
-// 1.0 on the edge of the nearest hexagon (flat-to-flat 1.2 m).
-float raft_hex(vec2 l) {
-	float best = 1e6;
-	for (int i = 0; i < raft_tile_count; i++) {
-		vec2 d = abs(l - raft_tiles[i]);
-		best = min(best, max(d.x, d.x * 0.5 + d.y * 0.8660254) / 0.6);
-	}
+	for (int i = 0; i < raft_tile_count; i++) best = min(best, length(max(abs(l - raft_tiles[i]) - 0.75, 0.0)));
 	return best;
 }
 
@@ -76,7 +67,7 @@ void vertex() {
 	p += d * fade;
 	// Keep water below the deck: push the surface down under each tile.
 	vec3 rl = (raft_inverse * vec4(p, 1.0)).xyz;
-	if (length(rl.xz) < raft_radius + 0.6 && raft_distance(rl.xz) < 1.0) {
+	if (length(rl.xz) < raft_radius + 0.6 && raft_distance(rl.xz) < 0.35) {
 		rl.y = min(rl.y, -0.22);
 		p = (raft_transform * vec4(rl, 1.0)).xyz;
 	}
@@ -110,9 +101,9 @@ void fragment() {
 	vec3 rl = (raft_inverse * vec4(wpos, 1.0)).xyz;
 	if (length(rl.xz) < raft_radius + 1.2) {
 		// Seen from below, the deck must hide the water pushed under it, not the opposite.
-		if (!FRONT_FACING && raft_hex(rl.xz) < 1.02) discard;
+		if (!FRONT_FACING && raft_distance(rl.xz) < 0.015) discard;
 		float rd = raft_distance(rl.xz);
-		amount = max(amount, (1.0 - smoothstep(0.62, 1.05, rd)) * 0.85);
+		amount = max(amount, (1.0 - smoothstep(0.02, 0.42, rd)) * 0.85);
 	}
 	float stirred = amount * 0.22; // for the plankton
 	// Under way: a moustache at the bow, and a wake that widens and fades behind.
@@ -130,7 +121,7 @@ void fragment() {
 		amount = max(amount, (arms * 0.72 + trail * 0.8) * age * strength);
 		float core = 1.0 - smoothstep(0.0, half_width * 1.15, across);
 		stirred = max(stirred, (arms * 0.35 + core * core * 0.75) * age * age * strength);
-		float bow = 1.0 - smoothstep(0.75, 1.55, raft_distance(rl.xz));
+		float bow = 1.0 - smoothstep(0.1, 0.9, raft_distance(rl.xz));
 		stirred = max(stirred, bow * strength * 0.8);
 		amount = max(amount, bow * smoothstep(0.2, -0.6, back / max(raft_radius, 1.0)) * strength);
 	}

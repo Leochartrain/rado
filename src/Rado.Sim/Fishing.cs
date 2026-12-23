@@ -33,7 +33,7 @@ public sealed class Fishing(World world)
         {
             if (world.Island.HeightAt(from.X + flat.X * d, from.Z + flat.Y * d) > -0.45f) continue;
             var l = world.Raft.WorldToLocal(new Vector3(from.X + flat.X * d, world.Raft.Position.Y, from.Z + flat.Y * d));
-            if (!world.Raft.Tiles.ContainsKey(Hex.FromLocal(l.X, l.Z))) break;
+            if (!world.Raft.Tiles.ContainsKey(Square.FromLocal(l.X, l.Z))) break;
         }
         if (world.Island.HeightAt(from.X + flat.X * d, from.Z + flat.Y * d) > -0.45f) { world.Events.Enqueue(new(GameEventKind.NoWater)); return false; }
         Float = new Vector3(from.X + flat.X * d, 0, from.Z + flat.Y * d);

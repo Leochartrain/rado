@@ -3,41 +3,37 @@ using Rado.Sim.Sea;
 
 namespace Rado.Sim;
 
-/// <summary>Axial hex coordinate, pointy-top layout in the raft's local XZ plane.</summary>
-public readonly record struct Hex(int Q, int R)
+/// <summary>A square of the raft's grid, in its local XZ plane.</summary>
+public readonly record struct Square(int Q, int R)
 {
-    /// <summary>Center-to-corner radius: 1.2 m flat-to-flat.</summary>
-    public const float Size = 0.6f / 0.8660254f;
+    /// <summary>Length of a side (m).</summary>
+    public const float Side = 1.5f, Half = Side / 2;
 
-    public static readonly Hex[] Directions = [new(1, 0), new(1, -1), new(0, -1), new(-1, 0), new(-1, 1), new(0, 1)];
+    /// <summary>The four sides. The opposite of side s is s + 2.</summary>
+    public static readonly Square[] Directions = [new(1, 0), new(0, -1), new(-1, 0), new(0, 1)];
 
-    public IEnumerable<Hex> Neighbors()
+    public IEnumerable<Square> Neighbors()
     {
         var self = this;
-        return Directions.Select(d => new Hex(self.Q + d.Q, self.R + d.R));
+        return Directions.Select(d => new Square(self.Q + d.Q, self.R + d.R));
     }
 
-    public Vector2 ToLocal() => new(Size * MathF.Sqrt(3) * (Q + R / 2f), Size * 1.5f * R);
+    public Vector2 ToLocal() => new(Q * Side, R * Side);
+    public static Square FromLocal(float x, float z) => new((int)MathF.Round(x / Side), (int)MathF.Round(z / Side));
 
-    public static Hex FromLocal(float x, float z)
+    /// <summary>Way out of this square from a point: metres to its edge (0 inside) and the direction to move away.</summary>
+    public (float distance, Vector2 away) From(Vector2 p)
     {
-        float q = (MathF.Sqrt(3) / 3f * x - 1f / 3f * z) / Size;
-        float r = (2f / 3f * z) / Size;
-        return Round(q, r);
-    }
-
-    static Hex Round(float q, float r)
-    {
-        float s = -q - r;
-        int rq = (int)MathF.Round(q), rr = (int)MathF.Round(r), rs = (int)MathF.Round(s);
-        float dq = MathF.Abs(rq - q), dr = MathF.Abs(rr - r), ds = MathF.Abs(rs - s);
-        if (dq > dr && dq > ds) rq = -rr - rs;
-        else if (dr > ds) rr = -rq - rs;
-        return new Hex(rq, rr);
+        var o = p - ToLocal();
+        var past = o - Vector2.Clamp(o, new(-Half), new(Half));
+        if (past.LengthSquared() > 1e-8f) return (past.Length(), Vector2.Normalize(past));
+        return (0, MathF.Abs(o.X) >= MathF.Abs(o.Y) ? new(o.X < 0 ? -1 : 1, 0) : new(0, o.Y < 0 ? -1 : 1));
     }
 }
 
-public enum Station { None, SolarStill, Net, Streamer, Sail, Anchor, Smelter, Lantern, Desk, Grill, Planter, Hammock }
+public enum Station { None, SolarStill, Net, Streamer, Sail, Anchor, Smelter, Lantern, Desk, Grill, Planter, Hammock,
+    // Furniture and decoration: nothing but comfort (the bed is slept in, the lamp shines).
+    Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp }
 
 public sealed class Tile
 {
@@ -50,13 +46,13 @@ public sealed class Tile
     public bool Armored { get; set; }
     /// <summary>Sail set, or anchor on the bottom.</summary>
     public bool Open { get; set; }
-    /// <summary>Where the sail pushes, radians in the raft's XZ plane.</summary>
+    /// <summary>Where the sail pushes, or which way the rest was put down: radians in the raft's XZ plane.</summary>
     public float Turn { get; set; }
     /// <summary>What is melting, cooking or growing there, and for how many more seconds.</summary>
     public Item? Melting { get; set; }
     public float MeltLeft { get; set; }
 
-    internal SaveData.TileData Save(Cell c) => new(c.Hex.Q, c.Hex.R, c.Level, Station, StillWater, Health, Armored, Open, Turn, Melting, MeltLeft);
+    internal SaveData.TileData Save(Cell c) => new(c.Square.Q, c.Square.R, c.Level, Station, StillWater, Health, Armored, Open, Turn, Melting, MeltLeft);
     internal static Tile Load(SaveData.TileData t) => new()
     {
         Station = t.Station, StillWater = t.StillWater, Health = t.Health, Armored = t.Armored, Open = t.Open, Turn = t.Turn, Melting = t.Melting, MeltLeft = t.MeltLeft,
@@ -84,7 +80,7 @@ public sealed partial class Raft
     /// <summary>Beached or moored: it stays where it is.</summary>
     public bool Held { get; internal set; }
 
-    public Dictionary<Hex, Tile> Tiles { get; } = [];
+    public Dictionary<Square, Tile> Tiles { get; } = [];
     public Vector3 Position { get; set; }
     public Quaternion Rotation { get; set; } = Quaternion.Identity;
     public float Yaw { get; set; }
@@ -107,15 +103,15 @@ public sealed partial class Raft
 
     public Raft()
     {
-        Tiles[new Hex(0, 0)] = new Tile();
-        foreach (var n in new Hex(0, 0).Neighbors().Take(3)) Tiles[n] = new Tile();
+        Tiles[new Square(0, 0)] = new Tile();
+        foreach (var s in new Square[] { new(1, 0), new(0, 1), new(1, 1) }) Tiles[s] = new Tile();
     }
 
     internal SaveData.RaftData Save() => new(Position, Rotation, Yaw, Velocity, ExternalPull, _smoothedNormal,
         [.. AllTiles().Select(t => t.tile.Save(t.cell))],
-        [.. Edges.Select(e => new SaveData.PieceData(e.Value, e.Key.Hex.Q, e.Key.Hex.R, e.Key.Level, e.Key.Side))
-            , .. Stairs.Select(s => new SaveData.PieceData(Piece.Stairs, s.Key.Hex.Q, s.Key.Hex.R, s.Key.Level, s.Value))
-            , .. Roofs.Select(r => new SaveData.PieceData(Piece.Roof, r.Hex.Q, r.Hex.R, r.Level, 0))]);
+        [.. Edges.Select(e => new SaveData.PieceData(e.Value, e.Key.Square.Q, e.Key.Square.R, e.Key.Level, e.Key.Side))
+            , .. Stairs.Select(s => new SaveData.PieceData(Piece.Stairs, s.Key.Square.Q, s.Key.Square.R, s.Key.Level, s.Value))
+            , .. Roofs.Select(r => new SaveData.PieceData(Piece.Roof, r.Square.Q, r.Square.R, r.Level, 0))]);
 
     internal void Load(SaveData.RaftData d)
     {
@@ -123,16 +119,16 @@ public sealed partial class Raft
         Tiles.Clear();
         foreach (var t in d.Tiles)
         {
-            if (t.Level == 0) Tiles[new Hex(t.Q, t.R)] = Tile.Load(t);
-            else Floors[new Cell(new Hex(t.Q, t.R), t.Level)] = Tile.Load(t);
+            if (t.Level == 0) Tiles[new Square(t.Q, t.R)] = Tile.Load(t);
+            else Floors[new Cell(new Square(t.Q, t.R), t.Level)] = Tile.Load(t);
         }
-        foreach (var p in d.Pieces) Add(new Spot(p.Piece, new Hex(p.Q, p.R), p.Level, p.Side));
+        foreach (var p in d.Pieces) Add(new Spot(p.Piece, new Square(p.Q, p.R), p.Level, p.Side));
     }
 
     /// <summary>Approximate radius (m) of the raft around its origin.</summary>
-    public float Radius => Tiles.Keys.Max(h => h.ToLocal().Length()) + Hex.Size;
+    public float Radius => Tiles.Keys.Max(h => h.ToLocal().Length()) + Square.Half * 1.3f;
 
-    public bool CanPlace(Hex h) => !Tiles.ContainsKey(h) && h.Neighbors().Any(Tiles.ContainsKey);
+    public bool CanPlace(Square h) => !Tiles.ContainsKey(h) && h.Neighbors().Any(Tiles.ContainsKey);
 
     public Vector3 LocalToWorld(Vector3 local) => Position + Vector3.Transform(local, Rotation);
 

@@ -39,13 +39,13 @@ public class SimTests
     }
 
     [Fact]
-    public void Hex_round_trip()
+    public void Square_round_trip()
     {
         for (int q = -5; q <= 5; q++)
             for (int r = -5; r <= 5; r++)
             {
-                var l = new Hex(q, r).ToLocal();
-                Assert.Equal(new Hex(q, r), Hex.FromLocal(l.X + 0.2f, l.Y - 0.2f));
+                var l = new Square(q, r).ToLocal();
+                Assert.Equal(new Square(q, r), Square.FromLocal(l.X + 0.2f, l.Y - 0.2f));
             }
     }
 
@@ -53,14 +53,14 @@ public class SimTests
     public void Building_costs_items_and_needs_a_neighbour()
     {
         var w = new World(1);
-        Assert.False(w.Build(new Spot(Piece.Foundation, new Hex(9, 9))));
+        Assert.False(w.Build(new Spot(Piece.Foundation, new Square(9, 9))));
         w.Inventory.TryTake([(Item.Plank, 4)]);
-        Assert.False(w.Build(new Spot(Piece.Foundation, new Hex(-1, 0))));
+        Assert.False(w.Build(new Spot(Piece.Foundation, new Square(-1, 0))));
         w.Inventory.Add(Item.Plank, 3);
         int wood = w.Inventory[Item.Plank];
-        Assert.True(w.Build(new Spot(Piece.Foundation, new Hex(-1, 0))));
+        Assert.True(w.Build(new Spot(Piece.Foundation, new Square(-1, 0))));
         Assert.Equal(wood - 2, w.Inventory[Item.Plank]);
-        Assert.False(w.Build(new Spot(Piece.Foundation, new Hex(-1, 0))));
+        Assert.False(w.Build(new Spot(Piece.Foundation, new Square(-1, 0))));
     }
 
     [Fact]

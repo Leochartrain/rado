@@ -65,29 +65,33 @@ public partial class Main
     void StageBase()
     {
         foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 900);
-        void B(Piece p, int q, int r, int level = 0, int side = 0) => _world.Build(new Spot(p, new Hex(q, r), level, side));
-        for (int ring = 0; ring < 6; ring++)
-            for (int q = -3; q <= 5; q++) for (int r = -3; r <= 2; r++) if (q + r is >= -4 and <= 4) B(Piece.Foundation, q, r);
+        void B(Piece p, int q, int r, int level = 0, int side = 0) => _world.Build(new Spot(p, new Square(q, r), level, side));
+        for (int ring = 0; ring < 8; ring++) for (int q = -2; q <= 4; q++) for (int r = -2; r <= 2; r++) B(Piece.Foundation, q, r);
         // A cabin on the far side, its upper floor with a railing, a roofed corner and stairs outside.
-        for (int q = 2; q <= 4; q++) { B(Piece.Wall, q, -2, 0, 1); B(Piece.Wall, q, -2, 0, 2); B(q == 3 ? Piece.Door : Piece.Window, q, 0, 0, 5); B(Piece.Wall, q, 0, 0, 4); }
-        for (int r = -2; r <= 0; r++) { B(Piece.Wall, 4, r, 0, 0); B(r == -1 ? Piece.Window : Piece.Posts, 2, r, 0, 3); }
-        for (int q = 2; q <= 4; q++) for (int r = -2; r <= 0; r++) B(Piece.Floor, q, r, 1);
-        for (int r = -2; r <= 0; r++) B(Piece.HalfWall, 4, r, 1, 0);
-        for (int q = 2; q <= 4; q++) { B(Piece.HalfWall, q, -2, 1, 1); B(Piece.HalfWall, q, -2, 1, 2); }
-        B(Piece.Stairs, 1, 0, 0, 0);
-        B(Piece.Posts, 4, -2, 1, 1); B(Piece.Posts, 3, -2, 1, 2); B(Piece.Posts, 3, -1, 1, 4);
-        B(Piece.Posts, 3, -2, 1, 5);
-        foreach (var (q, r) in new[] { (3, -2), (4, -2), (3, -1), (4, -1) }) B(Piece.Roof, q, r, 2);
-        foreach (int q in new[] { -3, -2 }) B(Piece.Armor, q, 0);
-        void S(Recipe what, int q, int r, int level = 0) => _world.Craft(what, new Cell(new Hex(q, r), level));
-        S(Recipe.Sail, -1, 0); S(Recipe.Streamer, 0, -2); S(Recipe.Anchor, -3, 1); S(Recipe.Smelter, 1, 1); S(Recipe.Lantern, 4, 0, 1);
-        S(Recipe.Desk, -1, -2); S(Recipe.Grill, 0, 2); S(Recipe.Planter, -1, 2); S(Recipe.Planter, -2, 2);
-        if (_world.Raft.TileAt(new Cell(new Hex(0, 2), 0)) is { } grill) (grill.Melting, grill.MeltLeft) = (Item.Fish, 20);
-        if (_world.Raft.TileAt(new Cell(new Hex(-1, 2), 0)) is { } bed) (bed.Melting, bed.MeltLeft) = (_args.ContainsKey("fruit") ? Item.Coconut : Item.Potato, 60);
-        if (_world.Raft.TileAt(new Cell(new Hex(-2, 2), 0)) is { } bed2) (bed2.Melting, bed2.MeltLeft) = (_args.ContainsKey("fruit") ? Item.Banana : Item.Beet, 0);
-        if (_world.Raft.TileAt(new Cell(new Hex(-1, 0), 0)) is { Station: Station.Sail } sail) sail.Open = true;
-        if (_args.ContainsKey("anchored") && _world.Raft.TileAt(new Cell(new Hex(-3, 1), 0)) is { } anchor) anchor.Open = true;
-        if (_args.ContainsKey("q")) { var at = new Hex((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }
+        for (int q = 2; q <= 4; q++)
+        {
+            B(Piece.Wall, q, -2, 0, 1); B(q == 3 ? Piece.Door : Piece.Window, q, -1, 0, 3);
+        }
+        foreach (int r in new[] { -2, -1 }) { B(Piece.Window, 4, r, 0, 0); B(Piece.Wall, 2, r, 0, 2); }
+        for (int q = 2; q <= 4; q++) foreach (int r in new[] { -2, -1 }) B(Piece.Floor, q, r, 1);
+        foreach (int r in new[] { -2, -1 }) B(Piece.HalfWall, 4, r, 1, 0);
+        for (int q = 2; q <= 4; q++) { B(q == 2 ? Piece.LowWall : Piece.Posts, q, -2, 1, 1); B(q == 2 ? Piece.HalfWall : Piece.Posts, q, -1, 1, 3); }
+        B(Piece.LowWall, 2, -2, 1, 2);
+        B(Piece.Stairs, 1, -1, 0, 0);
+        foreach (int q in new[] { 3, 4 }) foreach (int r in new[] { -2, -1 }) B(Piece.Roof, q, r, 2);
+        for (int r = 0; r <= 2; r++) B(r == 1 ? Piece.Gate : Piece.HalfWall, 4, r, 0, 0);
+        foreach (int r in new[] { 0, 1 }) B(Piece.Armor, -2, r);
+        void S(Recipe what, int q, int r, int level = 0, float turn = 0) => _world.Craft(what, new Cell(new Square(q, r), level), turn * Mathf.Pi / 2);
+        S(Recipe.Sail, 0, 0); S(Recipe.Streamer, -1, -2); S(Recipe.Anchor, -2, 2); S(Recipe.Smelter, 1, 1); S(Recipe.Lantern, 2, -2, 1);
+        S(Recipe.Desk, 0, -2); S(Recipe.Grill, 1, 2); S(Recipe.Planter, 0, 2); S(Recipe.Planter, -1, 2);
+        S(Recipe.Bed, 4, -2, 0, -1); S(Recipe.Cupboard, 2, -2, 0, -1); S(Recipe.Rug, 3, -2); S(Recipe.Clock, 4, -1, 0, 0); S(Recipe.Shelf, 2, -1, 0, 2);
+        S(Recipe.Rocker, 4, -1, 1, 1); S(Recipe.PottedPlant, 4, -2, 1); S(Recipe.Table, 3, 1); S(Recipe.Chair, 2, 1, 0, 2); S(Recipe.Bench, 3, 2, 0, 1); S(Recipe.OilLamp, 4, 2); S(Recipe.Vase, 4, 0); S(Recipe.Flag, -2, -2);
+        if (_world.Raft.TileAt(new Cell(new Square(1, 2), 0)) is { } grill) (grill.Melting, grill.MeltLeft) = (Item.Fish, 20);
+        if (_world.Raft.TileAt(new Cell(new Square(0, 2), 0)) is { } bed) (bed.Melting, bed.MeltLeft) = (_args.ContainsKey("fruit") ? Item.Coconut : Item.Potato, 60);
+        if (_world.Raft.TileAt(new Cell(new Square(-1, 2), 0)) is { } bed2) (bed2.Melting, bed2.MeltLeft) = (_args.ContainsKey("fruit") ? Item.Banana : Item.Beet, 0);
+        if (_world.Raft.TileAt(new Cell(new Square(0, 0), 0)) is { Station: Station.Sail } sail) sail.Open = true;
+        if (_args.ContainsKey("anchored") && _world.Raft.TileAt(new Cell(new Square(-2, 2), 0)) is { } anchor) anchor.Open = true;
+        if (_args.ContainsKey("q")) { var at = new Square((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }
     }
 
     string? _stageBeast;
@@ -236,7 +240,7 @@ public partial class Main
 
         // The desk, then fishing.
         _world.Craft(Recipe.Desk);
-        if (_world.Raft.AllTiles().First(t => t.tile.Station == Station.Desk) is var desk) player.PutOnDeck(desk.cell.Hex.ToLocal());
+        if (_world.Raft.AllTiles().First(t => t.tile.Station == Station.Desk) is var desk) player.PutOnDeck(desk.cell.Square.ToLocal());
         await Tap(Key.Key1); await Tap(Key.E); await Wait(0.2);
         Check("[E] at the desk opens the studies", _hud.InventoryOpen && _hud.Studying);
         await Press(_hud.StudyButton(Item.MetalIngot));
@@ -272,7 +276,7 @@ public partial class Main
         await Tap(Key.Key1);
         if (sail.tile != null)
         {
-            var at = sail.cell.Hex.ToLocal();
+            var at = sail.cell.Square.ToLocal();
             player.PutOnDeck(at);
             var reach = _world.InReach();
             await Tap(Key.E);
@@ -295,7 +299,7 @@ public partial class Main
         for (int i = 0; i < 40 && _aimSpot == null; i++) { _yaw += 0.16f; await Wait(0.03); }
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
         Check("clicking builds the wall", _world.Raft.Edges.ContainsValue(Piece.Wall));
-        foreach (var e in _world.Raft.Edges.Keys.ToList()) _world.Dismantle(new Spot(Piece.Wall, e.Hex, e.Level, e.Side)); // the way to the sea must be free
+        foreach (var e in _world.Raft.Edges.Keys.ToList()) _world.Dismantle(new Spot(Piece.Wall, e.Square, e.Level, e.Side)); // the way to the sea must be free
         _world.Inventory.Add(Item.Plank, 10); // the desk and the rod used most of them
         Check("the paddle can be made", _world.Craft(Recipe.Paddle));
         await Tap(Key.Key4);

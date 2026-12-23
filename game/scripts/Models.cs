@@ -27,6 +27,15 @@ public static class Models
         return holder;
     }
 
+    /// <summary>The same, standing on the floor. The front of the models is +Z.</summary>
+    public static Node3D Stand(Node parent, string name, float longest, Vector3 pos = default, float turn = 0)
+    {
+        var n = Add(parent, name, longest, pos, new Vector3(0, turn, 0));
+        var box = Cache[name].box;
+        n.Position += Vector3.Up * box.Size.Y / 2 * longest / box.GetLongestAxisSize();
+        return n;
+    }
+
     static Aabb? Box(Node n, Transform3D t)
     {
         if (n is Node3D n3) t *= n3.Transform;

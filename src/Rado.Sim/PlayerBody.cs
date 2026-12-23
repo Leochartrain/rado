@@ -40,7 +40,7 @@ public sealed class PlayerBody(World world)
     public bool Underwater => Submersion > 0.05f;
     /// <summary>Among the kelp, well under the surface: nothing big can follow.</summary>
     public bool Hidden => Swimming && Submersion > 1.5f && Head.Y < Seabed.HeightAt(Head.X, Head.Z) + 7 && Seabed.KelpAt(Head.X, Head.Z) > 0.5f;
-    public bool CanClimb => (Swimming && Submersion < 0.7f || Ashore) && NearestTile(OnRaft) is var (_, d) && d < Hex.Size + ClimbReach;
+    public bool CanClimb => (Swimming && Submersion < 0.7f || Ashore) && NearestTile(OnRaft) is var (_, d) && d < ClimbReach;
 
     internal void Step(float dt, in Intents i)
     {
@@ -79,7 +79,7 @@ public sealed class PlayerBody(World world)
                 Feet = Feet with { Y = y };
                 for (int k = 0; k < 20 && !OnDeck(x, z); k++)
                 {
-                    var c = Hex.FromLocal(x, z).ToLocal();
+                    var c = Square.FromLocal(x, z).ToLocal();
                     (x, z) = (x + (c.X - x) * 0.1f, z + (c.Y - z) * 0.1f);
                 }
             }
@@ -160,7 +160,7 @@ public sealed class PlayerBody(World world)
             float rise = isle.HeightAt(next.X, next.Y) - MathF.Max(feet.Y, isle.HeightAt(to.X, to.Y));
             if (rise <= step.Length() * Steepest + 1e-5f) to = next;
         }
-        to = Outside(isle.Collide(to, 0.28f), Hex.Size + HullMargin);
+        to = Outside(isle.Collide(to, 0.28f), HullMargin);
         var chest = new Vector3(to.X, feet.Y + 1, to.Y);
         var clear = world.Wrecks.Collide(new Vector3(from.X, feet.Y + 1, from.Y), chest);
         to = new(clear.X, clear.Z);
@@ -188,10 +188,9 @@ public sealed class PlayerBody(World world)
         if (NearestTile(p).distance > near) return at;
         for (int k = 0; k < 60; k++)
         {
-            var (hex, d) = NearestTile(p);
+            var (square, d) = NearestTile(p);
             if (d > near) break;
-            var away = p - hex.ToLocal();
-            p += (away.LengthSquared() > 1e-6f ? Vector2.Normalize(away) : Vector2.UnitX) * 0.05f;
+            p += square.From(p).away * 0.05f;
         }
         var w = world.Raft.LocalToWorld(new Vector3(p.X, l.Y, p.Y));
         return new(w.X, w.Z);
@@ -232,25 +231,24 @@ public sealed class PlayerBody(World world)
     {
         var l = world.Raft.WorldToLocal(next);
         var p = new Vector2(l.X, l.Z);
-        if (l.Y < HullBottom || NearestTile(p).distance > Hex.Size + HullMargin) return next;
+        if (l.Y < HullBottom || NearestTile(p).distance > HullMargin) return next;
         if (world.Raft.WorldToLocal(Head).Y < HullBottom + 0.05f)
             return world.Raft.LocalToWorld(l with { Y = HullBottom - 0.01f });
         for (int k = 0; k < 60; k++)
         {
-            var (hex, d) = NearestTile(p);
-            if (d > Hex.Size + HullMargin) break;
-            var away = p - hex.ToLocal();
-            p += (away.LengthSquared() > 1e-6f ? Vector2.Normalize(away) : Vector2.UnitX) * 0.05f;
+            var (square, d) = NearestTile(p);
+            if (d > HullMargin) break;
+            p += square.From(p).away * 0.05f;
         }
         return world.Raft.LocalToWorld(new Vector3(p.X, l.Y, p.Y));
     }
 
-    (Hex hex, float distance) NearestTile(Vector2 p)
+    (Square square, float distance) NearestTile(Vector2 p)
     {
-        (Hex hex, float distance) best = (default, float.MaxValue);
+        (Square square, float distance) best = (default, float.MaxValue);
         foreach (var h in world.Raft.Tiles.Keys)
         {
-            float d = Vector2.Distance(h.ToLocal(), p);
+            float d = h.From(p).distance;
             if (d < best.distance) best = (h, d);
         }
         return best;
@@ -258,9 +256,9 @@ public sealed class PlayerBody(World world)
 
     void ClimbOut()
     {
-        var (hex, _) = NearestTile(OnRaft);
-        var c = hex.ToLocal();
-        var p = c + Vector2.Normalize(OnRaft - c + new Vector2(1e-4f, 0)) * 0.3f;
+        var (square, _) = NearestTile(OnRaft);
+        var c = square.ToLocal();
+        var p = c + Vector2.Clamp(OnRaft - c, new(-0.4f), new(0.4f));
         PutOnDeck(p);
         world.Events.Enqueue(new(GameEventKind.ClimbedAboard));
     }

@@ -68,7 +68,7 @@ public static class Mats
     }
 }
 
-/// <summary>Hex tiles, lashings, floats, stations, lantern post and the "Rado" name board.</summary>
+/// <summary>Deck squares, floats, stations, lantern post and the "Rado" name board.</summary>
 public partial class RaftView : Node3D
 {
     float _night;
@@ -79,7 +79,7 @@ public partial class RaftView : Node3D
     public override void _Ready()
     {
         // Post on the back corner of the first tile, with lantern and hand-painted board.
-        var post = new Node3D { Position = new Vector3(-0.42f, 0, 0.30f) };
+        var post = new Node3D { Position = new Vector3(-0.64f, 0, -0.64f) };
         AddChild(post);
         Mats.Part(post, Mats.Cyl(0.045f, 2.3f, 12, 0.035f), DeckMats[1], new Vector3(0, 1.15f, 0));
         Mats.Part(post, Mats.Cyl(0.02f, 0.4f, 6), Mats.Iron, new Vector3(0.18f, 2.2f, 0), new Vector3(0, 0, 90));
@@ -113,12 +113,12 @@ public partial class RaftView : Node3D
     public void Sync(World w, float time)
     {
         var raft = w.Raft;
-        Hex? bitten = w.Shark.State == SharkState.Bite ? w.Shark.Target : null;
+        Square? bitten = w.Shark.State == SharkState.Bite ? w.Shark.Target : null;
         Transform = new Transform3D(new Basis(raft.Rotation.G()), raft.Position.G());
         foreach (var (cell, tile) in raft.AllTiles())
         {
             if (!_cells.TryGetValue(cell, out var n))
-                AddChild((_cells[cell] = n = new CellNodes { Node = cell.Level == 0 ? BuildTile(cell.Hex) : Props.Piece(Piece.Floor) }).Node);
+                AddChild((_cells[cell] = n = new CellNodes { Node = cell.Level == 0 ? BuildTile(cell.Square) : Props.Piece(Piece.Floor) }).Node);
             if (tile.Station != n.Kind)
             {
                 n.Station?.QueueFree();
@@ -133,11 +133,12 @@ public partial class RaftView : Node3D
             }
             // A chewed tile sags and shakes under the bites.
             float hurt = 1 - tile.Health / 100;
-            float shake = cell.Level == 0 && bitten == cell.Hex ? 0.035f : 0;
-            var l = cell.Hex.ToLocal();
+            float shake = cell.Level == 0 && bitten == cell.Square ? 0.035f : 0;
+            var l = cell.Square.ToLocal();
             n.Node.Position = new Vector3(l.X, cell.Level * Raft.Storey - 0.05f * hurt, l.Y);
             n.Node.Rotation = new Vector3(hurt * 0.05f + Mathf.Sin(time * 31) * shake, 0, -hurt * 0.06f + Mathf.Sin(time * 27) * shake);
             if (n.Station is not { } s) continue;
+            if (tile.Station is not (Station.Sail or Station.Streamer or Station.Flag)) s.Rotation = new Vector3(0, -tile.Turn, 0);
             switch (tile.Station)
             {
                 case Station.Sail:
@@ -158,8 +159,8 @@ public partial class RaftView : Node3D
                         part.Scale = new Vector3(1, 0.25f + 0.75f * grown, 1);
                     }
                     break;
-                case Station.Streamer: s.GetNode<Node3D>("Flag").Rotation = new Vector3(0, -(w.Wind.Angle + raft.Yaw) + Mathf.Sin(time * 0.9f) * 0.06f, 0); break;
-                case Station.Lantern: s.GetNode<OmniLight3D>("Light").LightEnergy = _night * 1.8f; break;
+                case Station.Streamer or Station.Flag: s.GetNode<Node3D>("Flag").Rotation = new Vector3(0, -(w.Wind.Angle + raft.Yaw) + Mathf.Sin(time * 0.9f) * 0.06f, 0); break;
+                case Station.Lantern or Station.OilLamp: s.GetNode<OmniLight3D>("Light").LightEnergy = _night * 1.8f; break;
             }
         }
         Props.Wind(w.Wind.Strength);
@@ -168,12 +169,12 @@ public partial class RaftView : Node3D
             {
                 if (had.node != null) had.node.QueueFree();
                 AddChild((_edges[e] = (p, Props.Piece(p))).node);
-                _edges[e].node.Transform = Place(new Spot(p, e.Hex, e.Level, e.Side));
+                _edges[e].node.Transform = Place(new Spot(p, e.Square, e.Level, e.Side));
             }
         foreach (var (c, dir) in raft.Stairs)
-            if (!_stairs.ContainsKey(c)) { AddChild(_stairs[c] = Props.Piece(Piece.Stairs)); _stairs[c].Transform = Place(new Spot(Piece.Stairs, c.Hex, c.Level, dir)); }
+            if (!_stairs.ContainsKey(c)) { AddChild(_stairs[c] = Props.Piece(Piece.Stairs)); _stairs[c].Transform = Place(new Spot(Piece.Stairs, c.Square, c.Level, dir)); }
         foreach (var c in raft.Roofs)
-            if (!_roofs.ContainsKey(c)) { AddChild(_roofs[c] = Props.Piece(Piece.Roof)); _roofs[c].Transform = Place(new Spot(Piece.Roof, c.Hex, c.Level)); }
+            if (!_roofs.ContainsKey(c)) { AddChild(_roofs[c] = Props.Piece(Piece.Roof)); _roofs[c].Transform = Place(new Spot(Piece.Roof, c.Square, c.Level)); }
 
         foreach (var c in _cells.Keys.Where(c => raft.TileAt(c) == null).ToList()) { _cells[c].Node.QueueFree(); _cells.Remove(c); }
         foreach (var e in _edges.Keys.Where(e => !raft.Edges.ContainsKey(e)).ToList()) { _edges[e].node.QueueFree(); _edges.Remove(e); }
@@ -186,34 +187,28 @@ public partial class RaftView : Node3D
     /// <summary>Where a piece goes, raft-local. Its +X looks outward, or up the stairs.</summary>
     public static Transform3D Place(Spot s)
     {
-        var c = s.Hex.ToLocal();
+        var c = s.Square.ToLocal();
         var n = Raft.Normal(s.Side);
         bool turned = s.OnEdge || s.Piece == Piece.Stairs;
-        var at = new Vector3(c.X, s.Level * Raft.Storey, c.Y) + (s.OnEdge ? new Vector3(n.X, 0, n.Y) * 0.6f : Vector3.Zero);
+        var at = new Vector3(c.X, s.Level * Raft.Storey, c.Y) + (s.OnEdge ? new Vector3(n.X, 0, n.Y) * Square.Half : Vector3.Zero);
         return new Transform3D(turned ? new Basis(Vector3.Up, -Mathf.Atan2(n.Y, n.X)) : Basis.Identity, at);
     }
 
-    static Node3D BuildTile(Hex hex)
+    static Node3D BuildTile(Square square)
     {
-        int v = Mathf.PosMod(hex.Q * 7 + hex.R * 13, 3);
-        var node = Props.Piece(Piece.Floor, v, Mathf.PosMod(hex.Q - hex.R, 3) * 60);
-        // Lashings at three corners, and a mix of cork, keg and blown-glass floats.
-        for (int i = 0; i < 3; i++)
-        {
-            float a = Mathf.DegToRad(30 + i * 120);
-            Mats.Part(node, Lashing, Mats.Rope, new Vector3(Mathf.Cos(a) * 0.6f, -0.04f, Mathf.Sin(a) * 0.6f), new Vector3(90, -Mathf.RadToDeg(a) + 90, 0));
-        }
+        int v = Mathf.PosMod(square.Q * 7 + square.R * 13, 3);
+        var node = Props.Piece(Piece.Floor, v);
+        // A mix of cork, keg and blown-glass floats.
         switch (v)
         {
-            case 0: Models.Add(node, "wine_barrel_01", 0.62f, new Vector3(0, -0.40f, 0), new Vector3(0, 0, 90)); break;
+            case 0: Models.Add(node, "wine_barrel_01", 0.86f, new Vector3(0, -0.46f, 0), new Vector3(0, 0, 90)); break;
             case 1: node.AddChild(Props.CorkBundle()); break;
             default:
-                foreach (float x in new[] { -0.26f, 0.26f }) Mats.Part(node, Bubble, Mats.FloatGlass, new Vector3(x, -0.36f, 0));
+                foreach (float x in new[] { -0.40f, 0.40f }) Mats.Part(node, Bubble, Mats.FloatGlass, new Vector3(x, -0.38f, 0));
                 break;
         }
         return node;
     }
-    static readonly TorusMesh Lashing = new() { InnerRadius = 0.05f, OuterRadius = 0.085f, Rings = 12, RingSegments = 6 };
     static readonly SphereMesh Bubble = new() { Radius = 0.22f, Height = 0.44f, RadialSegments = 16, Rings = 8 };
 }
 

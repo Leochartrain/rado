@@ -315,7 +315,7 @@ public partial class Hud : CanvasLayer
     static Node3D TabModel(Craftbook page) => page switch
     {
         Craftbook.Materials => Props.Item(Item.Rope), Craftbook.Tools => new HammerModel(), Craftbook.Living => Props.Station(Station.SolarStill),
-        Craftbook.Sailing => RaisedSail(), _ => Props.Tool(Recipe.Flippers),
+        Craftbook.Sailing => RaisedSail(), Craftbook.Decor => Props.Station(Station.Chair), _ => Props.Tool(Recipe.Flippers),
     };
 
     void Pick(Recipe r)
@@ -381,9 +381,9 @@ public partial class Hud : CanvasLayer
         _pieceMenu = new CenterContainer { Visible = false };
         _pieceMenu.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         root.AddChild(_pieceMenu);
-        var panel = Panel(_pieceMenu, 1000);
+        var panel = Panel(_pieceMenu, 1200);
         Title(panel, T("pieces.title"));
-        var grid = new GridContainer { Columns = 5 };
+        var grid = new GridContainer { Columns = 6 };
         grid.AddThemeConstantOverride("h_separation", 12);
         grid.AddThemeConstantOverride("v_separation", 12);
         panel.AddChild(grid);
@@ -408,7 +408,7 @@ public partial class Hud : CanvasLayer
     static Node3D Foundation()
     {
         var n = Props.Piece(Piece.Floor);
-        Models.Add(n, "wine_barrel_01", 0.62f, new Vector3(0, -0.40f, 0), new Vector3(0, 0, 90));
+        Models.Add(n, "wine_barrel_01", 0.86f, new Vector3(0, -0.46f, 0), new Vector3(0, 0, 90));
         return n;
     }
 

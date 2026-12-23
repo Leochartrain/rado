@@ -54,7 +54,7 @@ public sealed class Shark(World world)
     public int Courage { get; internal set; } = SharkTraits.Of(default).Courage;
     /// <summary>From the middle of the body to the snout, more than for a blue shark.</summary>
     float Longer => 1.45f * (Traits.Size - 1);
-    public Hex? Target { get; internal set; }
+    public Square? Target { get; internal set; }
 
     /// <summary>Close enough to be worth a thrust, and up to no good.</summary>
     public bool InReach => State is SharkState.Bite or SharkState.Lunge && Vector3.Distance(Position, world.Player.Eyes) < Reach + 0.9f + Longer;
@@ -109,8 +109,8 @@ public sealed class Shark(World world)
 
             case SharkState.Approach:
             {
-                if (Target is not { } hex || !world.Raft.Tiles.ContainsKey(hex)) { Leave(); break; }
-                var mouth = MouthSpot(hex);
+                if (Target is not { } square || !world.Raft.Tiles.ContainsKey(square)) { Leave(); break; }
+                var mouth = MouthSpot(square);
                 SwimTo(mouth, 3.6f, 2.2f, dt);
                 if (Vector3.Distance(Position, mouth) < 0.7f) { State = SharkState.Bite; Timer = 0; }
                 break;
@@ -118,15 +118,15 @@ public sealed class Shark(World world)
 
             case SharkState.Bite:
             {
-                if (Target is not { } hex || !world.Raft.Tiles.TryGetValue(hex, out var tile)) { Leave(); break; }
-                Position = Vector3.Lerp(Position, MouthSpot(hex), MathF.Min(1, dt * 6));
+                if (Target is not { } square || !world.Raft.Tiles.TryGetValue(square, out var tile)) { Leave(); break; }
+                Position = Vector3.Lerp(Position, MouthSpot(square), MathF.Min(1, dt * 6));
                 Velocity = Vector3.Zero;
-                var c = hex.ToLocal();
+                var c = square.ToLocal();
                 Turn(world.Raft.LocalToWorld(new Vector3(c.X, -0.1f, c.Y)) - Position, dt * 8);
                 tile.Health -= Traits.Gnaw * dt;
                 if (Timer <= 0) { Timer = 0.8f; world.Events.Enqueue(new(GameEventKind.SharkBites)); }
                 if (tile.Health > 0) break;
-                world.Raft.Remove(new Spot(Piece.Foundation, hex));
+                world.Raft.Remove(new Spot(Piece.Foundation, square));
                 world.Events.Enqueue(new(GameEventKind.TileLost));
                 Leave();
                 break;
@@ -193,20 +193,20 @@ public sealed class Shark(World world)
     }
 
     /// <summary>An outer tile whose loss does not cut the raft in two. The first tile and the armoured ones are never eaten.</summary>
-    Hex? PickTile()
+    Square? PickTile()
     {
         var tiles = world.Raft.Tiles;
         var ok = tiles.Keys.Where(h => h != default && !tiles[h].Armored && h.Neighbors().Any(n => !tiles.ContainsKey(n)) && world.Raft.StaysWhole(h)).ToList();
         return ok.Count == 0 ? null : ok[world.Random.Int(0, ok.Count)];
     }
 
-    Vector3 MouthSpot(Hex hex)
+    Vector3 MouthSpot(Square square)
     {
         // Stand off the free side that faces away from the raft centre.
-        var c = hex.ToLocal();
-        var side = hex.Neighbors().Where(n => !world.Raft.Tiles.ContainsKey(n)).Select(n => n.ToLocal() - c)
+        var c = square.ToLocal();
+        var side = square.Neighbors().Where(n => !world.Raft.Tiles.ContainsKey(n)).Select(n => n.ToLocal() - c)
             .OrderByDescending(d => Vector2.Dot(d, c)).First();
-        var p = c + Vector2.Normalize(side) * (Hex.Size + 0.95f + Longer);
+        var p = c + Vector2.Normalize(side) * (Square.Half + 1.05f + Longer);
         return world.Raft.LocalToWorld(new Vector3(p.X, -0.45f, p.Y));
     }
 
@@ -245,6 +245,6 @@ public sealed class Shark(World world)
     {
         Kind = d.Kind;
         (State, Position, Velocity, Heading, Angle, Timer, RaftIn, Courage) = (d.State, d.Position, d.Velocity, d.Heading, d.Angle, d.Timer, d.RaftIn, d.Courage);
-        Target = d is { TargetQ: { } q, TargetR: { } r } ? new Hex(q, r) : null;
+        Target = d is { TargetQ: { } q, TargetR: { } r } ? new Square(q, r) : null;
     }
 }

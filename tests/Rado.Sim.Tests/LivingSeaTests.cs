@@ -176,7 +176,7 @@ public class SwimTests
             var to = w.Raft.Position - w.Player.Head;
             w.Step(new Intents(false, new Vector2(to.X, to.Z), new Vector2(0.4f, 1)));
             var l = w.Raft.WorldToLocal(w.Player.Head);
-            Assert.False(l.Y > -0.6f && w.Raft.Tiles.ContainsKey(Hex.FromLocal(l.X, l.Z)), "head inside the raft");
+            Assert.False(l.Y > -0.6f && w.Raft.Tiles.ContainsKey(Square.FromLocal(l.X, l.Z)), "head inside the raft");
         }
     }
 
@@ -244,7 +244,7 @@ public class SharkTests
     {
         var w = new World(12);
         w.Inventory.Add(Item.Plank, 40); w.Inventory.Add(Item.Plastic, 40); w.Inventory.Add(Item.Rope, 40); w.Inventory.Add(Item.Scrap, 40);
-        for (int q = 1; q < 4; q++) w.Build(new Spot(Piece.Foundation, new Hex(q, 0)));
+        for (int q = 1; q < 4; q++) w.Build(new Spot(Piece.Foundation, new Square(q, 0)));
         w.StageShark(kind);
         for (int k = 0; k < 60 * 60 && w.Shark.State != SharkState.Bite; k++) w.Step(new Intents(false, Vector2.UnitX));
         Assert.Equal(SharkState.Bite, w.Shark.State);
@@ -270,7 +270,7 @@ public class SharkTests
         for (int i = 0; i < 5; i++)
         {
             foreach (var it in Enum.GetValues<Item>()) w.Inventory.Add(it, 40); w.LearnAll();
-            w.Build(new Spot(Piece.Foundation, new Hex(1 + i, 0)));
+            w.Build(new Spot(Piece.Foundation, new Square(1 + i, 0)));
         }
         int before = w.Raft.Tiles.Count;
         for (int k = 0; k < 60 * 400 && w.Raft.Tiles.Count > 1; k++)
@@ -280,7 +280,7 @@ public class SharkTests
         }
         Assert.True(w.Raft.Tiles.Count < before - 2);
         Assert.Contains(default, w.Raft.Tiles.Keys);
-        var seen = new HashSet<Hex> { default };
+        var seen = new HashSet<Square> { default };
         for (int k = 0; k < 20; k++) foreach (var h in seen.ToList()) foreach (var n in h.Neighbors()) if (w.Raft.Tiles.ContainsKey(n)) seen.Add(n);
         Assert.Equal(w.Raft.Tiles.Count, seen.Count);
     }
@@ -310,12 +310,12 @@ public class SharkTests
     {
         var w = Attack(10);
         for (int k = 0; k < 240; k++) w.Step(new Intents(false, Vector2.UnitX));
-        var hex = w.Shark.Target!.Value;
-        Assert.True(w.Raft.Tiles[hex].Health < 90);
+        var square = w.Shark.Target!.Value;
+        Assert.True(w.Raft.Tiles[square].Health < 90);
         w.Inventory.Add(Item.Plank, 1);
-        Assert.True(w.Repair(hex));
-        Assert.Equal(100, w.Raft.Tiles[hex].Health);
-        Assert.False(w.Repair(hex));
+        Assert.True(w.Repair(square));
+        Assert.Equal(100, w.Raft.Tiles[square].Health);
+        Assert.False(w.Repair(square));
     }
 
     [Fact]

@@ -63,10 +63,11 @@ public enum Recipe
     Desk, Grill, Planter,
     Flippers, AirFlask, DiveLamp,
     Hammock, Compass, Spyglass,
+    Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp,
 }
 
 /// <summary>Tabs of the crafting window.</summary>
-public enum Craftbook { Materials, Tools, Living, Sailing, Diving }
+public enum Craftbook { Materials, Tools, Living, Sailing, Diving, Decor }
 
 public static class Recipes
 {
@@ -97,6 +98,19 @@ public static class Recipes
         Recipe.Hammock => [(Item.Plank, 4), (Item.Rope, 6), (Item.Leaf, 6)],
         Recipe.Compass => [(Item.MetalIngot, 1), (Item.CopperIngot, 1), (Item.Glass, 1)],
         Recipe.Spyglass => [(Item.CopperIngot, 2), (Item.Glass, 2), (Item.Leaf, 2)],
+        Recipe.Table => [(Item.Plank, 5), (Item.Nail, 1)],
+        Recipe.Chair => [(Item.Plank, 4)],
+        Recipe.Bench => [(Item.Plank, 4)],
+        Recipe.Rocker => [(Item.Plank, 6), (Item.Rope, 2)],
+        Recipe.Shelf => [(Item.Plank, 4), (Item.Nail, 1)],
+        Recipe.Cupboard => [(Item.Plank, 8), (Item.Nail, 2)],
+        Recipe.Bed => [(Item.Plank, 8), (Item.Leaf, 8), (Item.Rope, 2)],
+        Recipe.PottedPlant => [(Item.Leaf, 3), (Item.Clay, 1)],
+        Recipe.Vase => [(Item.Clay, 3)],
+        Recipe.Clock => [(Item.Plank, 6), (Item.Gear, 1), (Item.Glass, 1)],
+        Recipe.Rug => [(Item.Leaf, 6), (Item.Rope, 1)],
+        Recipe.Flag => [(Item.Plank, 2), (Item.Leaf, 4)],
+        Recipe.OilLamp => [(Item.Scrap, 2), (Item.Glass, 1)],
         _ => throw new ArgumentOutOfRangeException(nameof(r)),
     };
 
@@ -115,7 +129,8 @@ public static class Recipes
     {
         Recipe.Still => Station.SolarStill, Recipe.Net => Station.Net, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
         Recipe.Anchor => Station.Anchor, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern,
-        Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, Recipe.Hammock => Station.Hammock, _ => Station.None,
+        Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, Recipe.Hammock => Station.Hammock,
+        >= Recipe.Table and <= Recipe.OilLamp => Station.Table + (r - Recipe.Table), _ => Station.None,
     };
 
     public static Craftbook Page(Recipe r) => r switch
@@ -124,6 +139,7 @@ public static class Recipes
         Recipe.Spear or Recipe.Paddle or Recipe.ReinforcedHook or Recipe.Rod or Recipe.Bait => Craftbook.Tools,
         Recipe.Streamer or Recipe.Sail or Recipe.Anchor or Recipe.Lantern or Recipe.Compass or Recipe.Spyglass => Craftbook.Sailing,
         Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Craftbook.Diving,
+        >= Recipe.Table and <= Recipe.OilLamp => Craftbook.Decor,
         _ => Craftbook.Living,
     };
 
@@ -154,6 +170,8 @@ public static class Recipes
         Piece.Posts => [(Item.Plank, 2)],
         Piece.Wall => [(Item.Plank, 3)],
         Piece.HalfWall => [(Item.Plank, 1), (Item.Rope, 1)],
+        Piece.LowWall => [(Item.Plank, 2)],
+        Piece.Gate => [(Item.Plank, 2), (Item.Nail, 1)],
         Piece.Window => [(Item.Plank, 3), (Item.Glass, 1)],
         Piece.Door => [(Item.Plank, 3), (Item.Nail, 1)],
         Piece.Stairs => [(Item.Plank, 5), (Item.Nail, 2)],
