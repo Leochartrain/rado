@@ -12,6 +12,8 @@ public partial class SharkView : Node3D
     float _phase, _swing = 1;
     SharkKind? _kind;
     readonly Node3D[] _eyes = new Node3D[2];
+    /// <summary>Set for a dead one, belly up: nothing moves it but the sea.</summary>
+    public SharkKind? Lying { get; init; }
 
     public override void _Ready()
     {
@@ -23,6 +25,14 @@ public partial class SharkView : Node3D
             AddChild(_eyes[side < 0 ? 0 : 1] = new Node3D());
         foreach (float side in new[] { -1f, 1f })
             Mats.Part(_eyes[side < 0 ? 0 : 1], new SphereMesh { Radius = 0.022f, Height = 0.044f, RadialSegments = 10, Rings = 6 }, Mats.Std(new Color(0.01f, 0.01f, 0.012f), 0.1f));
+        if (Lying is not { } dead) return;
+        Dress(dead);
+        // Pale, but not a lantern: the sun falls straight on it.
+        _skin.SetShaderParameter("belly", _skin.GetShaderParameter("belly").AsVector3() * 0.62f);
+        _skin.SetShaderParameter("phase", 0.7f);
+        _skin.SetShaderParameter("swing", 0.35f);
+        float size = SharkTraits.Of(dead).Size;
+        (Scale, RotationDegrees, Position) = (Vector3.One * size, new Vector3(3, 0, 122), new Vector3(0, -0.18f * (size - 0.45f), 0));
     }
 
     /// <summary>One sculpted body, reshaped and repainted by its shader.</summary>
@@ -42,6 +52,7 @@ public partial class SharkView : Node3D
 
     public void Sync(Shark s, float dt)
     {
+        Visible = s.State != SharkState.Dead;
         if (_kind != s.Kind) Dress(s.Kind);
         bool biting = s.State == SharkState.Bite;
         float speed = s.Velocity.Length();

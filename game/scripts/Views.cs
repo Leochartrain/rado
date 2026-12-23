@@ -242,7 +242,7 @@ public partial class DebrisView : Node3D
             if (!_nodes.TryGetValue(d.Id, out var had) || had.kind != d.Kind)
             {
                 had.node?.QueueFree(); // a barrel that did not fit in the bag is a bundle now
-                AddChild((_nodes[d.Id] = had = (d.Kind, Props.Debris(d.Kind, d.Id))).node);
+                AddChild((_nodes[d.Id] = had = (d.Kind, Props.Debris(d.Kind, d.Id, d.Shark))).node);
             }
             var n = had.node;
             if (d.Depth > 0)
@@ -295,7 +295,7 @@ public partial class ThrowMark : MeshInstance3D
 /// <summary>Four forged claws on a shaft. Used in hand and in flight. Bright: the reinforced one, in polished steel.</summary>
 public partial class HookModel : Node3D
 {
-    static readonly StandardMaterial3D Steel = Mats.Std(new Color(0.70f, 0.72f, 0.74f), 0.28f, 0.95f);
+    internal static readonly StandardMaterial3D Steel = Mats.Std(new Color(0.70f, 0.72f, 0.74f), 0.28f, 0.95f);
     readonly List<MeshInstance3D> _metal = [];
     bool _bright;
     public bool Bright { get => _bright; set { _bright = value; foreach (var m in _metal) m.MaterialOverride = value ? Steel : Mats.Iron; } }
@@ -371,12 +371,23 @@ public partial class RopeView : MeshInstance3D
 /// <summary>Driftwood shaft, brass tip lashed with cord. The tip points along +Y.</summary>
 public partial class SpearModel : Node3D
 {
+    Node3D _brass = null!, _iron = null!;
+    bool _steel;
+    /// <summary>A forged blade instead of the first brass point.</summary>
+    public bool Iron { get => _steel; set { _steel = value; if (_iron != null) (_iron.Visible, _brass.Visible) = (value, !value); } }
+
     public override void _Ready()
     {
         Mats.Part(this, Shapes.Tube([new(0, -0.9f, 0), new(0.006f, -0.3f, 0), new(-0.004f, 0.3f, 0), new(0, 0.62f, 0)], [0.014f, 0.0165f, 0.016f, 0.013f], 10), Models.Deck[2]);
         Mats.Part(this, Mats.Cyl(0.021f, 0.10f, 10), Mats.Rope, new Vector3(0, 0.58f, 0));
-        var tip = Mats.Part(this, Mats.Cyl(0.032f, 0.26f, 4, 0.001f), Mats.Brass, new Vector3(0, 0.75f, 0));
-        tip.Scale = new Vector3(1, 1, 0.35f);
+        AddChild(_brass = new Node3D());
+        Mats.Part(_brass, Mats.Cyl(0.032f, 0.26f, 4, 0.001f), Mats.Brass, new Vector3(0, 0.75f, 0)).Scale = new Vector3(1, 1, 0.35f);
+        AddChild(_iron = new Node3D());
+        Mats.Part(_iron, Mats.Cyl(0.019f, 0.10f, 10, 0.013f), HookModel.Steel, new Vector3(0, 0.66f, 0));
+        foreach (var (r, h, y, top) in new[] { (0.014f, 0.09f, 0.735f, 0.050f), (0.050f, 0.24f, 0.90f, 0.001f) }) Mats.Part(_iron, Mats.Cyl(r, h, 4, top), HookModel.Steel, new Vector3(0, y, 0)).Scale = new Vector3(1, 1, 0.26f);
+        // Barbs: what is struck does not slip away.
+        foreach (float s in new[] { -1f, 1f }) Mats.Part(_iron, Mats.Cyl(0.011f, 0.10f, 4, 0.001f), HookModel.Steel, new Vector3(s * 0.040f, 0.715f, 0), new Vector3(0, 0, s * 150)).Scale = new Vector3(1, 1, 0.6f);
+        Iron = _steel;
     }
 }
 

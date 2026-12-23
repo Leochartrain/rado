@@ -27,8 +27,9 @@ uniform mat4 raft_inverse;
 uniform mat4 raft_transform;
 uniform float raft_radius = 0.0;
 uniform vec2 raft_speed = vec2(0.0); // through the water, world XZ
-uniform vec2 raft_tiles[64];
-uniform int raft_tile_count = 0;
+uniform sampler2D raft_mask : filter_nearest, repeat_disable; // one texel per square of deck, the first one at 32, 32
+uniform vec4 blood[8]; // where XZ, radius, strength
+uniform bool bloody = false;
 uniform float plankton = 0.0; // 0 by day, 1 in the dark
 uniform vec4 stir = vec4(0.0); // the swimmer: where, and how much
 
@@ -38,10 +39,16 @@ uniform vec3 island = vec3(0.0); // centre XZ, and how far its surf reaches
 varying vec3 wpos;
 varying float crest;
 
-// Metres outside the nearest square of the raft (1.5 m a side), 0 on the deck.
+// Metres outside the nearest square of the raft (1.5 m a side), 0 on the deck. Beyond one square: just far.
 float raft_distance(vec2 l) {
-	float best = 1e6;
-	for (int i = 0; i < raft_tile_count; i++) best = min(best, length(max(abs(l - raft_tiles[i]) - 0.75, 0.0)));
+	ivec2 c = ivec2(round(l / 1.5));
+	float best = 9.0;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			ivec2 s = c + ivec2(i, j);
+			if (texelFetch(raft_mask, clamp(s + 32, ivec2(0), ivec2(63)), 0).r > 0.5) best = min(best, length(max(abs(l - vec2(s) * 1.5) - 0.75, 0.0)));
+		}
+	}
 	return best;
 }
 
@@ -136,6 +143,12 @@ void fragment() {
 	float foam = smoothstep(1.02 - amount * 0.46, 1.20 - amount * 0.36, lace) * step(0.02, amount);
 	foam *= 1.0 - smoothstep(90.0, 420.0, dist);
 
+	// Blood clouds the water where a shark was struck.
+	float red = 0.0;
+	if (bloody && dist < 60.0) {
+		for (int i = 0; i < 8; i++) red = max(red, blood[i].w * (1.0 - smoothstep(0.15, 1.0, distance(wpos.xz, blood[i].xy) / max(blood[i].z, 0.01) + (big - 0.5) * 0.7 + (fine - 0.5) * 0.35)));
+	}
+
 	// Grazing noise is pointless far away: the detail fades into roughness.
 	ROUGHNESS = mix(mix(0.045, 0.24, smoothstep(20.0, 500.0, dist)), 0.85, foam);
 	SPECULAR = 0.5;
@@ -153,11 +166,12 @@ void fragment() {
 		vec3 pass = exp(-absorption * thick);
 		vec3 body = mix(deep_color, crest_color, clamp(crest * 1.8 + 0.12, 0.0, 0.6)) * water_light;
 		vec3 below = textureLod(screen_tex, uv, 0.0).rgb * pass + body * (1.0 - pass);
+		below = mix(below, vec3(0.115, 0.006, 0.005) * water_light, red);
 		float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(view, normalize(mix(wn, vec3(0.0, 1.0, 0.0), 0.35))), 0.0, 1.0), 5.0);
 		// Light coming through thin crests when looking toward the sun.
 		float through = pow(max(dot(-view, normalize(sun_dir * vec3(1.0, 0.25, 1.0))), 0.0), 3.0);
 		float thin = smoothstep(0.02, 0.35, crest) * (1.0 - smoothstep(60.0, 300.0, dist));
-		ALBEDO = foam_color * foam * 0.92;
+		ALBEDO = foam_color * foam * 0.92 * mix(vec3(1.0), vec3(0.85, 0.30, 0.26), red);
 		EMISSION = (below * (1.0 - fresnel) + crest_color * sun_light * through * thin * 0.35) * (1.0 - foam * 0.92);
 	} else {
 		// From below: Snell's window opens on the sky overhead, the rest mirrors the blue.
@@ -170,6 +184,7 @@ void fragment() {
 		ROUGHNESS = 1.0;
 		EMISSION = mix(sea_color(0.22 + (nd.x + wn.x * 1.5) * 0.35) * 0.95, sky * 0.35 + crest_color * water_light * 1.3, window)
 			+ sun_light * glint * 0.8 + vec3(foam * 0.12) * water_light;
+		EMISSION = mix(EMISSION, vec3(0.10, 0.006, 0.006) * water_light, red * 0.85);
 	}
 	if (plankton > 0.01 && dist < 90.0) {
 		float around = distance(wpos, stir.xyz);

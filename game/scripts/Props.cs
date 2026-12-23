@@ -20,6 +20,7 @@ public static class Props
         CopperRock = Grain(new Color(0.42f, 0.52f, 0.46f), 0.1f, 0.8f), Copper = Mats.Std(new Color(0.86f, 0.44f, 0.24f), 0.32f, 0.9f),
         Rust = Grain(new Color(0.62f, 0.34f, 0.20f), 0.5f, 0.75f), Steel = Mats.Std(new Color(0.58f, 0.60f, 0.62f), 0.38f, 0.9f),
         Skin = Grain(new Color(0.95f, 0.72f, 0.42f)), Beetroot = Grain(new Color(0.62f, 0.10f, 0.24f)), Straw = Grain(new Color(1.0f, 0.82f, 0.46f)),
+        Flesh = Grain(new Color(0.62f, 0.20f, 0.17f), 0.45f, 9), Hide = Mats.Std(new Color(0.36f, 0.42f, 0.46f), 0.5f), Seared = Grain(new Color(0.56f, 0.33f, 0.17f), 0.7f, 9), Crust = Mats.Std(new Color(0.20f, 0.13f, 0.09f), 0.8f), Char = Mats.Std(new Color(0.07f, 0.045f, 0.03f), 0.9f),
         Fresh = Mats.Std(new Color(0.20f, 0.50f, 0.62f), 0.1f), Salty = Mats.Std(new Color(0.24f, 0.44f, 0.30f), 0.12f), Sack = Grain(new Color(0.92f, 0.78f, 0.55f), scale: 5), Roast = Grain(new Color(0.55f, 0.32f, 0.14f)), Soil = Grain(new Color(0.30f, 0.21f, 0.14f)), Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
         Hammock = TwoSided(new Color(0.72f, 0.42f, 0.24f)), Husk = Grain(new Color(0.50f, 0.34f, 0.20f), scale: 6), Weed = TwoSided(new Color(0.62f, 0.60f, 0.12f)), Ember = new() { AlbedoColor = new Color(1, 0.5f, 0.15f), EmissionEnabled = true, Emission = new Color(1, 0.35f, 0.08f), EmissionEnergyMultiplier = 3 };
     static StandardMaterial3D TwoSided(Color c) => new() { AlbedoColor = c, Roughness = 0.75f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
@@ -47,7 +48,7 @@ public static class Props
 
     // --- Things adrift ----------------------------------------------------------------------------
 
-    public static Node3D Debris(DebrisKind k, int id = 0)
+    public static Node3D Debris(DebrisKind k, int id = 0, SharkKind? shark = null)
     {
         var n = new Node3D();
         switch (k)
@@ -79,6 +80,7 @@ public static class Props
                 foreach (int turn in new[] { 0, 90 }) Scaled(n, Ring, Mats.Rope, new Vector3(1.42f, 1, 1.16f), new Vector3(0, 0.06f, 0), new Vector3(90, turn + id * 40, 0));
                 foreach (float x in new[] { -0.29f, 0.29f }) Mats.Part(n, Mats.Cyl(0.06f, 0.34f, 10), CorkBark, new Vector3(x, 0.01f, 0), new Vector3(90, 0, 0));
                 break;
+            case DebrisKind.Carcass: n.AddChild(new SharkView { Lying = shark ?? default }); break;
             case DebrisKind.SunkBarrel:
                 Models.Add(n, "wine_barrel_01", 0.85f);
                 Mats.Part(n, Mats.Cyl(0.012f, 1, 6), Mats.Rope).Name = "Line";
@@ -306,6 +308,17 @@ public static class Props
                 crab.Scale = Vector3.One * 2.3f;
                 n.AddChild(crab);
                 break;
+            case Sim.Item.SharkMeat or Sim.Item.GrilledShark:
+                // A thick slice across the back: skin around it, the bone in the middle.
+                bool done = i == Sim.Item.GrilledShark;
+                var slice = Mats.Part(n, Mats.Cyl(0.215f, 0.085f, 22, 0.205f), done ? Crust : Hide, new Vector3(0, 0.045f, 0));
+                Mats.Part(n, Mats.Cyl(0.188f, 0.094f, 22, 0.180f), done ? Seared : Flesh, new Vector3(0, 0.045f, 0)).Scale = new Vector3(1.25f, 1, 0.86f);
+                slice.Scale = new Vector3(1.25f, 1, 0.86f);
+                Mats.Part(n, Mats.Cyl(0.034f, 0.100f, 12), Bone, new Vector3(0.05f, 0.045f, 0));
+                if (done) for (int k = -2; k <= 2; k++) Mats.Part(n, Mats.Box(0.30f - Mathf.Abs(k) * 0.035f, 0.006f, 0.016f), Char, new Vector3(0, 0.093f, k * 0.062f), new Vector3(0, 32, 0));
+                else foreach (int k in new[] { -1, 1 }) Mats.Part(n, Mats.Box(0.15f, 0.004f, 0.010f), Hide, new Vector3(-0.06f, 0.0935f, k * 0.07f), new Vector3(0, k * 28, 0));
+                break;
+            case Sim.Item.Jaw: Scaled(n, JawMesh, Ivory, 1, new Vector3(0, 0.26f, 0), new Vector3(-12, 0, 0)); break;
             case Sim.Item.Gear:
                 Scaled(n, Ring, Mats.Brass, new Vector3(1, 1.4f, 1), new Vector3(0, 0.03f, 0));
                 for (int k = 0; k < 10; k++) Mats.Part(n, Mats.Box(0.05f, 0.05f, 0.055f), Mats.Brass, new Vector3(Mathf.Cos(k * 0.6283f) * 0.225f, 0.03f, Mathf.Sin(k * 0.6283f) * 0.225f), new Vector3(0, -k * 36, 0));
@@ -326,6 +339,31 @@ public static class Props
                 break;
         }
         return n;
+    }
+
+    static readonly StandardMaterial3D Ivory = new() { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.45f };
+    static Mesh? _jaw;
+    /// <summary>A shark's jaw, wide open, seen from the front (+Z): two bows of cartilage and two rows of teeth on each.</summary>
+    static Mesh JawMesh => _jaw ??= Jaw();
+    static ArrayMesh Jaw()
+    {
+        var m = new MeshData();
+        Color bone = new(0.66f, 0.55f, 0.38f), tooth = new(0.90f, 0.87f, 0.78f);
+        foreach (float up in new[] { 1f, -1f })
+        {
+            float wide = up > 0 ? 0.30f : 0.275f, high = up > 0 ? 0.25f : 0.22f;
+            Vector3 At(float a) => new(Mathf.Cos(a) * wide, up * Mathf.Sin(a) * high, Mathf.Sin(a) * 0.10f);
+            m.Tube([.. Enumerable.Range(0, 17).Select(k => (At(k / 16f * Mathf.Pi), 0.012f + 0.013f * Mathf.Sin(k / 16f * Mathf.Pi)))], 7, bone);
+            for (int row = 0; row < 2; row++)
+                for (int k = 0; k < 15 - row; k++)
+                {
+                    float a = (k + 1 + row * 0.5f) / 16f * Mathf.Pi, big = 0.034f + 0.052f * Mathf.Sin(a);
+                    var foot = At(a) + new Vector3(0, 0, 0.018f - row * 0.030f);
+                    var way = (new Vector3(0, 0, 0.05f) - new Vector3(foot.X, foot.Y, foot.Z)).Normalized();
+                    m.Tube([(foot, big * 0.36f), (foot + way * big * 0.6f, big * 0.24f), (foot + way * big * 1.25f, 0.0008f)], 4, tooth * (1 - row * 0.12f));
+                }
+        }
+        return m.Commit();
     }
 
     // --- Building pieces: local +X looks outward, +Z runs along the side -----------------------------
@@ -660,6 +698,15 @@ public static class Props
                 Mats.Part(n, Mats.Cyl(0.035f, 3.0f, 10, 0.02f), Wood[1], new Vector3(0, 1.5f, 0));
                 Mats.Part(n, Mats.Box(0.26f, 0.06f, 0.26f), Wood[2], new Vector3(0, 0.03f, 0));
                 Mats.Part(Child(n, "Flag"), new PlaneMesh { Size = new Vector2(1.05f, 0.66f), SubdivideWidth = 18, SubdivideDepth = 4, Orientation = PlaneMesh.OrientationEnum.Z }, Ribbon, new Vector3(0.54f, 2.62f, 0));
+                break;
+            case Sim.Station.Trophy:
+                // The jaw on a shield of planks, on a post: for visitors, if there ever are any.
+                Mats.Part(n, Mats.Box(0.09f, 1.50f, 0.09f), Wood[1], new Vector3(0.12f, 0.75f, 0));
+                foreach (int turn in new[] { 0, 90 }) Mats.Part(n, Mats.Box(0.62f, 0.07f, 0.11f), Wood[2], new Vector3(0.12f, 0.035f + turn * 0.0003f, 0), new Vector3(0, turn, 0));
+                foreach (int k in new[] { -1, 0, 1 }) Mats.Part(n, Mats.Box(0.035f, 0.80f - Mathf.Abs(k) * 0.12f, 0.27f), Wood[k + 1], new Vector3(0.06f, 1.16f, k * 0.28f));
+                foreach (float y in new[] { 0.94f, 1.38f }) Mats.Part(n, Mats.Box(0.03f, 0.05f, 0.74f), Wood[1], new Vector3(0.035f, y, 0));
+                Scaled(n, JawMesh, Ivory, 1.12f, new Vector3(-0.02f, 1.17f, 0), new Vector3(0, -90, 0));
+                Mats.Part(n, Mats.Box(0.012f, 0.055f, 0.24f), Mats.Brass, new Vector3(0.035f, 0.80f, 0));
                 break;
             case Sim.Station.OilLamp:
                 Models.Stand(n, "wooden_crate_02", 0.50f);

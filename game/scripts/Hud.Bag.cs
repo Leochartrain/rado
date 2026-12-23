@@ -253,7 +253,7 @@ public partial class Hud
                 var b = Slot(0);
                 b.CustomMinimumSize = new Vector2(336, 60);
                 list.AddChild(b);
-                _recipePics[r] = Recipes.Makes(r) is var (item, _) ? _itemPics[item] : Picture(StationModel(Recipes.Places(r)));
+                _recipePics[r] = Recipes.Makes(r) is var (item, _) ? _itemPics[item] : Picture(Seen(Recipes.Places(r)));
                 var pic = Framed(_recipePics[r], 52);
                 Place(pic, Control.LayoutPreset.CenterLeft, new Vector2(6, -26), new Vector2(52, 52));
                 b.AddChild(pic);
@@ -498,12 +498,22 @@ public partial class Hud
     /// <summary>What an item looks like in a square: long thin tools lie across it.</summary>
     public static Node3D ItemModel(Item i) => i switch
     {
-        Item.Spear => Slanted(new SpearModel(), 2.6f), Item.Paddle => Slanted(new PaddleModel(), 1.7f), Item.Rod => Slanted(Props.Tool(Recipe.Rod), 2.8f),
+        Item.Spear => Slanted(new SpearModel(), 2.6f), Item.IronSpear => Slanted(new SpearModel { Iron = true }, 2.6f), Item.Paddle => Slanted(new PaddleModel(), 1.7f), Item.Rod => Slanted(Props.Tool(Recipe.Rod), 2.8f),
         Item.Hook => new HookModel(), Item.IronHook => new HookModel { Bright = true }, Item.Hammer => new HammerModel(),
         Item.Compass => Facing(Props.Tool(Recipe.Compass)), Item.Spyglass => Slanted(Props.Tool(Recipe.Spyglass), 1.5f),
         Item.Backpack => Props.Tool(Recipe.Backpack), Item.Flippers => Props.Tool(Recipe.Flippers), Item.AirFlask => Props.Tool(Recipe.AirFlask), Item.DiveLamp => Props.Tool(Recipe.DiveLamp),
         _ => Props.Item(i),
     };
+
+    /// <summary>Furniture shows its front, which looks toward -X.</summary>
+    static Node3D Seen(Station s)
+    {
+        var model = StationModel(s);
+        if (Recipes.Page(Recipes.Of(s)) is not (Craftbook.Decor or Craftbook.Storage)) return model;
+        var turned = new Node3D { RotationDegrees = new Vector3(0, 110, 0) };
+        turned.AddChild(model);
+        return turned;
+    }
 
     static Node3D StationModel(Station s) => s == Station.Sail ? RaisedSail() : Props.Station(s);
 }

@@ -135,6 +135,45 @@ public partial class Main
         });
     }
 
+    /// <summary>Clouds of blood in the water: where, born when, how large. They go with the current.</summary>
+    readonly List<(Vector2 at, double born, float size)> _stains = [];
+    double _bled;
+
+    /// <summary>Where the shark is struck, and behind it once it is badly hurt.</summary>
+    void Bleed(bool struck)
+    {
+        var (shark, now) = (_world.Shark, _world.Time);
+        var at = new Vector2(shark.Position.X, shark.Position.Z) - _drift;
+        if (struck) _stains.Add((at, now, 1.7f * shark.Traits.Size));
+        else if (shark.Wounded && now - _bled > 0.9 && shark.Position.Y > -2.5f) { _bled = now; _stains.Add((at, now, 0.8f)); }
+        _stains.RemoveAll(s => now - s.born is > 11 or < 0);
+        while (_stains.Count > 8) _stains.RemoveAt(0);
+        _seaMat.SetShaderParameter("bloody", _stains.Count > 0);
+        if (_stains.Count == 0) return;
+        _seaMat.SetShaderParameter("blood", _stains.Select(s =>
+        {
+            float age = (float)(now - s.born);
+            var p = s.at + _drift;
+            return new Vector4(p.X, p.Y, s.size * (0.35f + 0.65f * Mathf.Sqrt(age / 11)), 0.85f * Mathf.SmoothStep(0, 0.4f, age) * (1 - Mathf.SmoothStep(3, 11, age)));
+        }).Concat(new Vector4[8 - _stains.Count]).ToArray());
+    }
+
+    readonly Image _maskImage = Image.CreateEmpty(64, 64, false, Image.Format.R8);
+    ImageTexture? _mask;
+    int _maskOf;
+    /// <summary>Tells the sea where the deck is. Drawn again only when the raft changes.</summary>
+    void MaskRaft()
+    {
+        int sum = 17;
+        foreach (var (s, tile) in _world.Raft.Tiles) sum = unchecked(sum + (s.Q * 7919 + s.R * 104729 + 31) * (tile.Net ? 3 : 1));
+        if (_mask != null && sum == _maskOf) return;
+        _maskOf = sum;
+        _maskImage.Fill(Colors.Black);
+        foreach (var (s, tile) in _world.Raft.Tiles) if (!tile.Net && Math.Abs(s.Q) < 32 && Math.Abs(s.R) < 32) _maskImage.SetPixel(s.Q + 32, s.R + 32, Colors.White);
+        if (_mask == null) _seaMat.SetShaderParameter("raft_mask", _mask = ImageTexture.CreateFromImage(_maskImage));
+        else _mask.Update(_maskImage);
+    }
+
     void UpdateWeather(float dt)
     {
         var look = _world.Weather.Look;
@@ -246,10 +285,7 @@ public partial class Main
         _seaMat.SetShaderParameter("drift", _drift);
         _seaMat.SetShaderParameter("scroll_a", new Vector2((float)(wt * 0.021 % 10), 0));
         _seaMat.SetShaderParameter("scroll_b", new Vector2((float)(wt * 0.012 % 1), (float)(wt * 0.008 % 1)));
-        var feet = _world.Player.OnRaft;
-        var tiles = _world.Raft.Tiles.Where(x => !x.Value.Net).Select(x => x.Key).OrderBy(x => new Vector2(x.ToLocal().X, x.ToLocal().Y).DistanceSquaredTo(new Vector2(feet.X, feet.Y))).Take(64).Select(x => new Vector2(x.ToLocal().X, x.ToLocal().Y)).ToArray();
-        _seaMat.SetShaderParameter("raft_tiles", tiles.Concat(new Vector2[64 - tiles.Length]).ToArray());
-        _seaMat.SetShaderParameter("raft_tile_count", tiles.Length);
+        MaskRaft();
         _seaMat.SetShaderParameter("raft_transform", new Projection(_raft.GlobalTransform));
         _seaMat.SetShaderParameter("raft_inverse", new Projection(_raft.GlobalTransform.AffineInverse()));
         _seaMat.SetShaderParameter("raft_radius", _world.Raft.Radius);

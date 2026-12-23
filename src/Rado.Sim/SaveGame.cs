@@ -13,7 +13,7 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 12;
+    public const int CurrentVersion = 13;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
@@ -68,12 +68,12 @@ public sealed record SaveData
     public sealed record SeaData(Vector2 Home, float Turn, int Seed, IslandKind Kind, List<long> Sighted, List<long> Visited, List<long> Emptied, Vector2? Course);
     public sealed record TakenData(long Id, float X, float Z);
     public sealed record SharkData(SharkState State, Vector3 Position, Vector3 Velocity, Vector3 Heading, float Angle, float Timer,
-        float RaftIn, int Courage, int? TargetQ, int? TargetR, SharkKind Kind);
+        float RaftIn, int Courage, int? TargetQ, int? TargetR, SharkKind Kind, int Life);
     public sealed record WeatherData(WeatherKind Now, WeatherKind Next, float Left, WeatherLook Look);
     public sealed record AnimalData(int Id, AnimalKind Kind, AnimalState State, Vector3 Position, Vector3 Velocity, float Angle,
         float Timer, int? Crate, Vector3 Perch, int Fed, Vector3? Goal, WhaleKind Whale);
     public sealed record HookData(HookState State, Vector3 Position, Vector3 Velocity, List<int> Caught, bool Reinforced);
-    public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth, float Rise, List<Pile>? Content);
+    public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth, float Rise, List<Pile>? Content, SharkKind? Shark = null);
 
     /// <summary>Migrations[v] turns a version v file into version v + 1.</summary>
     static readonly Dictionary<int, Action<JsonObject>> Migrations = new()
@@ -268,6 +268,8 @@ public sealed record SaveData
             save.Remove("Items");
             save.Remove("Tools");
         },
+        // The shark can be killed: it starts unharmed.
+        [12] = save => save["Shark"]!["Life"] = SharkTraits.Of(Enum.Parse<SharkKind>((string)save["Shark"]!["Kind"]!)).Life,
     };
 
     static readonly JsonSerializerOptions Options = new()

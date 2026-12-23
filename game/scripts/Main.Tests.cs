@@ -59,7 +59,16 @@ public partial class Main
         if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
         if (_args.TryGetValue("portrait", out var who)) GetTree().CreateTimer(ArgF("at", 3) - 0.35).Timeout += () => _world.StagePortrait(Enum.Parse<SharkKind>(who), (_cam.GlobalTransform * (_args.ContainsKey("below") ? new Vector3(-0.5f, -0.5f, -2.6f) : new Vector3(-0.6f, 0.1f, -3.4f))).S(), (_cam.GlobalBasis * (_args.ContainsKey("face") ? new Vector3(0.45f, -0.25f, 0.86f) : new Vector3(0.94f, 0, 0.34f))).S());
         if (_args.ContainsKey("shark")) _world.StageShark(Enum.TryParse<SharkKind>(_args["shark"], out var sort) ? sort : default);
+        if (_args.TryGetValue("slain", out var slain)) _world.StageSlain(Enum.TryParse<SharkKind>(slain, out var dead) ? dead : default);
         if (_args.ContainsKey("animals")) _world.StageAnimals();
+    }
+
+    /// <summary>"Chair", or "Chair@1:0" on a square, or "Chair@1:0:180" turned.</summary>
+    void Place(string what)
+    {
+        var part = what.Split('@', ':');
+        int At(int k) => part.Length > k ? part[k].ToInt() : 0;
+        _world.Craft(Enum.Parse<Recipe>(part[0]), part.Length > 2 ? new Cell(new Square(At(1), At(2)), 0) : null, Mathf.DegToRad(At(3)));
     }
 
     /// <summary>A two-storey raft with everything on it, for captures and benchmarks.</summary>

@@ -5,7 +5,7 @@ namespace Rado.Sim;
 
 public sealed class Debris
 {
-    public required int Id { get; init; }
+    public required int Id { get; set; }
     public required DebrisKind Kind { get; set; }
     public Vector3 Position { get; set; }
     public Vector2 Velocity { get; set; }
@@ -18,6 +18,8 @@ public sealed class Debris
     public float Depth { get; set; }
     /// <summary>What is inside, once that is known.</summary>
     public List<Pile>? Content { get; set; }
+    /// <summary>For a carcass: whose it was.</summary>
+    public SharkKind? Shark { get; init; }
 }
 
 /// <summary>Player intents for one step. The client only sends these; it decides no rule.</summary>
@@ -44,7 +46,7 @@ public enum GameEventKind
     LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow, Dug, TreasureFound, NoShovel,
     CacheOpened, SharkLost, SharkArrives, Stung, WhalePasses, WreckNear,
     BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown, BottleFilled, NoBottle, Purified,
-    ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkFlees, TileLost, PlayerBitten,
+    ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkWounded, SharkSlain, SharkFlees, TileLost, PlayerBitten,
 }
 
 /// <summary>What the use key would act on: at most one of them.</summary>
@@ -123,7 +125,10 @@ public sealed class World
     public bool Has(Item i) => Inventory[i] > 0 || Worn[i] > 0;
     public bool Wears(Item i) => Worn[i] > 0;
     public bool HasTool(Recipe r) => Recipes.Makes(r) is var (item, _) && Has(item);
-    public bool HasSpear => HasTool(Recipe.Spear);
+    /// <summary>The spear in hand, or the best of the bag.</summary>
+    public Item? Spear => Inventory.InHand is { Empty: false, Item: Item.Spear or Item.IronSpear } held ? held.Item
+        : Has(Item.IronSpear) ? Item.IronSpear : Has(Item.Spear) ? Item.Spear : null;
+    public bool HasSpear => Spear != null;
     public bool HasPaddle => HasTool(Recipe.Paddle);
     /// <summary>Studied at the desk.</summary>
     public IReadOnlySet<Item> Studied => _studied;
@@ -223,7 +228,7 @@ public sealed class World
         WindAngle = Wind.Angle, WindTarget = Wind.Target, ReefSalt = _reefSalt, ReefTaken = [.. Reef.Taken.Select(t => new SaveData.TakenData(t.Key, t.Value.X, t.Value.Y))], Gathered = Reef.Gathered,
         Raft = Raft.Save(),
         Hook = Hook.Save(),
-        Debris = [.. Debris.Select(d => new SaveData.DebrisData(d.Id, d.Kind, d.Position, d.Velocity, d.Yaw, d.YawRate, d.Hooked, d.Depth, d.Rise, d.Content))],
+        Debris = [.. Debris.Select(d => new SaveData.DebrisData(d.Id, d.Kind, d.Position, d.Velocity, d.Yaw, d.YawRate, d.Hooked, d.Depth, d.Rise, d.Content, d.Shark))],
     };
 
     public World(SaveData s)
@@ -271,7 +276,7 @@ public sealed class World
         Hook.Load(s.Hook);
         Debris.AddRange(s.Debris.Select(d => new Debris
         {
-            Id = d.Id, Kind = d.Kind, Position = d.Position, Velocity = d.Velocity, Yaw = d.Yaw, YawRate = d.YawRate, Hooked = d.Hooked, Depth = d.Depth, Rise = d.Rise, Content = d.Content,
+            Id = d.Id, Kind = d.Kind, Position = d.Position, Velocity = d.Velocity, Yaw = d.Yaw, YawRate = d.YawRate, Hooked = d.Hooked, Depth = d.Depth, Rise = d.Rise, Content = d.Content, Shark = d.Shark,
         }));
         Goals.Load(s.Goals);
     }
@@ -446,11 +451,22 @@ public sealed class World
         // Caught under the deck: out by the nearest open side.
         if (distance == 0 && square.Neighbors().Where(n => !Raft.Tiles.ContainsKey(n)).ToList() is { Count: > 0 } open)
             away = Vector2.Normalize(open.MinBy(n => Vector2.DistanceSquared(n.ToLocal(), p)).ToLocal() - square.ToLocal());
-        float gap = 0.4f - distance;
+        float room = 0.4f;
+        if (d.Shark is { } kind)
+        {
+            // A long body comes to lie along the side.
+            room = 0.15f + 0.5f * SharkTraits.Of(kind).Size;
+            var outward = Vector3.TransformNormal(new(away.X, 0, away.Y), Matrix4x4.CreateFromQuaternion(Raft.Rotation));
+            // Caught in the ropes until the next shark comes by.
+            if (distance < room + 0.5f && Shark.State == SharkState.Dead) d.Velocity = Raft.Velocity;
+            if (distance < room + 0.8f) d.Yaw += Math.Clamp(MathF.IEEERemainder(MathF.Atan2(outward.X, outward.Z) + MathF.PI / 2 - d.Yaw, MathF.PI), -1.6f * Dt, 1.6f * Dt);
+        }
+        float gap = room - distance;
         if (gap <= 0) return;
         l += new Vector3(away.X, 0, away.Y) * MathF.Min(gap, 3 * Dt);
         var w = Raft.LocalToWorld(l);
         d.Position = new Vector3(w.X, d.Position.Y, w.Z);
+        if (d.Shark != null) return;
         // Carried along for a while, and eased toward the nearer side.
         var ahead = Raft.Velocity.LengthSquared() > 1e-4f ? Vector2.Normalize(Raft.Velocity) : Wind.Direction;
         var side = new Vector2(-ahead.Y, ahead.X);
@@ -624,6 +640,14 @@ public sealed class World
         if (Player.Aboard)
             for (at = Flat(Player.Eyes); Raft.WorldToLocal(new(at.X, Raft.Position.Y, at.Y)) is var l && Raft.DistanceTo(new(l.X, l.Z)) < 0.6f; at += _view * 0.2f) { }
         SpillAt(at, piles);
+    }
+
+    /// <summary>Something new in the water. From below, it rises first.</summary>
+    internal void Float(Debris d)
+    {
+        d.Id = _nextId++;
+        d.Rise = MathF.Max(0, Waves.HeightAt(d.Position.X, d.Position.Z, WaveTime) - d.Position.Y - DebrisInfo.Draft(d.Kind));
+        Debris.Add(d);
     }
 
     /// <summary>What falls at the same place goes into the same bundle.</summary>
@@ -931,6 +955,7 @@ public sealed class World
         if (r.Place == IslandPlace.Chest || r.Cache != null) return 1.2f;
         if (r.Place == IslandPlace.Treasure) return HasPaddle ? 0.9f : 0;
         if (r.Debris is { Kind: DebrisKind.SunkBarrel }) return 0.8f;
+        if (r.Debris is { Kind: DebrisKind.Carcass }) return 2.2f;
         return (r.Node?.Item ?? r.Find?.Item) switch
         {
             Item.MetalOre or Item.CopperOre => 1.8f, Item.Stone => 1.1f, Item.Scrap => 1.0f, Item.Clay => 0.8f, Item.Sand => 0.6f, _ => 0,
@@ -1120,11 +1145,12 @@ public sealed class World
     /// <summary>Thrust with the spear, or with the hook in hand for want of better.</summary>
     public bool Strike(Vector3 look, bool spear)
     {
-        if (StrikeCooldown > 0 || spear && !HasSpear) return false;
+        var weapon = spear ? Spear : null;
+        if (StrikeCooldown > 0 || spear && weapon == null) return false;
         StrikeCooldown = 0.65f;
-        if (Shark.Struck(Player.Eyes, Vector3.Normalize(look), spear))
+        if (Shark.Struck(Player.Eyes, Vector3.Normalize(look), Items.Bite(weapon)))
         {
-            if (spear) WearOut(Item.Spear);
+            if (weapon is { } worn) WearOut(worn);
             return true;
         }
         Events.Enqueue(new(GameEventKind.SpearMissed));
@@ -1340,6 +1366,16 @@ public sealed class World
     {
         Shark.Become(kind);
         (Shark.State, Shark.Timer, Shark.Position, Shark.Velocity, Shark.Heading) = (SharkState.Patrol, 99, at, heading * 2, heading);
+    }
+
+    /// <summary>A shark killed beside the raft, straight ahead at the start.</summary>
+    public void StageSlain(SharkKind kind)
+    {
+        Shark.Become(kind);
+        var p = new Vector2(0.4f, 0);
+        while (Raft.DistanceTo(p) < 0.9f) p.Y -= 0.1f;
+        (Shark.State, Shark.Life, Shark.Position, Shark.Heading) = (SharkState.Bite, 1, Raft.LocalToWorld(new(p.X, -0.4f, p.Y)), Vector3.UnitZ);
+        Shark.Struck(Shark.Position + Vector3.UnitY, -Vector3.UnitY, 1);
     }
 
     public void StageShark(SharkKind kind = default) { Shark.Become(kind); Shark.RaftIn = 0; }

@@ -249,7 +249,7 @@ public class SharkTests
         for (int k = 0; k < 60 * 60 && w.Shark.State != SharkState.Bite; k++) w.Step(new Intents(false, Vector2.UnitX));
         Assert.Equal(SharkState.Bite, w.Shark.State);
         int thrusts = 0;
-        for (; w.Shark.State == SharkState.Bite && thrusts < 9; thrusts++) w.Shark.Struck(w.Shark.Position + new Vector3(0, 1.5f, 0), -Vector3.UnitY, spear: true);
+        for (; w.Shark.State == SharkState.Bite && thrusts < 9; thrusts++) w.Shark.Struck(w.Shark.Position + new Vector3(0, 1.5f, 0), -Vector3.UnitY, strength: 2);
         Assert.Equal(SharkTraits.Of(kind).Courage / 2, thrusts);
         Assert.Equal(SharkState.Flee, w.Shark.State);
     }
@@ -303,6 +303,76 @@ public class SharkTests
         Assert.Equal(SharkState.Flee, w.Shark.State);
         Assert.Equal(thrusts, hits);
         Assert.Equal(tiles, w.Raft.Tiles.Count);
+    }
+
+    [Fact]
+    public void Its_wounds_stay_and_the_last_blow_kills_it()
+    {
+        var w = Attack(9);
+        w.StageRiches(10); w.LearnAll();
+        Assert.True(w.Craft(Recipe.IronSpear));
+        Assert.Equal(Item.IronSpear, w.Spear);
+        int life = w.Shark.Life, blows = 0, fights = 1;
+        for (int k = 0; k < 60 * 1500 && w.Shark.State != SharkState.Dead; k++)
+        {
+            if (w.Shark.State == SharkState.Patrol && w.Shark.RaftIn > 1) { w.Shark.RaftIn = 0; fights++; }
+            if (w.Shark.State == SharkState.Bite && w.StrikeCooldown <= 0)
+            {
+                w.Player.Feet = w.Raft.WorldToLocal(w.Shark.Position) with { Y = 0 };
+                if (w.Strike(w.Shark.Position - w.Player.Eyes, spear: true)) blows++;
+            }
+            w.Step(new Intents(false, Vector2.UnitX));
+        }
+        Assert.Equal(SharkState.Dead, w.Shark.State);
+        Assert.Equal((life + 3) / 4, blows);
+        Assert.Equal(3, fights);
+        Assert.Equal(1, w.Events.Count(e => e.Kind == GameEventKind.SharkWounded));
+        Assert.Single(w.Events, e => e.Kind == GameEventKind.SharkSlain);
+    }
+
+    [Fact]
+    public void A_dead_shark_is_carved_and_the_sea_stays_quiet_until_the_next_one()
+    {
+        var w = new World(12);
+        w.StageSlain(SharkKind.Tiger);
+        w = new World(SaveData.FromJson(w.Save().ToJson()));
+        var body = Assert.Single(w.Debris, d => d.Kind == DebrisKind.Carcass);
+        Assert.Equal(SharkKind.Tiger, body.Shark);
+        w.StagePlayer(new Vector3(0.4f, 0, -0.5f));
+        Rich.Run(w, 1, Rich.Idle);
+        Assert.Same(body, w.InReach().Debris);
+        Assert.False(w.Touch()); // it takes a moment
+        Rich.Run(w, 2.4f, Rich.Idle with { Work = true });
+        Assert.Equal((SharkTraits.Of(SharkKind.Tiger).Meat, 1), (w.Inventory[Item.SharkMeat], w.Inventory[Item.Jaw]));
+        // Nothing hunts a swimmer meanwhile, then another one comes from far away.
+        w.Player.Swimming = true;
+        w.Player.Head = w.Raft.Position + new Vector3(6, 0, 0);
+        w.Events.Clear();
+        float quiet = 0;
+        for (; w.Shark.State == SharkState.Dead && quiet < 400; quiet += 1 / 60f) { w.Survival.Thirst = w.Survival.Hunger = 90; w.Step(Rich.Idle); }
+        Assert.InRange(quiet, 150, 290);
+        Assert.DoesNotContain(w.Events, e => e.Kind == GameEventKind.PlayerBitten);
+        Assert.Contains(w.Events, e => e.Kind == GameEventKind.SharkArrives);
+        Assert.Equal(w.Shark.Traits.Life, w.Shark.Life);
+        Assert.True(Vector3.Distance(w.Shark.Position, w.Raft.Position) > 40);
+    }
+
+    [Fact]
+    public void The_hook_brings_a_carcass_back()
+    {
+        var w = new World(12);
+        w.StageSlain(SharkKind.Blue);
+        var body = w.Debris.Single(d => d.Kind == DebrisKind.Carcass);
+        Rich.Run(w, 6, Rich.Idle);
+        Assert.True(Vector3.Distance(body.Position, w.Raft.Position) < 3.5f, "it should have stayed alongside");
+        body.Position += new Vector3(0, 0, -9);
+        w.StagePlayer(Vector3.Zero);
+        w.Step(Rich.Idle);
+        w.Debris.RemoveAll(d => d != body);
+        Assert.InRange(Vector3.Distance(body.Position, w.Raft.Position), 5, 18);
+        Assert.True(w.Hook.Throw(w.Player.Eyes, body.Position - w.Player.Eyes, 1));
+        for (int k = 0; k < 60 * 20 && w.Hook.State != HookState.Idle; k++) w.Step(new Intents(w.Hook.State == HookState.InWater, Vector2.UnitX));
+        Assert.Equal(4, w.Inventory[Item.SharkMeat]);
     }
 
     [Fact]

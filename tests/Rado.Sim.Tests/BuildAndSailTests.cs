@@ -37,7 +37,7 @@ public class ResourceTests
     public void Everything_can_be_made_from_what_the_sea_gives()
     {
         // Floating things, barrels and the sea floor, then whatever they allow, until nothing new appears.
-        var have = new HashSet<Item> { Item.Gear, Item.Fish, Item.Coconut, Item.Banana, Item.Milk, Item.Crab, Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre };
+        var have = new HashSet<Item> { Item.Gear, Item.Fish, Item.Coconut, Item.Banana, Item.Milk, Item.Crab, Item.SharkMeat, Item.Jaw, Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre };
         for (int k = 0; k < 5; k++)
         {
             foreach (var (raw, made) in Recipes.Smelting.Concat(Recipes.Cooking).Concat(Recipes.Purifying)) if (have.Contains(raw)) have.Add(made);

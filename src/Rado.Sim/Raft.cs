@@ -36,7 +36,8 @@ public enum Station { None, SolarStill, Streamer, Sail, Anchor, Smelter, Lantern
     Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp,
     // Things are put away in these.
     Crate, Chest, Trunk,
-    Purifier }
+    Purifier,
+    Trophy }
 
 public sealed class Tile
 {

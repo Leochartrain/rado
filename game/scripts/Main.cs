@@ -32,6 +32,7 @@ public partial class Main : Node3D
     IslandsView _island = null!;
     Hud _hud = null!;
     Sounds _sounds = null!;
+    readonly SpearModel _shaft = new();
     Node3D _body = null!, _hands = null!, _held = null!, _spear = null!, _hammer = null!, _paddle = null!, _rod = null!, _float = null!;
     RopeView _line = null!;
     SpotLight3D _lamp = null!;
@@ -102,7 +103,7 @@ public partial class Main : Node3D
             _world.Build(new Spot(Piece.Foundation, new Square(-1, 0)));
             foreach (var square in new Square[] { new(-1, 1), new(0, 2), new(1, 2) }) _world.Build(new Spot(Piece.Foundation, square));
             if (_args.ContainsKey("base")) StageBase();
-            if (_args.TryGetValue("place", out var all)) foreach (var name in all.Split(',')) _world.Craft(Enum.Parse<Recipe>(name));
+            if (_args.TryGetValue("place", out var all)) foreach (var name in all.Split(',')) Place(name);
         }
 
         BuildSky();
@@ -148,7 +149,7 @@ public partial class Main : Node3D
         _held.AddChild(_claws = new HookModel { Scale = Vector3.One * 0.62f });
         _held.AddChild(new ArmModel(1, new Vector3(0.22f, -0.62f, 0.75f)) { Position = new Vector3(0, -0.055f, 0) });
         _hands.AddChild(_spear = new Node3D { Visible = false });
-        _spear.AddChild(new SpearModel());
+        _spear.AddChild(_shaft);
         _spear.AddChild(new ArmModel(1, new Vector3(0.45f, -0.75f, -0.10f), 0.016f) { Position = new Vector3(0, -0.25f, 0) });
         _hands.AddChild(_hammer = new Node3D { Visible = false });
         _hammer.AddChild(new HammerModel());
@@ -304,7 +305,7 @@ public partial class Main : Node3D
 
     static Tool ToolOf(Pile p) => p.Empty ? Tool.None : p.Item switch
     {
-        Item.Hook or Item.IronHook => Tool.Hook, Item.Spear => Tool.Spear, Item.Hammer => Tool.Hammer, Item.Paddle => Tool.Paddle, Item.Rod => Tool.Rod, _ => Tool.None,
+        Item.Hook or Item.IronHook => Tool.Hook, Item.Spear or Item.IronSpear => Tool.Spear, Item.Hammer => Tool.Hammer, Item.Paddle => Tool.Paddle, Item.Rod => Tool.Rod, _ => Tool.None,
     };
 
     void Hold(int square) { (_world.Inventory.Hand, _placing) = (square, null); TakeInHand(); }
@@ -320,6 +321,7 @@ public partial class Main : Node3D
         _inHand = held;
         _waitRelease = true;
         var tool = _tool = ToolOf(held);
+        if (tool == Tool.Spear) _shaft.Iron = held.Item == Item.IronSpear;
         if (tool == Tool.Hook) _claws.Bright = _hookWorld.Bright = held.Item == Item.IronHook;
         ShowHeld(tool == Tool.None && !held.Empty ? held.Item : null);
     }
@@ -490,6 +492,7 @@ public partial class Main : Node3D
         _raft.Sync(_world, (float)_elapsed, _hud.Store);
         _debris.Sync(_world);
         _shark.Sync(_world.Shark, (float)delta);
+        Bleed(false);
         _animals.Sync(_world, (float)delta);
         if (player.Aboard == _wasOff) ChangeElement();
         LandSounds((float)delta);
@@ -508,7 +511,7 @@ public partial class Main : Node3D
         _chip = 0;
         var r = _world.InReach();
         var item = r.Node?.Item ?? r.Find?.Item;
-        bool soft = item is Item.Sand or Item.Clay || r.Place == IslandPlace.Treasure, hard = item is Item.Stone or Item.MetalOre or Item.CopperOre or Item.Scrap;
+        bool soft = item is Item.Sand or Item.Clay || r.Place == IslandPlace.Treasure || r.Debris is { Shark: not null }, hard = item is Item.Stone or Item.MetalOre or Item.CopperOre or Item.Scrap;
         _thrust = 1;
         _sounds.Play(soft ? "sand" : hard ? "chip" : "wood", soft ? 0 : hard ? -9 : -12);
         if (!soft && !hard || _world.PlaceOf(r) is not { } at) return;
@@ -603,7 +606,8 @@ public partial class Main : Node3D
             case GameEventKind.AnchorDown: _sounds.Play("splash", -4); break;
             case GameEventKind.AnchorUp or GameEventKind.MeltStarted or GameEventKind.MeltDone or GameEventKind.Removed: _sounds.Play("wood", -6); break;
             case GameEventKind.SharkBites: _sounds.Play("bite", -3); _kick = 0.5f; return;
-            case GameEventKind.SharkHit: _sounds.Play("hit", 0); break;
+            case GameEventKind.SharkHit or GameEventKind.SharkWounded: _sounds.Play("hit", 0); Bleed(true); break;
+            case GameEventKind.SharkSlain: _sounds.Play("hit", 2); _sounds.Play("splash", 0); Bleed(true); break;
             case GameEventKind.SharkComes or GameEventKind.SharkStalks: _sounds.Play("dread", 0); break;
             case GameEventKind.TileLost: _sounds.Play("snap", 0); break;
             case GameEventKind.CacheOpened: _sounds.Play("wood", 0); break;
@@ -646,7 +650,7 @@ public partial class Main : Node3D
             case GameEventKind.BottleFilled: _sounds.Play("wade", -6); return;
         }
         // The sea has names: which shark, which whale.
-        if (e.Kind is GameEventKind.SharkArrives or GameEventKind.SharkComes or GameEventKind.SharkStalks or GameEventKind.SharkFlees or GameEventKind.SharkLost or GameEventKind.TileLost or GameEventKind.PlayerBitten)
+        if (e.Kind is GameEventKind.SharkArrives or GameEventKind.SharkComes or GameEventKind.SharkStalks or GameEventKind.SharkWounded or GameEventKind.SharkSlain or GameEventKind.SharkFlees or GameEventKind.SharkLost or GameEventKind.TileLost or GameEventKind.PlayerBitten)
         {
             string who = T((e.Kind == GameEventKind.SharkArrives ? "a.shark." : "shark.") + _world.Shark.Kind);
             _hud.Say(T("ev." + e.Kind, who), 4.5);
@@ -952,6 +956,7 @@ public partial class Main : Node3D
         if (r.Cache != null) return T("hint.cache");
         if (r.Node is { } node) return Gather(node.Item);
         var debris = r.Debris;
+        if (debris is { Shark: { } dead }) return T("hint.carve", T("shark." + dead).ToLowerInvariant());
         return debris != null ? T(debris.Kind == DebrisKind.SunkBarrel ? "hint.pry" : "hint.grab", T("debris." + debris.Kind)) : "";
     }
 

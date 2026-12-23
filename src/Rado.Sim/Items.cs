@@ -18,22 +18,23 @@ public enum Item
     Fish, GrilledFish, BakedPotato, Bait,
     // From the island
     Coconut, Banana, Milk, Crab, GrilledCrab,
+    SharkMeat, GrilledShark, Jaw,
     // A bottle: empty, filled at the sea, fit to drink.
     Bottle, SeaWater, Water,
     // Gear, one to a square: Items.IsGear relies on the first and the last.
-    Hook, IronHook, Hammer, Spear, Paddle, Rod, Compass, Spyglass, DiveLamp, Backpack, AirFlask, Flippers,
+    Hook, IronHook, Hammer, Spear, IronSpear, Paddle, Rod, Compass, Spyglass, DiveLamp, Backpack, AirFlask, Flippers,
 }
 
 /// <summary>Bundle: what fell overboard for want of room, or was thrown away.</summary>
-public enum DebrisKind { Plank, Plastic, Leaf, Barrel, SunkBarrel, Bundle }
+public enum DebrisKind { Plank, Plastic, Leaf, Barrel, SunkBarrel, Bundle, Carcass }
 
 public static class DebrisInfo
 {
     /// <summary>Mass in "pull units": heavier debris strains the rope faster.</summary>
-    public static float Mass(DebrisKind k) => k switch { DebrisKind.Barrel => 3.4f, DebrisKind.Plank => 1.1f, DebrisKind.Leaf => 0.7f, DebrisKind.Bundle => 1.5f, _ => 0.5f };
+    public static float Mass(DebrisKind k) => k switch { DebrisKind.Barrel => 3.4f, DebrisKind.Plank => 1.1f, DebrisKind.Leaf => 0.7f, DebrisKind.Bundle => 1.5f, DebrisKind.Carcass => 6, _ => 0.5f };
 
     /// <summary>How deep the object sits below the surface (m). Positive = submerged.</summary>
-    public static float Draft(DebrisKind k) => k switch { DebrisKind.Barrel => 0.10f, DebrisKind.Plank => 0.02f, _ => 0f };
+    public static float Draft(DebrisKind k) => k switch { DebrisKind.Barrel => 0.10f, DebrisKind.Plank => 0.02f, DebrisKind.Carcass => 0.16f, _ => 0f };
 
     /// <summary>Spawn weight (relative frequency).</summary>
     public static float Weight(DebrisKind k) => k switch
@@ -45,12 +46,13 @@ public static class DebrisInfo
 public enum Recipe
 {
     Rope, SeaweedRope, Nail, Brick,
-    Hammer, Hook, Spear, Paddle, ReinforcedHook, Rod, Bait,
+    Hammer, Hook, Spear, IronSpear, Paddle, ReinforcedHook, Rod, Bait,
     Purifier, Bottle, Still, Streamer, Sail, Anchor, Smelter, Lantern,
     Desk, Grill, Planter, Crate, Chest, Trunk,
     Backpack, Flippers, AirFlask, DiveLamp,
     Hammock, Compass, Spyglass,
     Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp,
+    Trophy,
 }
 
 /// <summary>Tabs of the crafting window.</summary>
@@ -71,6 +73,7 @@ public static class Recipes
         Recipe.Trunk => [(Item.Plank, 20), (Item.Nail, 8), (Item.MetalIngot, 2)],
         Recipe.Backpack => [(Item.Leaf, 12), (Item.Rope, 6), (Item.Plastic, 4)],
         Recipe.Spear => [(Item.Plank, 6), (Item.Rope, 3)],
+        Recipe.IronSpear => [(Item.Plank, 4), (Item.Rope, 3), (Item.MetalIngot, 1)],
         Recipe.Paddle => [(Item.Plank, 5), (Item.Rope, 2)],
         Recipe.ReinforcedHook => [(Item.MetalIngot, 2), (Item.Rope, 4)],
         Recipe.Purifier => [(Item.Plank, 6), (Item.Leaf, 4), (Item.Plastic, 4)],
@@ -105,6 +108,7 @@ public static class Recipes
         Recipe.Rug => [(Item.Leaf, 6), (Item.Rope, 1)],
         Recipe.Flag => [(Item.Plank, 2), (Item.Leaf, 4)],
         Recipe.OilLamp => [(Item.Scrap, 2), (Item.Glass, 1)],
+        Recipe.Trophy => [(Item.Jaw, 1), (Item.Plank, 3), (Item.Nail, 1)],
         _ => throw new ArgumentOutOfRangeException(nameof(r)),
     };
 
@@ -116,7 +120,7 @@ public static class Recipes
         Recipe.Brick => (Item.Brick, 1),
         Recipe.Bait => (Item.Bait, 1),
         Recipe.Bottle => (Item.Bottle, 1),
-        Recipe.Hammer => (Item.Hammer, 1), Recipe.Hook => (Item.Hook, 1), Recipe.ReinforcedHook => (Item.IronHook, 1), Recipe.Spear => (Item.Spear, 1),
+        Recipe.Hammer => (Item.Hammer, 1), Recipe.Hook => (Item.Hook, 1), Recipe.ReinforcedHook => (Item.IronHook, 1), Recipe.Spear => (Item.Spear, 1), Recipe.IronSpear => (Item.IronSpear, 1),
         Recipe.Paddle => (Item.Paddle, 1), Recipe.Rod => (Item.Rod, 1), Recipe.Compass => (Item.Compass, 1), Recipe.Spyglass => (Item.Spyglass, 1),
         Recipe.Backpack => (Item.Backpack, 1), Recipe.Flippers => (Item.Flippers, 1), Recipe.AirFlask => (Item.AirFlask, 1), Recipe.DiveLamp => (Item.DiveLamp, 1),
         _ => null,
@@ -128,7 +132,7 @@ public static class Recipes
         Recipe.Purifier => Station.Purifier, Recipe.Still => Station.SolarStill, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
         Recipe.Anchor => Station.Anchor, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern,
         Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, Recipe.Hammock => Station.Hammock,
-        Recipe.Crate => Station.Crate, Recipe.Chest => Station.Chest, Recipe.Trunk => Station.Trunk,
+        Recipe.Crate => Station.Crate, Recipe.Chest => Station.Chest, Recipe.Trunk => Station.Trunk, Recipe.Trophy => Station.Trophy,
         >= Recipe.Table and <= Recipe.OilLamp => Station.Table + (r - Recipe.Table), _ => Station.None,
     };
 
@@ -139,14 +143,14 @@ public static class Recipes
         Recipe.Crate or Recipe.Chest or Recipe.Trunk => Craftbook.Storage,
         Recipe.Streamer or Recipe.Sail or Recipe.Anchor or Recipe.Lantern or Recipe.Compass or Recipe.Spyglass => Craftbook.Sailing,
         Recipe.Backpack or Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Craftbook.Gear,
-        >= Recipe.Table and <= Recipe.OilLamp => Craftbook.Decor,
+        >= Recipe.Table => Craftbook.Decor,
         _ => Craftbook.Living,
     };
 
     /// <summary>What must have been studied at the desk before this can be made. Empty: known from the start.</summary>
     public static IReadOnlyList<Item> Study(Recipe r) => r switch
     {
-        Recipe.ReinforcedHook or Recipe.Trunk => [Item.MetalIngot],
+        Recipe.ReinforcedHook or Recipe.IronSpear or Recipe.Trunk => [Item.MetalIngot],
         Recipe.Bait => [Item.Fish],
         Recipe.Still => [Item.Glass],
         Recipe.Smelter => [Item.Brick, Item.Nail],
@@ -188,7 +192,7 @@ public static class Recipes
     /// <summary>What a station turns into something else, given time.</summary>
     public static IReadOnlyDictionary<Item, Item> Turns(Station s) => s switch { Station.Smelter => Smelting, Station.Purifier => Purifying, Station.Grill => Cooking, Station.Planter => Growing, _ => new Dictionary<Item, Item>() };
 
-    public static readonly IReadOnlyDictionary<Item, Item> Cooking = new Dictionary<Item, Item> { [Item.Fish] = Item.GrilledFish, [Item.Crab] = Item.GrilledCrab, [Item.Potato] = Item.BakedPotato };
+    public static readonly IReadOnlyDictionary<Item, Item> Cooking = new Dictionary<Item, Item> { [Item.Fish] = Item.GrilledFish, [Item.Crab] = Item.GrilledCrab, [Item.Potato] = Item.BakedPotato, [Item.SharkMeat] = Item.GrilledShark };
 
     public static readonly IReadOnlyDictionary<Item, Item> Purifying = new Dictionary<Item, Item> { [Item.SeaWater] = Item.Water };
 
@@ -202,7 +206,8 @@ public static class Recipes
     public static (float hunger, float health)? Meal(Item i) => i switch
     {
         Item.BakedPotato => (42, 0), Item.GrilledFish => (38, 6), Item.Potato => (25, 0), Item.Beet => (18, 0), Item.Fish => (12, -6),
-        Item.GrilledCrab => (36, 5), Item.Banana => (16, 2), Item.Coconut => (12, 0), Item.Milk => (14, 4), Item.Crab => (10, -6), _ => null,
+        Item.GrilledCrab => (36, 5), Item.Banana => (16, 2), Item.Coconut => (12, 0), Item.Milk => (14, 4), Item.Crab => (10, -6),
+        Item.GrilledShark => (52, 8), Item.SharkMeat => (12, -8), _ => null,
     };
 
     /// <summary>Smelter: raw to refined.</summary>
