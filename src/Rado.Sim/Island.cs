@@ -218,6 +218,23 @@ public sealed class Island
         return half - MathF.Abs(l.Length() - (shore - MathF.Max(half, 5)));
     }
 
+    /// <summary>
+    /// The lagoon empties through the pass, then along the shore away from the wreck: without it, a wind blowing into the pass would keep a raft there for ever.
+    /// None on other islands, nor further away.
+    /// </summary>
+    internal Vector2? Ebb(Vector2 at)
+    {
+        if (Kind != IslandKind.Atoll) return null;
+        var l = ToLocal(at.X, at.Y);
+        float r = l.Length(), a = MathF.Atan2(l.Y, l.X);
+        Vector2 way;
+        if (r < 48 && !(l.X > 22 && MathF.Abs(l.Y) < 8)) way = new Vector2(28, 0) - l;
+        else if (r < 70 && MathF.Abs(a) < 0.45f) way = new(1, -l.Y * 0.08f);
+        else if (r < 92 && MathF.Abs(a) < 0.8f) way = new(0.4f, -1);
+        else return null;
+        return Vector2.Normalize(ToWorld(l + way) - at) * 0.8f;
+    }
+
     /// <summary>Metres inland, negative at sea.</summary>
     public float Inland(float x, float z) => Depth(ToLocal(x, z));
 

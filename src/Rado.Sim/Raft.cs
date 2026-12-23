@@ -73,6 +73,8 @@ public sealed partial class Raft
     /// <summary>Speed of the raft with no sail (m/s). It outruns the debris, which therefore comes from ahead.</summary>
     public const float Drift = 1.3f;
     public const float SailSpeed = 2.9f;
+    /// <summary>In the lagoon of an atoll there is no wind on the water: the tide carries a raft without a sail instead.</summary>
+    public Vector2? Tide { get; internal set; }
     /// <summary>Someone is overboard: the lifeline trails in the water and the raft goes no faster than the sea.</summary>
     public bool Trailing { get; internal set; }
     /// <summary>Direction away from the shore the raft touches, if any.</summary>
@@ -139,7 +141,7 @@ public sealed partial class Raft
     public void Step(float dt, float t, Waves waves, Wind wind)
     {
         bool anchored = Anchored;
-        var target = anchored ? Vector2.Zero : (Trailing ? wind.Current : SailPush(wind) ?? wind.Direction * Drift) + ExternalPull;
+        var target = anchored ? Vector2.Zero : (Trailing ? wind.Current : SailPush(wind) ?? Tide ?? wind.Direction * Drift) + ExternalPull;
         if (Held) target = ExternalPull;
         if (Shore is { } off)
         {

@@ -333,9 +333,10 @@ public sealed class World
     {
         var at = new Vector2(Raft.Position.X, Raft.Position.Z);
         float far = Vector2.Distance(at, Island.Centre);
-        (Raft.Shore, Raft.Held) = (null, Player.Ashore);
+        (Raft.Shore, Raft.Held, Raft.Tide) = (null, Player.Ashore, null);
         _clear = MathF.Min(999, _clear + Dt);
         if (far > Island.Reach) return;
+        Raft.Tide = Island.Ebb(at);
         foreach (var p in Island.Ship.Parts) Raft.PushOff(new(p.Position.X, p.Position.Z), 4.2f);
         // It still follows the shore a little further out than it touches: otherwise the wind pins it there.
         const float feel = HullDraught + 0.4f;
