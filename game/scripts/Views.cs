@@ -206,7 +206,7 @@ public partial class RaftView : Node3D
         switch (v)
         {
             case 0: Models.Add(node, "wine_barrel_01", 0.62f, new Vector3(0, -0.40f, 0), new Vector3(0, 0, 90)); break;
-            case 1: Mats.Part(node, Mats.Box(0.9f, 0.26f, 0.7f), Mats.Cork, new Vector3(0, -0.32f, 0)); break;
+            case 1: node.AddChild(Props.CorkBundle()); break;
             default:
                 foreach (float x in new[] { -0.26f, 0.26f }) Mats.Part(node, Bubble, Mats.FloatGlass, new Vector3(x, -0.36f, 0));
                 break;

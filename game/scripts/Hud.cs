@@ -48,6 +48,7 @@ public partial class Hud : CanvasLayer
 
     public bool ShowFps { get; set; }
     public bool ShowGoals { get; set; } = true;
+    public CompassStrip Compass { get; private set; } = null!;
     PanelContainer _goalBox = null!;
     Label _goal = null!;
     public void ToggleHelp() => _helpBox.Visible = !_helpBox.Visible;
@@ -124,6 +125,10 @@ public partial class Hud : CanvasLayer
         _goal = Text(goals, 20);
         _goal.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _goal.CustomMinimumSize = new Vector2(320, 0);
+
+        Compass = new CompassStrip { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+        root.AddChild(Compass);
+        Place(Compass, Control.LayoutPreset.CenterTop, new Vector2(-240, 18), new Vector2(480, 68));
 
         BuildHotbar(root);
         BuildInventory(root);
@@ -438,11 +443,14 @@ public partial class Hud : CanvasLayer
         return frame;
     }
 
+    static Node3D Facing(Node3D n) { var holder = new Node3D(); holder.AddChild(n); (n.Scale, n.RotationDegrees) = (Vector3.One * 2.6f, new Vector3(58, 0, 0)); return holder; }
+
     static Node3D RecipeModel(Recipe r) => r switch
     {
         Recipe.Spear => Slanted(new SpearModel(), 2.6f), Recipe.Paddle => Slanted(new PaddleModel(), 1.7f), Recipe.Rod => Slanted(Props.Tool(r), 2.8f), Recipe.ReinforcedHook => new HookModel(),
         Recipe.SeaweedRope => Props.Item(Item.Rope),
         Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Props.Tool(r),
+        Recipe.Compass => Facing(Props.Tool(r)),
         Recipe.Sail => RaisedSail(),
         _ => Recipes.Makes(r) is var (item, _) ? Props.Item(item) : Props.Station(Recipes.Places(r)),
     };

@@ -62,7 +62,7 @@ public enum Recipe
     Still, Net, Streamer, Sail, Anchor, Smelter, Lantern,
     Desk, Grill, Planter,
     Flippers, AirFlask, DiveLamp,
-    Hammock,
+    Hammock, Compass,
 }
 
 /// <summary>Tabs of the crafting window.</summary>
@@ -95,6 +95,7 @@ public static class Recipes
         Recipe.AirFlask => [(Item.Gear, 2), (Item.CopperIngot, 2), (Item.Plastic, 4), (Item.Rope, 2)],
         Recipe.DiveLamp => [(Item.Gear, 1), (Item.Glass, 2), (Item.CopperIngot, 1)],
         Recipe.Hammock => [(Item.Plank, 4), (Item.Rope, 6), (Item.Leaf, 6)],
+        Recipe.Compass => [(Item.MetalIngot, 1), (Item.CopperIngot, 1), (Item.Glass, 1)],
         _ => throw new ArgumentOutOfRangeException(nameof(r)),
     };
 
@@ -120,7 +121,7 @@ public static class Recipes
     {
         Recipe.Rope or Recipe.SeaweedRope or Recipe.Nail or Recipe.Brick => Craftbook.Materials,
         Recipe.Spear or Recipe.Paddle or Recipe.ReinforcedHook or Recipe.Rod or Recipe.Bait => Craftbook.Tools,
-        Recipe.Streamer or Recipe.Sail or Recipe.Anchor or Recipe.Lantern => Craftbook.Sailing,
+        Recipe.Streamer or Recipe.Sail or Recipe.Anchor or Recipe.Lantern or Recipe.Compass => Craftbook.Sailing,
         Recipe.Flippers or Recipe.AirFlask or Recipe.DiveLamp => Craftbook.Diving,
         _ => Craftbook.Living,
     };
@@ -135,6 +136,7 @@ public static class Recipes
         Recipe.Flippers => [Item.Seaweed, Item.Plastic],
         Recipe.AirFlask => [Item.Gear, Item.CopperIngot],
         Recipe.DiveLamp => [Item.Gear, Item.Glass],
+        Recipe.Compass => [Item.MetalIngot, Item.Glass],
         _ => [],
     };
 

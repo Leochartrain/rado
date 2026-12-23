@@ -261,6 +261,9 @@ public sealed class World
 
     // --- Island -----------------------------------------------------------------------------
 
+    /// <summary>Where the compass says there is land. None without a compass, or while standing on it.</summary>
+    public Vector2? LandAt => HasTool(Recipe.Compass) && !Player.Ashore ? Island.Centre : null;
+
     /// <summary>The solid ground, sea floor or island.</summary>
     public float GroundAt(float x, float z) => MathF.Max(Seabed.HeightAt(x, z), Island.HeightAt(x, z));
 

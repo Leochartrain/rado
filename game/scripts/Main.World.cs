@@ -9,6 +9,7 @@ namespace Rado.Client;
 /// <summary>Sky, sea, weather and the world under the surface.</summary>
 public partial class Main
 {
+    float _stir;
     MeshInstance3D _sea = null!;
     ShaderMaterial _seaMat = null!, _sky = null!;
     SeabedView _seabed = null!;
@@ -235,6 +236,11 @@ public partial class Main
         _seaMat.SetShaderParameter("raft_inverse", new Projection(_raft.GlobalTransform.AffineInverse()));
         _seaMat.SetShaderParameter("raft_radius", _world.Raft.Radius);
         var through = _world.Raft.Velocity - c2;
+        // Night plankton lights up where the water is stirred: the wake, and whoever swims.
+        _seaMat.SetShaderParameter("plankton", Mathf.SmoothStep(0.25f, 0.0f, day));
+        var swimmer = _world.Player;
+        _stir = Mathf.MoveToward(_stir, swimmer.Swimming ? Mathf.Clamp(0.25f + swimmer.Velocity.Length() * 0.5f, 0, 1) : 0, dt * 0.8f);
+        _seaMat.SetShaderParameter("stir", new Vector4(swimmer.Head.X, swimmer.Head.Y, swimmer.Head.Z, _stir));
         _seaMat.SetShaderParameter("raft_speed", new Vector2(through.X, through.Y));
         var isle = _world.Island.Centre;
         _seaMat.SetShaderParameter("island", new Vector3(isle.X, isle.Y, 96));

@@ -29,6 +29,8 @@ uniform float raft_radius = 0.0;
 uniform vec2 raft_speed = vec2(0.0); // through the water, world XZ
 uniform vec2 raft_tiles[64];
 uniform int raft_tile_count = 0;
+uniform float plankton = 0.0; // 0 by day, 1 in the dark
+uniform vec4 stir = vec4(0.0); // the swimmer: where, and how much
 
 uniform vec3 island = vec3(0.0); // centre XZ, and how far its surf reaches
 
@@ -111,6 +113,7 @@ void fragment() {
 		float rd = raft_distance(rl.xz);
 		amount = max(amount, (1.0 - smoothstep(0.62, 1.05, rd)) * 0.85);
 	}
+	float stirred = amount * 0.22; // for the plankton
 	// Under way: a moustache at the bow, and a wake that widens and fades behind.
 	float pace = length(raft_speed);
 	vec2 from_raft = wpos.xz - raft_transform[3].xz;
@@ -124,7 +127,10 @@ void fragment() {
 		float trail = (1.0 - smoothstep(half_width * 0.35, half_width, across)) * 0.62;
 		float age = smoothstep(-raft_radius * 0.6, raft_radius * 0.5, back) * (1.0 - smoothstep(4.0 + pace * 5.0, 12.0 + pace * 12.0, back));
 		amount = max(amount, (arms * 0.72 + trail * 0.8) * age * strength);
+		float core = 1.0 - smoothstep(0.0, half_width * 1.15, across);
+		stirred = max(stirred, (arms * 0.35 + core * core * 0.75) * age * age * strength);
 		float bow = 1.0 - smoothstep(0.75, 1.55, raft_distance(rl.xz));
+		stirred = max(stirred, bow * strength * 0.8);
 		amount = max(amount, bow * smoothstep(0.2, -0.6, back / max(raft_radius, 1.0)) * strength);
 	}
 	// Surf: a white edge where the sea touches the sand, and lines of foam coming in.
@@ -172,5 +178,13 @@ void fragment() {
 		ROUGHNESS = 1.0;
 		EMISSION = mix(sea_color(0.22 + (nd.x + wn.x * 1.5) * 0.35) * 0.95, sky * 0.35 + crest_color * water_light * 1.3, window)
 			+ sun_light * glint * 0.8 + vec3(foam * 0.12) * water_light;
+	}
+	if (plankton > 0.01 && dist < 90.0) {
+		float around = distance(wpos, stir.xyz);
+		stirred = max(stirred, stir.w * (1.0 - smoothstep(0.2, 2.4, around)));
+		// A soft veil following the lace, and sparks that come and go.
+		float spark = smoothstep(0.80, 0.97, texture(foam_noise, q * 1.9 + scroll_a * 3.0).r * 0.55 + fine * 0.55);
+		float veil = stirred * stirred * (0.05 + 0.40 * lace * lace * lace);
+		EMISSION += vec3(0.03, 0.42, 0.62) * plankton * (veil * 0.6 + spark * smoothstep(0.08, 0.9, stirred) * 1.1) * (1.0 - smoothstep(35.0, 90.0, dist));
 	}
 }

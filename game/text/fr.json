@@ -363,5 +363,11 @@
   "goal.Hearth": "Rallume le foyer devant la cabane",
   "done.Hearth": "le foyer brûle à nouveau",
   "goal.Sleep": "Dors jusqu'au matin",
-  "done.Sleep": "une nuit complète"
+  "done.Sleep": "une nuit complète",
+  "recipe.Compass": "Boussole",
+  "make.Compass": "Affiche le cap, le vent, la terre la plus proche et la direction du radeau.",
+  "compass.points": "N NE E SE S SO O NO",
+  "compass.wind": "vent",
+  "compass.land": "terre · {0} m",
+  "compass.raft": "radeau"
 }

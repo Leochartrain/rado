@@ -141,6 +141,15 @@ public static class Props
                 Mats.Part(n, Shapes.Tube([new(0.03f, 0.28f, 0), new(0.16f, 0.30f, 0.04f), new(0.20f, 0.12f, 0.08f), new(0.17f, -0.05f, 0.10f)], [0.014f, 0.014f, 0.014f, 0.014f], 8, 6), Rubber);
                 Mats.Part(n, Mats.Cyl(0.035f, 0.05f, 12), Mats.Brass, new Vector3(0.165f, -0.07f, 0.10f));
                 break;
+            case Recipe.Compass:
+                Mats.Part(n, Mats.Cyl(0.13f, 0.045f, 28), Mats.Brass);
+                Mats.Part(n, Mats.Cyl(0.115f, 0.006f, 28), Bone, new Vector3(0, 0.022f, 0));
+                Mats.Part(n, new TorusMesh { InnerRadius = 0.112f, OuterRadius = 0.136f, Rings = 28, RingSegments = 8 }, Mats.Brass, new Vector3(0, 0.026f, 0));
+                for (int k = 0; k < 8; k++) Mats.Part(n, Mats.Box(0.004f, 0.003f, k % 2 == 0 ? 0.028f : 0.014f), Mats.Iron, new Vector3(Mathf.Sin(k * 0.785f), 0, Mathf.Cos(k * 0.785f)) * 0.092f + Vector3.Up * 0.026f, new Vector3(0, k * 45, 0));
+                Mats.Part(n, new PrismMesh { Size = new Vector3(0.022f, 0.078f, 0.004f) }, Grain(new Color(0.75f, 0.16f, 0.10f)), new Vector3(0.022f, 0.031f, -0.032f), new Vector3(-90, -35, 0));
+                Mats.Part(n, new PrismMesh { Size = new Vector3(0.022f, 0.078f, 0.004f) }, Mats.Iron, new Vector3(-0.022f, 0.031f, 0.032f), new Vector3(-90, 145, 0));
+                Mats.Part(n, Mats.Cyl(0.008f, 0.012f, 10), Mats.Brass, new Vector3(0, 0.032f, 0));
+                break;
             case Recipe.DiveLamp:
                 Mats.Part(n, Mats.Cyl(0.075f, 0.16f, 18, 0.095f), Mats.Brass, default, new Vector3(90, 0, 0));
                 Mats.Part(n, Mats.Cyl(0.085f, 0.02f, 18), Ember, new Vector3(0, 0, 0.082f), new Vector3(90, 0, 0));
@@ -319,6 +328,20 @@ public static class Props
     }
 
     // --- Stations ---------------------------------------------------------------------------------
+
+    /// <summary>A float: rolls of cork bark tied together.</summary>
+    public static Node3D CorkBundle()
+    {
+        var n = new Node3D { Position = new Vector3(0, -0.31f, 0) };
+        for (int k = 0; k < 4; k++)
+        {
+            float z = (k - 1.5f) * 0.19f, r = 0.105f + 0.012f * ((k * 7) % 3);
+            Mats.Part(n, Shapes.Tube([new(-0.47f - 0.02f * k, 0, z), new(-0.15f, 0.012f, z), new(0.2f, -0.01f, z), new(0.44f + 0.03f * (k % 2), 0, z)], [r, r * 1.06f, r * 0.96f, r], 12, 4), CorkBark);
+        }
+        foreach (float x in new[] { -0.28f, 0.27f }) Mats.Part(n, Mats.Box(0.035f, 0.262f, 0.80f), Mats.Rope, new Vector3(x, 0, 0));
+        return n;
+    }
+    static readonly StandardMaterial3D CorkBark = Grain(new Color(0.95f, 0.74f, 0.52f), scale: 1.6f);
 
     static Node3D Child(Node3D parent, string name) { var c = new Node3D { Name = name }; parent.AddChild(c); return c; }
 

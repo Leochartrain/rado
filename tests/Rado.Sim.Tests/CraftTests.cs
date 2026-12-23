@@ -199,3 +199,21 @@ public class GoalTests
         Assert.DoesNotContain(again.Events, e => e.Kind == GameEventKind.GoalReached);
     }
 }
+
+public class CompassTests
+{
+    [Fact]
+    public void Only_a_compass_tells_where_land_is()
+    {
+        var w = new World(3);
+        Assert.Null(w.LandAt);
+        foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 30);
+        Assert.False(w.Craft(Recipe.Compass)); // to be studied first
+        w.LearnAll();
+        Assert.True(w.Craft(Recipe.Compass));
+        Assert.Equal(w.Island.Centre, w.LandAt);
+        w.StageIsland(0, 4);
+        w.Step(new Intents(false, Vector2.UnitX));
+        Assert.Null(w.LandAt);
+    }
+}

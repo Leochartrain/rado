@@ -51,7 +51,7 @@ public partial class Main
         if (_args.ContainsKey("island")) { var d = F("island"); _world.StageIsland(d[0], d[1]); }
         if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
         if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];
-        if (_args.ContainsKey("gear")) { foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp }) _world.Craft(r); }
+        if (_args.ContainsKey("gear")) { foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp, Recipe.Compass }) _world.Craft(r); }
         if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, 1.5f, -13), new N.Vector3(2.4f, 0, 0.1f));
         if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
         if (_args.ContainsKey("shark")) _world.StageShark();

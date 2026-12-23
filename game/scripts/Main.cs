@@ -561,6 +561,8 @@ public partial class Main : Node3D
         Aim();
         UpdateWeather(dt);
         _hud.Refresh(_world, _tool, _hud.AnyOpen ? "" : Hint(), _charging ? _charge : Mathf.Max(0, _removing), delta);
+        var ahead = -_cam.GlobalBasis.Z;
+        _hud.Compass.Refresh(_world, new(ahead.X, ahead.Z));
         Automation(delta);
         if (_args.ContainsKey("selftest") && !_testing) { _testing = true; SelfTest(); }
     }

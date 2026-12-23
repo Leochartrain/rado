@@ -159,6 +159,15 @@ Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras vi
 - **Sauvegarde version 6**, versions 1 à 5 encore lues.
 - **Mesure** 1080p, qualité moyenne : 79 img/s face à l'île, 95 sur la plage, 108 dans la jungle, 114 en mer (99e centile 13,6 ms au pire), 787 Mo de mémoire vidéo.
 
+**Ajouts de la nuit du 23 décembre** (choisis sans Léo, à valider avec Léo)
+- Foyer de la cabane à rallumer : 2 planches, éclaire, cuit les aliments, s'éteint après 5 à 10 min.
+- Dormir de 19 h à 7 h dans la cabane ou dans un hamac : soif et faim à moitié, soigne, les cuissons finissent. Refusé pendant une attaque de requin.
+- Quatorze objectifs dans l'ordre, un seul affiché, aucun n'est bloquant (`Goals.cs`, réglage pour les cacher).
+- Boussole : cap, vent, terre la plus proche, radeau quand on en est loin (`CompassStrip.cs`).
+- Les débris n'apparaissent plus dans la jungle. Vagues calculées par quatre : un pas de simulation passe d'environ 97 à 50 µs en mer.
+- La nuit, le plancton brille dans le sillage et autour du nageur (`ocean.gdshader`). Mesure en mer, 1080p : 103 img/s le jour, 101 la nuit.
+- **Sauvegarde version 7** (objectifs), versions 1 à 6 encore lues.
+
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)
 1. **Q1, priorité** : après le PMV, d'abord la beauté (phase 2) ou d'abord plus de jeu (phase 3) ?
 2. **Q2, durée** : 12 à 18 h pour l'histoire, est-ce la bonne taille ?
