@@ -247,7 +247,7 @@ public partial class Main
         _seaMat.SetShaderParameter("scroll_a", new Vector2((float)(wt * 0.021 % 10), 0));
         _seaMat.SetShaderParameter("scroll_b", new Vector2((float)(wt * 0.012 % 1), (float)(wt * 0.008 % 1)));
         var feet = _world.Player.OnRaft;
-        var tiles = _world.Raft.Tiles.Keys.OrderBy(x => new Vector2(x.ToLocal().X, x.ToLocal().Y).DistanceSquaredTo(new Vector2(feet.X, feet.Y))).Take(64).Select(x => new Vector2(x.ToLocal().X, x.ToLocal().Y)).ToArray();
+        var tiles = _world.Raft.Tiles.Where(x => !x.Value.Net).Select(x => x.Key).OrderBy(x => new Vector2(x.ToLocal().X, x.ToLocal().Y).DistanceSquaredTo(new Vector2(feet.X, feet.Y))).Take(64).Select(x => new Vector2(x.ToLocal().X, x.ToLocal().Y)).ToArray();
         _seaMat.SetShaderParameter("raft_tiles", tiles.Concat(new Vector2[64 - tiles.Length]).ToArray());
         _seaMat.SetShaderParameter("raft_tile_count", tiles.Length);
         _seaMat.SetShaderParameter("raft_transform", new Projection(_raft.GlobalTransform));

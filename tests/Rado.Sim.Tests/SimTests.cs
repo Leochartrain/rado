@@ -78,15 +78,13 @@ public class SimTests
                 float dist = Vector3.Distance(target.Position, o);
                 if (dist is > 4 and < 18)
                 {
-                    var flat = target.Position - o; flat.Y = 0;
-                    w.ThrowHook(o, Vector3.Normalize(flat) + new Vector3(0, 0.05f, 0), (dist - 7) / 13f);
+                    w.Hook.Throw(o, Vector3.Normalize(target.Position - w.Player.Eyes), 1);
                 }
             }
-            bool reel = w.Hook.State is HookState.InWater or HookState.Hooked && w.Hook.Strain < 0.8f;
-            w.Step(new Intents(reel, Vector2.UnitX));
+            w.Step(new Intents(w.Hook.State == HookState.InWater, Vector2.UnitX));
             while (w.Events.TryDequeue(out var e)) if (e.Kind == GameEventKind.Collected) caught++;
         }
-        Assert.True(caught >= 5, $"caught {caught}");
+        Assert.True(caught >= 60, $"caught {caught}");
     }
 
 }

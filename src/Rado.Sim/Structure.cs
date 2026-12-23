@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Rado.Sim;
 
-public enum Piece { Foundation, Floor, Posts, Wall, HalfWall, Window, Door, Stairs, Roof, Armor, LowWall, Gate }
+public enum Piece { Foundation, Floor, Posts, Wall, HalfWall, Window, Door, Stairs, Roof, Armor, LowWall, Gate, Net }
 
 /// <summary>A square at a storey: level 0 is the deck.</summary>
 public readonly record struct Cell(Square Square, int Level);
@@ -67,7 +67,7 @@ public sealed partial class Raft
     bool Covered(Cell c) => Floors.ContainsKey(c) || Roofs.Contains(c);
 
     /// <summary>Free for a station. A sail and a streamer need open sky.</summary>
-    public bool CanEquip(Cell c, Station s) => TileAt(c) is { Station: Station.None } && !Stairs.ContainsKey(c)
+    public bool CanEquip(Cell c, Station s) => TileAt(c) is { Station: Station.None, Net: false } && !Stairs.ContainsKey(c)
         && !(s is Station.Sail or Station.Streamer && Covered(new(c.Square, c.Level + 1)));
 
     /// <summary>Clear floor under the sky, for birds.</summary>
@@ -105,10 +105,10 @@ public sealed partial class Raft
             return s.Level < MaxLevel && !Edges.ContainsKey(s.Edge) && (TileAt(new(s.Edge.Square, s.Level)) != null || TileAt(new(s.Edge.Other, s.Level)) != null);
         switch (s.Piece)
         {
-            case Piece.Foundation: return s.Level == 0 && CanPlace(s.Square);
-            case Piece.Armor: return s.Level == 0 && Tiles.TryGetValue(s.Square, out var t) && !t.Armored;
+            case Piece.Foundation or Piece.Net: return s.Level == 0 && CanPlace(s.Square);
+            case Piece.Armor: return s.Level == 0 && Tiles.TryGetValue(s.Square, out var t) && t is { Armored: false, Net: false };
             case Piece.Stairs:
-                return s.Level < MaxLevel && TileAt(s.Cell) is { Station: Station.None } && !Stairs.ContainsKey(s.Cell) && !Covered(new(s.Square, s.Level + 1));
+                return s.Level < MaxLevel && TileAt(s.Cell) is { Station: Station.None, Net: false } && !Stairs.ContainsKey(s.Cell) && !Covered(new(s.Square, s.Level + 1));
             default:
                 if (s.Level == 0 || Covered(s.Cell) || Stairs.ContainsKey(new(s.Square, s.Level - 1))
                     || TileAt(new(s.Square, s.Level - 1)) is { Station: Station.Sail or Station.Streamer }) return false;
@@ -121,7 +121,7 @@ public sealed partial class Raft
     internal void Add(Spot s)
     {
         if (s.OnEdge) Edges[s.Edge] = s.Piece;
-        else if (s.Piece == Piece.Foundation) Tiles[s.Square] = new Tile();
+        else if (s.Piece is Piece.Foundation or Piece.Net) Tiles[s.Square] = new Tile { Net = s.Piece == Piece.Net };
         else if (s.Piece == Piece.Armor) Tiles[s.Square].Armored = true;
         else if (s.Piece == Piece.Stairs) Stairs[s.Cell] = s.Side;
         else if (s.Piece == Piece.Roof) Roofs.Add(s.Cell);
@@ -130,7 +130,7 @@ public sealed partial class Raft
 
     public bool Has(Spot s) => s.OnEdge ? Edges.TryGetValue(s.Edge, out var p) && p == s.Piece : s.Piece switch
     {
-        Piece.Foundation => Tiles.ContainsKey(s.Square),
+        Piece.Foundation or Piece.Net => Tiles.TryGetValue(s.Square, out var deck) && deck.Net == (s.Piece == Piece.Net),
         Piece.Armor => Tiles.TryGetValue(s.Square, out var t) && t.Armored,
         Piece.Stairs => Stairs.ContainsKey(s.Cell),
         Piece.Roof => Roofs.Contains(s.Cell),
@@ -138,13 +138,13 @@ public sealed partial class Raft
     };
 
     /// <summary>The first deck tile stays, and the deck never splits.</summary>
-    public bool CanRemove(Spot s) => Has(s) && (s.Piece != Piece.Foundation || s.Square != default && StaysWhole(s.Square));
+    public bool CanRemove(Spot s) => Has(s) && (s.Piece is not (Piece.Foundation or Piece.Net) || s.Square != default && StaysWhole(s.Square));
 
     /// <summary>Takes a piece away, then everything it was holding. Returns what fell besides the piece itself.</summary>
     internal List<Spot> Remove(Spot s)
     {
         if (s.OnEdge) Edges.Remove(s.Edge);
-        else if (s.Piece == Piece.Foundation) Tiles.Remove(s.Square);
+        else if (s.Piece is Piece.Foundation or Piece.Net) Tiles.Remove(s.Square);
         else if (s.Piece == Piece.Armor) Tiles[s.Square].Armored = false;
         else if (s.Piece == Piece.Stairs) Stairs.Remove(s.Cell);
         else if (s.Piece == Piece.Roof) Roofs.Remove(s.Cell);
@@ -203,7 +203,7 @@ public sealed partial class Raft
         var near = AllTiles().Select(t => t.cell).Concat(Roofs).ToList();
         IEnumerable<Spot> spots;
         if (new Spot(piece, default).OnEdge) spots = near.SelectMany(c => Enumerable.Range(0, 4).Select(s => new Spot(piece, c.Square, c.Level, s)));
-        else if (piece == Piece.Foundation) spots = Tiles.Keys.SelectMany(h => h.Neighbors()).Distinct().Select(h => new Spot(piece, h));
+        else if (piece is Piece.Foundation or Piece.Net) spots = Tiles.Keys.SelectMany(h => h.Neighbors()).Distinct().Select(h => new Spot(piece, h));
         else if (piece == Piece.Armor) spots = Tiles.Keys.Select(h => new Spot(piece, h));
         else if (piece == Piece.Stairs) spots = near.Select(c => new Spot(piece, c.Square, c.Level, turn));
         else spots = near.SelectMany(c => c.Square.Neighbors().Append(c.Square).SelectMany(h => new[] { new Spot(piece, h, c.Level), new Spot(piece, h, c.Level + 1) })).Distinct();
@@ -218,7 +218,7 @@ public sealed partial class Raft
             .Concat(Stairs.Select(s => new Spot(Piece.Stairs, s.Key.Square, s.Key.Level, s.Value)))
             .Concat(Floors.Keys.Select(c => new Spot(Piece.Floor, c.Square, c.Level)))
             .Concat(Roofs.Select(c => new Spot(Piece.Roof, c.Square, c.Level)))
-            .Concat(Tiles.Select(t => new Spot(t.Value.Armored ? Piece.Armor : Piece.Foundation, t.Key)))
+            .Concat(Tiles.Select(t => new Spot(t.Value.Armored ? Piece.Armor : t.Value.Net ? Piece.Net : Piece.Foundation, t.Key)))
             .Select(s => (s, s.Centre)), eyes, look);
 
     // --- Standing and bumping -------------------------------------------------------------------

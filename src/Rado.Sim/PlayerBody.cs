@@ -92,7 +92,7 @@ public sealed class PlayerBody(World world)
         {
             if (feet.Y > land + 0.03f) return;
             Land(new Vector3(feet.X, land, feet.Z));
-            world.RecallHook();
+            world.Hook.Recall();
             return;
         }
         if (feet.Y + 0.7f > world.Waves.HeightAt(feet.X, feet.Z, world.WaveTime)) return;
@@ -100,7 +100,7 @@ public sealed class PlayerBody(World world)
         InWater = 0;
         Head = feet + Vector3.UnitY * EyeHeight;
         Velocity = new Vector3(0, FallSpeed * 0.7f, 0);
-        world.RecallHook();
+        world.Hook.Recall();
         world.Events.Enqueue(new(GameEventKind.Splash));
     }
 

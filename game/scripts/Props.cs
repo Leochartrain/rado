@@ -286,6 +286,44 @@ public static class Props
         return Merged[name] = st.Commit();
     }
 
+    static Mesh? _meshwork;
+    /// <summary>Knotted rope slung in a frame, lowest in the middle.</summary>
+    static Mesh Meshwork()
+    {
+        if (_meshwork != null) return _meshwork;
+        const int lines = 9, steps = 6;
+        const float half = 0.61f;
+        static float Sag(float x, float z) => -0.08f - 0.26f * (1 - x * x) * (1 - z * z);
+        var st = new SurfaceTool();
+        for (int way = 0; way < 2; way++)
+            for (int i = 0; i < lines; i++)
+            {
+                float side = (i + 0.5f) / lines * 2 - 1;
+                var line = Enumerable.Range(0, steps + 1).Select(k =>
+                {
+                    float along = k / (float)steps * 2 - 1;
+                    var (x, z) = way == 0 ? (along, side) : (side, along);
+                    return new Vector3(x * half, Sag(x, z), z * half);
+                }).ToArray();
+                st.AppendFrom(Shapes.Tube(line, Enumerable.Repeat(0.009f, steps + 1).ToArray(), 4, 1), 0, Transform3D.Identity);
+            }
+        return _meshwork = st.Commit();
+    }
+
+    /// <summary>What a net has stopped, side by side at the surface.</summary>
+    public static Node3D InNet(IReadOnlyList<DebrisKind> things, int seed)
+    {
+        var n = new Node3D();
+        for (int i = 0; i < things.Count; i++)
+        {
+            var thing = Debris(things[i], seed + i);
+            float size = things[i] is DebrisKind.Barrel ? 0.62f : 0.55f;
+            thing.Transform = new Transform3D(new Basis(Vector3.Up, seed + i * 2.4f).Scaled(Vector3.One * size), new Vector3((i % 3 - 1) * 0.33f + 0.05f * (i % 2), -0.19f + i / 6 * 0.08f, (i / 3 % 3 - 1) * 0.34f));
+            n.AddChild(thing);
+        }
+        return n;
+    }
+
     public static Node3D Piece(Piece p, int tint = 0, float turn = 0)
     {
         var n = new Node3D();
@@ -313,6 +351,12 @@ public static class Props
                         (new Vector3(Side - 0.012f, 0.07f, board - 0.014f), new Vector3(0, -0.035f - k % 2 * 0.004f, (k + 0.5f) * board - Side / 2)))), Wood[(c + tint) % 3]);
                 }
                 Mats.Part(n, Boxes("joists", new[] { -0.6f, 0f, 0.6f }.Select(x => (new Vector3(0.12f, 0.11f, Side - 0.02f), new Vector3(x, -0.125f, 0f)))), Wood[(tint + 1) % 3]);
+                break;
+            case Sim.Piece.Net:
+                // A frame on two rolls of cork, the net slung inside, half in the water.
+                Mats.Part(n, Boxes("net frame", new[] { -1f, 1f }.SelectMany(k => new[] { (new Vector3(Side - 0.01f, 0.10f, 0.15f), new Vector3(0, -0.05f, k * 0.67f)), (new Vector3(0.15f, 0.10f, Side - 0.32f), new Vector3(k * 0.67f, -0.05f, 0)) })), Wood[1]);
+                Mats.Part(n, Meshwork(), Mats.Rope);
+                foreach (float z in new[] { -0.63f, 0.63f }) Mats.Part(n, Mats.Cyl(0.13f, 1.36f, 10), CorkBark, new Vector3(0, -0.22f, z), new Vector3(0, 0, 90));
                 break;
             case Sim.Piece.Posts:
                 Posts(High);
@@ -402,14 +446,6 @@ public static class Props
                 Mats.Part(n, Mats.Cyl(0.22f, 0.3f, 18, 0.02f), Mats.Glass, new Vector3(-0.05f, 0.72f, 0));
                 Mats.Part(n, Mats.Cyl(0.015f, 0.35f, 8), Mats.Brass, new Vector3(0.20f, 0.52f, 0), new Vector3(0, 0, 50));
                 Models.Add(n, "wooden_bucket_02", 0.26f, new Vector3(0.42f, 0.10f, 0.05f));
-                break;
-            case Sim.Station.Net:
-                foreach (float x in new[] { -0.5f, 0.5f }) Mats.Part(n, Mats.Cyl(0.03f, 1.0f, 8), Wood[1], new Vector3(x, 0.45f, 0.2f), new Vector3(12, 0, 0));
-                for (int i = 0; i < 6; i++)
-                {
-                    Mats.Part(n, Mats.Cyl(0.008f, 1.0f, 5), Mats.Rope, new Vector3(0, 0.12f + i * 0.15f, 0.13f + i * 0.03f), new Vector3(0, 0, 90));
-                    Mats.Part(n, Mats.Cyl(0.008f, 0.85f, 5), Mats.Rope, new Vector3(-0.42f + i * 0.168f, 0.48f, 0.2f), new Vector3(12, 0, 0));
-                }
                 break;
             case Sim.Station.Streamer:
                 Mats.Part(n, Mats.Cyl(0.035f, 2.1f, 10, 0.022f), Wood[1], new Vector3(0, 1.05f, 0));

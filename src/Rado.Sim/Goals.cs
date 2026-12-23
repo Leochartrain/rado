@@ -19,6 +19,7 @@ public sealed class Goals(World world)
             Goal.Planks => (world.Inventory[Item.Plank], 8),
             Goal.Bigger => (world.Raft.Tiles.Count, 10),
             Goal.Spear => (world.HasSpear ? 1 : 0, 1),
+            Goal.Net => (world.Raft.Tiles.Values.Any(t => t.Net) ? 1 : 0, 1),
             Goal.Dive => (world.Reef.Gathered, 4),
             Goal.Ashore => (world.Player.Ashore ? 1 : 0, 1),
             Goal.Chest => (!world.Island.Wild && world.Island.ChestOpen ? 1 : 0, 1),
@@ -32,7 +33,7 @@ public sealed class Goals(World world)
 
     static Station StationOf(Goal g) => g switch
     {
-        Goal.Still => Station.SolarStill, Goal.Net => Station.Net, Goal.Grill => Station.Grill, Goal.Sail => Station.Sail,
+        Goal.Still => Station.SolarStill, Goal.Grill => Station.Grill, Goal.Sail => Station.Sail,
         Goal.Desk => Station.Desk, Goal.Hammock => Station.Hammock, _ => throw new ArgumentOutOfRangeException(nameof(g)),
     };
 

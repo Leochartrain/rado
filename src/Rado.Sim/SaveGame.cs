@@ -13,14 +13,13 @@ public sealed class SaveException(string message, Exception? inner = null) : Exc
 /// </summary>
 public sealed record SaveData
 {
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
 
     public required int Version { get; init; }
     public required ulong Rng { get; init; }
     public required double Time { get; init; }
     public required float StartHour { get; init; }
     public required int NextId { get; init; }
-    public required float NetCooldown { get; init; }
     public required int Fainted { get; init; }
     public required float Thirst { get; init; }
     public required float Hunger { get; init; }
@@ -56,9 +55,9 @@ public sealed record SaveData
     public required HookData Hook { get; init; }
     public required List<DebrisData> Debris { get; init; }
 
-    public sealed record RaftData(Vector3 Position, Quaternion Rotation, float Yaw, Vector2 Velocity, Vector2 Pull,
+    public sealed record RaftData(Vector3 Position, Quaternion Rotation, float Yaw, Vector2 Velocity,
         Vector3 Normal, List<TileData> Tiles, List<PieceData> Pieces);
-    public sealed record TileData(int Q, int R, int Level, Station Station, float StillWater, float Health, bool Armored, bool Open, float Turn, Item? Melting, float MeltLeft);
+    public sealed record TileData(int Q, int R, int Level, Station Station, float StillWater, float Health, bool Armored, bool Open, float Turn, Item? Melting, float MeltLeft, bool Net, List<DebrisKind> Caught);
     public sealed record PieceData(Piece Piece, int Q, int R, int Level, int Side);
     public sealed record PlayerData(bool Swimming, bool Ashore, Vector3 Feet, float FallSpeed, Vector3 Head, Vector3 Velocity, float InWater);
     /// <summary>Beached: seconds left on the beach. Clear: seconds since the raft last touched it.</summary>
@@ -71,9 +70,8 @@ public sealed record SaveData
     public sealed record WeatherData(WeatherKind Now, WeatherKind Next, float Left, WeatherLook Look);
     public sealed record AnimalData(int Id, AnimalKind Kind, AnimalState State, Vector3 Position, Vector3 Velocity, float Angle,
         float Timer, int? Crate, Vector3 Perch, int Fed, Vector3? Goal, WhaleKind Whale);
-    public sealed record HookData(HookState State, Vector3 Position, Vector3 Velocity, int? DebrisId, float Strain,
-        float RopeLength, float StrainMax, bool Reinforced);
-    public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth);
+    public sealed record HookData(HookState State, Vector3 Position, Vector3 Velocity, List<int> Caught, bool Reinforced);
+    public sealed record DebrisData(int Id, DebrisKind Kind, Vector3 Position, Vector2 Velocity, float Yaw, float YawRate, bool Hooked, float Depth, float Rise);
 
     /// <summary>Migrations[v] turns a version v file into version v + 1.</summary>
     static readonly Dictionary<int, Action<JsonObject>> Migrations = new()
@@ -186,19 +184,23 @@ public sealed record SaveData
             var deck = new Dictionary<Square, JsonNode>();
             foreach (var t in raft["Tiles"]!.AsArray())
             {
-                var station = Enum.Parse<Station>((string)t!["Station"]!);
+                string station = (string)t!["Station"]!;
                 if ((int)t["Level"]! > 0)
                 {
                     Refund(Recipes.Cost(Piece.Floor));
-                    if (station != Station.None) Refund(Recipes.Cost(Recipes.Of(station)));
+                    if (station != "None") Refund(Recipes.Cost(Recipes.Of(Enum.Parse<Station>(station))));
                     continue;
                 }
-                if (station != Station.Sail) t["Turn"] = 0f;
+                if (station != "Sail") t["Turn"] = 0f;
                 int r = (int)t["R"]!, q = (int)t["Q"]! + (r - (r & 1)) / 2;
                 (t["Q"], t["R"]) = (q, r);
                 deck[new(q, r)] = t.DeepClone();
             }
-            JsonNode Plain(Square s) => JsonSerializer.SerializeToNode(new Tile().Save(new Cell(s, 0)), Options)!;
+            JsonNode Plain(Square s) => new JsonObject
+            {
+                ["Q"] = s.Q, ["R"] = s.R, ["Level"] = 0, ["Station"] = "None", ["StillWater"] = 0f, ["Health"] = 100f, ["Armored"] = false, ["Open"] = false,
+                ["Turn"] = 0f, ["Melting"] = null, ["MeltLeft"] = 0f,
+            };
             // Some neighbours of a hexagon are only diagonal now: planks fill the way back to the first tile. Never less than a new raft.
             foreach (var s in deck.Keys.Concat([new(1, 0), new(0, 1), new(1, 1)]).ToList())
                 for (var at = s; ; at = at.R != 0 ? at with { R = at.R - Math.Sign(at.R) } : at with { Q = at.Q - Math.Sign(at.Q) })
@@ -210,6 +212,20 @@ public sealed record SaveData
             (save["Shark"]!["TargetQ"], save["Shark"]!["TargetR"]) = (null, null);
             if ((bool)save["Player"]!["Swimming"]! || (bool)save["Player"]!["Ashore"]!) return;
             save["Player"]!["Feet"] = JsonSerializer.SerializeToNode(Vector3.Zero, Options);
+        },
+        [10] = save =>
+        {
+            // The net leaves the deck to become a piece of the raft: its price goes back to the bag. The hook is back in the hand.
+            var items = save["Items"]!.AsObject();
+            foreach (var t in save["Raft"]!["Tiles"]!.AsArray())
+            {
+                (t!["Net"], t["Caught"]) = (false, new JsonArray());
+                if ((string)t["Station"]! != "Net") continue;
+                t["Station"] = "None";
+                foreach (var (item, n) in Recipes.Cost(Piece.Net)) items[$"{item}"] = n + ((int?)items[$"{item}"] ?? 0);
+            }
+            foreach (var d in save["Debris"]!.AsArray()) (d!["Hooked"], d["Rise"]) = (false, 0f);
+            save["Hook"] = JsonSerializer.SerializeToNode(new HookData(HookState.Idle, default, default, [], (bool)save["Hook"]!["Reinforced"]!), Options);
         },
     };
 

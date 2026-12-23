@@ -59,7 +59,7 @@ public enum Recipe
 {
     Rope, SeaweedRope, Nail, Brick,
     Spear, Paddle, ReinforcedHook, Rod, Bait,
-    Still, Net, Streamer, Sail, Anchor, Smelter, Lantern,
+    Still, Streamer, Sail, Anchor, Smelter, Lantern,
     Desk, Grill, Planter,
     Flippers, AirFlask, DiveLamp,
     Hammock, Compass, Spyglass,
@@ -81,7 +81,6 @@ public static class Recipes
         Recipe.Paddle => [(Item.Plank, 5), (Item.Rope, 2)],
         Recipe.ReinforcedHook => [(Item.MetalIngot, 2), (Item.Rope, 4)],
         Recipe.Still => [(Item.Plank, 5), (Item.Plastic, 6), (Item.Leaf, 3)],
-        Recipe.Net => [(Item.Plank, 6), (Item.Rope, 6), (Item.Nail, 2)],
         Recipe.Streamer => [(Item.Plank, 2), (Item.Leaf, 2), (Item.Rope, 1)],
         Recipe.Sail => [(Item.Plank, 6), (Item.Leaf, 6), (Item.Rope, 2)],
         Recipe.Anchor => [(Item.Plank, 3), (Item.Rope, 6), (Item.Stone, 5)],
@@ -127,7 +126,7 @@ public static class Recipes
     /// <summary>What it becomes on the raft, None for the rest.</summary>
     public static Station Places(Recipe r) => r switch
     {
-        Recipe.Still => Station.SolarStill, Recipe.Net => Station.Net, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
+        Recipe.Still => Station.SolarStill, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
         Recipe.Anchor => Station.Anchor, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern,
         Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, Recipe.Hammock => Station.Hammock,
         >= Recipe.Table and <= Recipe.OilLamp => Station.Table + (r - Recipe.Table), _ => Station.None,
@@ -166,6 +165,7 @@ public static class Recipes
     public static IReadOnlyList<(Item item, int n)> Cost(Piece p) => p switch
     {
         Piece.Foundation => [(Item.Plank, 2), (Item.Plastic, 2)],
+        Piece.Net => [(Item.Plank, 6), (Item.Rope, 6), (Item.Nail, 2)],
         Piece.Floor => [(Item.Plank, 2)],
         Piece.Posts => [(Item.Plank, 2)],
         Piece.Wall => [(Item.Plank, 3)],

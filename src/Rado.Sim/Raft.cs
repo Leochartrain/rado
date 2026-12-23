@@ -31,7 +31,7 @@ public readonly record struct Square(int Q, int R)
     }
 }
 
-public enum Station { None, SolarStill, Net, Streamer, Sail, Anchor, Smelter, Lantern, Desk, Grill, Planter, Hammock,
+public enum Station { None, SolarStill, Streamer, Sail, Anchor, Smelter, Lantern, Desk, Grill, Planter, Hammock,
     // Furniture and decoration: nothing but comfort (the bed is slept in, the lamp shines).
     Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp }
 
@@ -44,6 +44,12 @@ public sealed class Tile
     public float Health { get; set; } = 100f;
     /// <summary>Metal plates under a foundation: the shark leaves it alone.</summary>
     public bool Armored { get; set; }
+    /// <summary>A frame with a net in it instead of planks. It can be walked on, and carries walls but no station.</summary>
+    public bool Net { get; init; }
+    public const int NetRoom = 10;
+    /// <summary>What the net has stopped, waiting to be taken.</summary>
+    public List<DebrisKind> Caught { get; } = [];
+    public bool HasRoom => Net && Caught.Count < NetRoom;
     /// <summary>Sail set, or anchor on the bottom.</summary>
     public bool Open { get; set; }
     /// <summary>Where the sail pushes, or which way the rest was put down: radians in the raft's XZ plane.</summary>
@@ -52,9 +58,16 @@ public sealed class Tile
     public Item? Melting { get; set; }
     public float MeltLeft { get; set; }
 
-    internal SaveData.TileData Save(Cell c) => new(c.Square.Q, c.Square.R, c.Level, Station, StillWater, Health, Armored, Open, Turn, Melting, MeltLeft);
-    internal static Tile Load(SaveData.TileData t) => new()
+    internal SaveData.TileData Save(Cell c) => new(c.Square.Q, c.Square.R, c.Level, Station, StillWater, Health, Armored, Open, Turn, Melting, MeltLeft, Net, [.. Caught]);
+    internal static Tile Load(SaveData.TileData t)
     {
+        var tile = Bare(t);
+        tile.Caught.AddRange(t.Caught);
+        return tile;
+    }
+    static Tile Bare(SaveData.TileData t) => new()
+    {
+        Net = t.Net,
         Station = t.Station, StillWater = t.StillWater, Health = t.Health, Armored = t.Armored, Open = t.Open, Turn = t.Turn, Melting = t.Melting, MeltLeft = t.MeltLeft,
     };
 }
@@ -85,7 +98,6 @@ public sealed partial class Raft
     public Quaternion Rotation { get; set; } = Quaternion.Identity;
     public float Yaw { get; set; }
     public Vector2 Velocity { get; set; }
-    public Vector2 ExternalPull { get; set; }
 
     /// <summary>The raft slides around a mast that pierces the surface.</summary>
     internal void PushOff(Vector2 mast, float thick = 0.4f)
@@ -107,7 +119,7 @@ public sealed partial class Raft
         foreach (var s in new Square[] { new(1, 0), new(0, 1), new(1, 1) }) Tiles[s] = new Tile();
     }
 
-    internal SaveData.RaftData Save() => new(Position, Rotation, Yaw, Velocity, ExternalPull, _smoothedNormal,
+    internal SaveData.RaftData Save() => new(Position, Rotation, Yaw, Velocity, _smoothedNormal,
         [.. AllTiles().Select(t => t.tile.Save(t.cell))],
         [.. Edges.Select(e => new SaveData.PieceData(e.Value, e.Key.Square.Q, e.Key.Square.R, e.Key.Level, e.Key.Side))
             , .. Stairs.Select(s => new SaveData.PieceData(Piece.Stairs, s.Key.Square.Q, s.Key.Square.R, s.Key.Level, s.Value))
@@ -115,7 +127,7 @@ public sealed partial class Raft
 
     internal void Load(SaveData.RaftData d)
     {
-        (Position, Rotation, Yaw, Velocity, ExternalPull, _smoothedNormal) = (d.Position, d.Rotation, d.Yaw, d.Velocity, d.Pull, d.Normal);
+        (Position, Rotation, Yaw, Velocity, _smoothedNormal) = (d.Position, d.Rotation, d.Yaw, d.Velocity, d.Normal);
         Tiles.Clear();
         foreach (var t in d.Tiles)
         {
@@ -128,6 +140,9 @@ public sealed partial class Raft
     /// <summary>Approximate radius (m) of the raft around its origin.</summary>
     public float Radius => Tiles.Keys.Max(h => h.ToLocal().Length()) + Square.Half * 1.3f;
 
+    /// <summary>Metres from the edge of the raft to a point beside it, 0 aboard (raft-local).</summary>
+    public float DistanceTo(Vector2 p) => Tiles.Keys.Min(s => s.From(p).distance);
+
     public bool CanPlace(Square h) => !Tiles.ContainsKey(h) && h.Neighbors().Any(Tiles.ContainsKey);
 
     public Vector3 LocalToWorld(Vector3 local) => Position + Vector3.Transform(local, Rotation);
@@ -137,8 +152,7 @@ public sealed partial class Raft
     public void Step(float dt, float t, Waves waves, Wind wind)
     {
         bool anchored = Anchored;
-        var target = anchored ? Vector2.Zero : (Trailing ? wind.Current : SailPush(wind) ?? Tide ?? wind.Direction * Drift) + ExternalPull;
-        if (Held) target = ExternalPull;
+        var target = anchored || Held ? Vector2.Zero : Trailing ? wind.Current : SailPush(wind) ?? Tide ?? wind.Direction * Drift;
         if (Shore is { } off)
         {
             // Never through the beach: it slides along until it is free.
@@ -152,7 +166,6 @@ public sealed partial class Raft
             if (inward < 0) Velocity -= off * inward;
         }
         Velocity = Vector2.Lerp(Velocity, target, MathF.Min(1f, dt * (anchored || Trailing || Held ? 1.5f : 0.6f)));
-        ExternalPull = Vector2.Zero;
 
         var yawRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw);
         float sumH = 0;

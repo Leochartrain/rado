@@ -105,7 +105,7 @@ public partial class RaftView : Node3D
         _flame.EmissionEnergyMultiplier = 0.3f + night * 4f;
     }
 
-    sealed class CellNodes { public Node3D Node = null!; public Node3D? Station, Armor; public Station Kind; }
+    sealed class CellNodes { public Node3D Node = null!; public Node3D? Station, Armor, Caught; public Station Kind; public int Things; }
     readonly Dictionary<Cell, CellNodes> _cells = [];
     readonly Dictionary<Edge, (Piece piece, Node3D node)> _edges = [];
     readonly Dictionary<Cell, Node3D> _stairs = [], _roofs = [];
@@ -118,7 +118,7 @@ public partial class RaftView : Node3D
         foreach (var (cell, tile) in raft.AllTiles())
         {
             if (!_cells.TryGetValue(cell, out var n))
-                AddChild((_cells[cell] = n = new CellNodes { Node = cell.Level == 0 ? BuildTile(cell.Square) : Props.Piece(Piece.Floor) }).Node);
+                AddChild((_cells[cell] = n = new CellNodes { Node = cell.Level > 0 ? Props.Piece(Piece.Floor) : tile.Net ? Props.Piece(Piece.Net) : BuildTile(cell.Square) }).Node);
             if (tile.Station != n.Kind)
             {
                 n.Station?.QueueFree();
@@ -130,6 +130,12 @@ public partial class RaftView : Node3D
                 n.Armor?.QueueFree();
                 n.Armor = null;
                 if (tile.Armored) n.Node.AddChild(n.Armor = Props.Piece(Piece.Armor));
+            }
+            if (tile.Caught.Count != n.Things)
+            {
+                n.Caught?.QueueFree();
+                n.Node.AddChild(n.Caught = Props.InNet(tile.Caught, (cell.Square.Q * 7 + cell.Square.R) & 63));
+                n.Things = tile.Caught.Count;
             }
             // A chewed tile sags and shakes under the bites.
             float hurt = 1 - tile.Health / 100;
@@ -251,6 +257,30 @@ public partial class DebrisView : Node3D
         }
     }
 
+}
+
+/// <summary>A ring on the water where the hook would fall. It closes around what the throw would catch.</summary>
+public partial class ThrowMark : MeshInstance3D
+{
+    static readonly Color Ivory = new(1, 0.97f, 0.88f, 0.75f), Saffron = new(1, 0.68f, 0.16f, 0.95f);
+    readonly StandardMaterial3D _ink = new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = Ivory, RenderPriority = 2, DisableFog = true };
+    float _time, _hold;
+
+    public override void _Ready()
+    {
+        Mesh = new TorusMesh { InnerRadius = 0.86f, OuterRadius = 1f, Rings = 40, RingSegments = 4 };
+        MaterialOverride = _ink;
+        CastShadow = ShadowCastingSetting.Off;
+    }
+
+    public void Put(Vector3 at, bool sure, float dt)
+    {
+        _time += dt;
+        _hold = Mathf.MoveToward(Visible ? _hold : 0, sure ? 1 : 0, dt * 7);
+        float size = Mathf.Lerp(0.34f, 0.62f + 0.05f * Mathf.Sin(_time * 9), _hold);
+        GlobalTransform = new Transform3D(Basis.Identity.Scaled(new Vector3(size, size * 0.5f, size)), at + Vector3.Up * 0.07f);
+        _ink.AlbedoColor = Ivory.Lerp(Saffron, _hold);
+    }
 }
 
 /// <summary>Four forged claws on a shaft. Used in hand and in flight.</summary>

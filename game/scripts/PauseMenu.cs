@@ -70,6 +70,7 @@ public partial class PauseMenu(Settings settings) : CanvasLayer
             Check(body, "set.fullscreen", s.Fullscreen, v => Set(() => s.Fullscreen = v));
             Check(body, "set.vsync", s.Vsync, v => Set(() => s.Vsync = v));
             Check(body, "set.goals", s.ShowGoals, v => Set(() => s.ShowGoals = v));
+            Check(body, "set.mark", s.ThrowMark, v => Set(() => s.ThrowMark = v));
             Check(body, "set.flashes", s.Flashes, v => Set(() => s.Flashes = v));
             Check(body, "set.fps", s.ShowFps, v => Set(() => s.ShowFps = v));
             Check(body, "set.auto", s.AutoScale, v => Set(() => s.AutoScale = v));

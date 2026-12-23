@@ -60,12 +60,11 @@ Chaque système a ses règles dans `Rado.Sim` (C# pur, testé). Le client Godot 
 - **Repère** : le joueur et les objets posés vivent dans le repère du radeau (ADR 0004).
 
 ### 5.3 Grappin
-- Quatre griffes forgées dans une ancre de phare, avec une corde de 20 m au départ (améliorable) et un moulinet.
-- **Lancer** : on maintient pour charger (0,2 à 1,2 s), la trajectoire est balistique avec un léger effet du vent, et un arc d'aide discret apparaît seulement en mode accessibilité.
-- **Accroche** : la probabilité dépend de l'angle d'arrivée et de la forme de l'épave.
-- **Traction** : la tension T se calcule à partir de la masse de l'épave, de sa traînée et du courant relatif. Une jauge diégétique (vibration de la corde, son, tremblement des mains) remplace la barre d'interface. Au-dessus de T_max, ça décroche. Si l'épave est plus lourde que le radeau ne peut en tirer, c'est le radeau qui avance vers elle.
-- **Retour** : son de corde qui grince et de moulinet à cliquet, petit à-coup de caméra à l'accroche, mains qui se crispent.
-- **Rendu** : chaîne de particules verlet simulée en C# (24 à 40 nœuds), rendue en tube lissé par un shader (ADR 0007).
+- Quatre griffes forgées dans une ancre de phare, avec une corde de 20 m au départ (30 m avec le grappin renforcé).
+- **Lancer** : on maintient pour prendre de la portée. Le grappin tombe là où on regarde, ou sur l'objet flottant proche du viseur ; un cercle sur l'eau l'annonce.
+- **Accroche** : tout ce qui flotte à portée des griffes, à la chute comme au retour, plusieurs objets à la fois.
+- **Retour** : on maintient, il revient en quelques secondes, un peu moins vite s'il est chargé. Clic droit : il revient tout de suite, à vide.
+- **Filet** : pièce de construction posée contre le bord du radeau, garde dix objets, se vide d'une touche (ADR 0013).
 
 ### 5.4 Épaves flottantes
 | Matière | Densité relative | Comportement | Usage |

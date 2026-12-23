@@ -81,6 +81,11 @@ public partial class Main
         foreach (int q in new[] { 3, 4 }) foreach (int r in new[] { -2, -1 }) B(Piece.Roof, q, r, 2);
         for (int r = 0; r <= 2; r++) B(r == 1 ? Piece.Gate : Piece.HalfWall, 4, r, 0, 0);
         foreach (int r in new[] { 0, 1 }) B(Piece.Armor, -2, r);
+        for (int r = -1; r <= 1; r++)
+        {
+            B(Piece.Net, -3, r);
+            for (int k = 0; k < 4 + r * 3; k++) _world.Raft.Tiles[new Square(-3, r)].Caught.Add((DebrisKind)(k * 5 % 7 % 4));
+        }
         void S(Recipe what, int q, int r, int level = 0, float turn = 0) => _world.Craft(what, new Cell(new Square(q, r), level), turn * Mathf.Pi / 2);
         S(Recipe.Sail, 0, 0); S(Recipe.Streamer, -1, -2); S(Recipe.Anchor, -2, 2); S(Recipe.Smelter, 1, 1); S(Recipe.Lantern, 2, -2, 1);
         S(Recipe.Desk, 0, -2); S(Recipe.Grill, 1, 2); S(Recipe.Planter, 0, 2); S(Recipe.Planter, -1, 2);
@@ -92,6 +97,17 @@ public partial class Main
         if (_world.Raft.TileAt(new Cell(new Square(0, 0), 0)) is { Station: Station.Sail } sail) sail.Open = true;
         if (_args.ContainsKey("anchored") && _world.Raft.TileAt(new Cell(new Square(-2, 2), 0)) is { } anchor) anchor.Open = true;
         if (_args.ContainsKey("q")) { var at = new Square((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }
+    }
+
+    /// <summary>For captures: the arm drawn back, by as much as --draw says, at the nearest thing afloat with --at.</summary>
+    void StageThrow()
+    {
+        (_charging, _charge) = (true, ArgF("draw", 1));
+        if (!_args.ContainsKey("at")) return;
+        var eyes = _world.Player.Eyes;
+        var to = (_world.Debris.Where(d => d.Rise == 0 && N.Vector3.Distance(d.Position, eyes) > 5).MinBy(d => N.Vector3.Distance(d.Position, eyes))!.Position - eyes).G();
+        _yaw = Mathf.Atan2(-to.X, -to.Z) - RaftYaw;
+        _pitch = Mathf.Atan2(to.Y, new Vector2(to.X, to.Z).Length());
     }
 
     string? _stageBeast;
@@ -199,7 +215,7 @@ public partial class Main
         Click(MouseButton.Left, false); await Wait(0.15);
         Check("releasing throws the hook", _world.Hook.State == HookState.Flying);
         await Wait(3.2);
-        Check("the hook lands", _world.Hook.State is HookState.InWater or HookState.Hooked);
+        Check("the hook lands", _world.Hook.State == HookState.InWater);
         Click(MouseButton.Right, true); Click(MouseButton.Right, false); await Wait(0.1);
         Check("right click recalls it", _world.Hook.State == HookState.Idle);
         Click(MouseButton.Left, true); await Wait(0.25); Click(MouseButton.Left, false); await Wait(2.5);

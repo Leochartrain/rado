@@ -20,8 +20,9 @@ public partial class Hud : CanvasLayer
     public event Action<Piece>? PieceChosen;
     public event Action<Item>? StudyAsked;
 
-    ProgressBar _health = null!, _thirst = null!, _hunger = null!, _charge = null!, _breath = null!;
+    ProgressBar _health = null!, _thirst = null!, _hunger = null!, _breath = null!;
     readonly Prompt _prompt = new();
+    readonly Crosshair _crosshair = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
     readonly PickupFeed _feed = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
     Label _log = null!, _clock = null!, _fps = null!, _about = null!;
     PanelContainer _helpBox = null!;
@@ -102,9 +103,8 @@ public partial class Hud : CanvasLayer
             """ } };
         (_glass.Modulate, _glass.Visible) = (Colors.White, false);
 
-        var dot = new ColorRect { Color = Ivory with { A = 0.8f }, Size = new Vector2(5, 5), MouseFilter = Control.MouseFilterEnum.Ignore };
-        dot.SetAnchorsPreset(Control.LayoutPreset.Center);
-        root.AddChild(dot);
+        root.AddChild(_crosshair);
+        Place(_crosshair, Control.LayoutPreset.Center, new Vector2(-30, -30), new Vector2(60, 60));
 
         var needs = Box(root, Control.LayoutPreset.BottomLeft, new Vector2(32, -208), new Vector2(300, 176));
         _health = Bar(needs, T("health"), Coral);
@@ -126,10 +126,6 @@ public partial class Hud : CanvasLayer
         _fps = Text(root, 18);
         Place(_fps, Control.LayoutPreset.TopRight, new Vector2(-330, 58), new Vector2(300, 30));
         _fps.HorizontalAlignment = HorizontalAlignment.Right;
-
-        _charge = new ProgressBar { ShowPercentage = false, MaxValue = 1, Visible = false };
-        Place(_charge, Control.LayoutPreset.Center, new Vector2(-90, 46), new Vector2(180, 8));
-        root.AddChild(_charge);
 
         var help = Box(root, Control.LayoutPreset.TopLeft, new Vector2(32, 28), new Vector2(600, 0), out _helpBox);
         var title = Text(help, 40);
@@ -574,7 +570,7 @@ public partial class Hud : CanvasLayer
         CreateTween().TweenProperty(_hurt, "modulate:a", 0f, 0.9f);
     }
 
-    public void Refresh(World w, Tool tool, string hint, Vector2? thing, float charge, double delta)
+    public void Refresh(World w, Tool tool, string hint, Vector2? thing, float charge, bool sure, double delta)
     {
         _now += delta;
         if (_page != null)
@@ -603,10 +599,8 @@ public partial class Hud : CanvasLayer
             _goal.Text = T("goal." + g) + (need > 1 ? $" ({have}/{need})" : "");
         }
         _fps.Text = ShowFps ? $"{Engine.GetFramesPerSecond():F0} img/s" : "";
-        bool hooked = w.Hook.State == HookState.Hooked;
-        _charge.Visible = charge > 0 || hooked;
-        _charge.Value = hooked ? w.Hook.Strain / w.Hook.StrainMax : charge;
-        _charge.Modulate = hooked ? Ivory.Lerp(Coral, (float)_charge.Value) : Saffron;
+        _crosshair.Visible = !AnyOpen;
+        _crosshair.Show(charge, sure);
 
         if (PiecesOpen)
             foreach (var (p, (pick, cost)) in _pieces)

@@ -12,7 +12,7 @@ public class SaveTests
         for (int i = from; i < from + steps; i++)
         {
             if (w.Hook.State == HookState.Idle && i % 200 == 0)
-                w.ThrowHook(w.Raft.Position + Vector3.UnitY * 1.6f, new Vector3(MathF.Cos(i), 0.1f, MathF.Sin(i)), i % 7 / 7f);
+                w.Hook.Throw(w.Raft.Position + Vector3.UnitY * 1.6f, new Vector3(MathF.Cos(i), 0.1f, MathF.Sin(i)), i % 7 / 7f);
             if (!swim) { w.Step(new Intents(i % 90 < 60, Vector2.UnitX)); continue; }
             w.Step(new Intents(i % 90 < 60, new Vector2(MathF.Cos(i * 0.01f), MathF.Sin(i * 0.01f)), Vector2.UnitY, MathF.Sin(i * 0.003f), i % 400 < 20));
             if (i % 50 == 0) { w.Use(); w.Strike(-Vector3.UnitY, i % 100 == 0); w.TurnSail(new Vector2(1, i % 3)); }
@@ -25,15 +25,29 @@ public class SaveTests
         var w = new World(seed);
         foreach (var i in Enum.GetValues<Item>()) w.Inventory.Add(i, 90);
         w.LearnAll();
-        w.Craft(Recipe.Still); w.Craft(Recipe.Net); w.Craft(Recipe.ReinforcedHook);
+        w.Craft(Recipe.Still); w.Craft(Recipe.ReinforcedHook);
         w.Craft(Recipe.Spear); w.Craft(Recipe.Paddle); w.Craft(Recipe.Sail); w.Craft(Recipe.Flippers);
         foreach (var s in new Spot[]
         {
             new(Piece.Foundation, new(-1, 0)), new(Piece.Foundation, new(-2, 0)), new(Piece.Foundation, new(-3, 0)), new(Piece.Wall, new(-1, 0), 0, 2),
-            new(Piece.Stairs, new(-3, 0), 0, 0), new(Piece.Floor, new(-2, 0), 1), new(Piece.Roof, new(-1, 0), 1), new(Piece.Door, new(-2, 0), 1, 1), new(Piece.Armor, new(-1, 0)),
+            new(Piece.Stairs, new(-3, 0), 0, 0), new(Piece.Floor, new(-2, 0), 1), new(Piece.Roof, new(-1, 0), 1), new(Piece.Door, new(-2, 0), 1, 1), new(Piece.Armor, new(-1, 0)), new(Piece.Net, new(2, 0)), new(Piece.Net, new(2, 1)),
         }) Assert.True(w.Build(s), s.ToString());
         Assert.True(w.Craft(Recipe.Smelter, new Cell(new(-2, 0), 1)));
         return w;
+    }
+
+    /// <summary>Written by the game as it was, with a net on the deck and a plank on the hook.</summary>
+    [Fact]
+    public void Version_10_save_gets_the_price_of_its_net_back()
+    {
+        var w = Open("save-v10.json");
+        Assert.Equal((52, 77, 82), (w.Inventory[Item.Plank], w.Inventory[Item.Rope], w.Inventory[Item.Nail]));
+        Assert.DoesNotContain(w.Raft.AllTiles(), t => t.tile.Net);
+        Assert.Equal(3, w.Raft.AllTiles().Count(t => t.tile.Station != Station.None));
+        Assert.Equal(HookState.Idle, w.Hook.State);
+        Assert.True(w.Hook.Reinforced);
+        Assert.DoesNotContain(w.Debris, d => d.Hooked);
+        Play(w, 0, 3000);
     }
 
     [Fact]
@@ -122,10 +136,11 @@ public class HookedSaveTests
     public void Save_covers_a_hooked_debris()
     {
         var w = SaveTests.Busy(3);
-        for (int i = 0; i < 200000 && w.Hook.State != HookState.Hooked; i += 10) SaveTests.Play(w, i, 10, swim: false);
-        Assert.Equal(HookState.Hooked, w.Hook.State);
+        for (int i = 0; i < 200000 && w.Hook.Caught.Count == 0; i += 10) SaveTests.Play(w, i, 10, swim: false);
+        Assert.NotEmpty(w.Hook.Caught);
         var r = new World(SaveData.FromJson(w.Save().ToJson()));
-        Assert.True(r.Debris.Single(d => d.Id == r.Hook.DebrisId).Hooked);
+        Assert.Equal(w.Hook.Caught, r.Hook.Caught);
+        Assert.All(r.Hook.Caught, id => Assert.True(r.Debris.Single(d => d.Id == id).Hooked));
     }
 }
 

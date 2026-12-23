@@ -34,6 +34,7 @@ public partial class Main : Node3D
     SpotLight3D _lamp = null!;
     Camera3D _cam = null!;
     HookModel _hookWorld = null!;
+    ThrowMark _mark = null!;
     RopeView _rope = null!;
     Node3D? _ghost;
     string _ghostOf = "";
@@ -53,6 +54,7 @@ public partial class Main : Node3D
     Piece _piece = Piece.Foundation;
     Recipe? _placing; // a station in hand, waiting for its place
     int _turn, _ahead;
+    bool _sure; // the throw being prepared will reach something
     /// <summary>Which way a thing is put down: away from the player, then a quarter turn at each press of [R].</summary>
     float Facing => Raft.Normal((_ahead + _turn) % 4) is var n ? Mathf.Atan2(n.Y, n.X) : 0;
     int? _landedOn;
@@ -90,7 +92,7 @@ public partial class Main : Node3D
             foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40);
             if (!_args.ContainsKey("selftest")) _world.LearnAll();
             _world.Craft(Recipe.Still, new Cell(new Square(1, 1), 0));
-            _world.Craft(Recipe.Net, new Cell(new Square(1, 0), 0));
+            _world.Build(new Spot(Piece.Net, new Square(2, 0)));
             _world.Build(new Spot(Piece.Foundation, new Square(-1, 0)));
             _world.Build(new Spot(Piece.Foundation, new Square(-1, 1)));
             if (_args.ContainsKey("base")) StageBase();
@@ -109,6 +111,7 @@ public partial class Main : Node3D
         AddChild(_animals = new AnimalsView());
         _animals.Blew += at => _sounds.Play("blow", -2 - at.DistanceTo(_cam.GlobalPosition) * 0.35f);
         AddChild(_hookWorld = new HookModel { Visible = false });
+        AddChild(_mark = new ThrowMark { Visible = false });
         AddChild(_rope = new RopeView());
         AddChild(_sounds = new Sounds());
         AddChild(_hud = new Hud());
@@ -291,7 +294,7 @@ public partial class Main : Node3D
         if (t == _tool) return;
         _tool = t;
         _waitRelease = true;
-        _world.RecallHook();
+        _world.Hook.Recall();
         _world.Fishing.Pull();
     }
 
@@ -378,7 +381,7 @@ public partial class Main : Node3D
             case Act.Second:
                 if (_placing != null) _placing = null;
                 else if (_tool == Tool.Hammer) Pieces(true);
-                else _world.RecallHook();
+                else _world.Hook.Recall();
                 break;
             case Act.Hook: Select(Tool.Hook); break;
             case Act.Spear: Select(Tool.Spear); break;
@@ -410,6 +413,7 @@ public partial class Main : Node3D
         {
             if (press) { _charging = true; _charge = Mathf.Min(1, _charge + (float)delta / 1.1f); }
             else if (_charging) Throw(_charge);
+            if (_args.ContainsKey("draw")) StageThrow();
         }
         else reel = press && _world.Hook.State != HookState.Flying;
 
@@ -459,7 +463,7 @@ public partial class Main : Node3D
         }
         _striding = strides;
         _reeling = reel;
-        _sounds.Reel(reel, _world.Hook.Strain / _world.Hook.StrainMax);
+        _sounds.Reel(reel, Mathf.Min(1, _world.Hook.Caught.Count * 0.2f));
         _raft.Sync(_world, (float)_elapsed);
         _debris.Sync(_world);
         _shark.Sync(_world.Shark, (float)delta);
@@ -531,7 +535,7 @@ public partial class Main : Node3D
         _charging = false;
         _charge = 0;
         if (_tool == Tool.Rod) { if (_world.Fishing.Cast((-_cam.GlobalBasis.Z).S(), charge)) { _sounds.Play("throw", -6); _kick = -0.6f; } return; }
-        if (_world.ThrowHook(_held.GlobalPosition.S(), (-_cam.GlobalBasis.Z).S(), charge)) { _sounds.Play("throw"); _kick = -1; }
+        if (_world.Hook.Throw(_held.GlobalPosition.S(), (-_cam.GlobalBasis.Z).S(), charge)) { _sounds.Play("throw"); _kick = -1; }
     }
 
     /// <summary>Demo bot for captures and smoke tests: turns to the nearest debris, throws, reels with pauses.</summary>
@@ -544,10 +548,10 @@ public partial class Main : Node3D
             float dist = target.DistanceTo(o);
             var to = _raft.GlobalBasis.Inverse() * (target - o);
             _yaw = Mathf.LerpAngle(_yaw, Mathf.Atan2(-to.X, -to.Z), 0.08f);
-            _pitch = Mathf.Lerp(_pitch, -0.03f, 0.08f);
-            if (dist < 17 && Mathf.Abs(Mathf.AngleDifference(_yaw, Mathf.Atan2(-to.X, -to.Z))) < 0.03f) Throw((dist - 7) / 13f);
+            _pitch = Mathf.Lerp(_pitch, Mathf.Atan2(to.Y, new Vector2(to.X, to.Z).Length()), 0.08f);
+            if (dist < 17 && Mathf.Abs(Mathf.AngleDifference(_yaw, Mathf.Atan2(-to.X, -to.Z))) < 0.03f) Throw(1);
         }
-        return _world.Hook.State is HookState.InWater or HookState.Hooked && _world.Hook.Strain < 0.8f * _world.Hook.StrainMax;
+        return _world.Hook.State == HookState.InWater;
     }
 
     void OnEvent(GameEvent e)
@@ -586,8 +590,8 @@ public partial class Main : Node3D
             case GameEventKind.PlayerBitten: _sounds.Play("hurt", 2); _hud.Hurt(); _kick = 2; break;
             case GameEventKind.RayLeapt or GameEventKind.Drowning: break;
             case GameEventKind.GullStole or GameEventKind.GullTamed or GameEventKind.GullFed: _sounds.Play("gull", -4); break;
-            case GameEventKind.HookCaught: _sounds.Play("catch", -2); _kick = 1; break;
-            case GameEventKind.HookReleased: _sounds.Play("snap", -2); _kick = -0.7f; break;
+            case GameEventKind.HookCaught: _sounds.Play("catch", -2); _kick = 0.6f; return;
+            case GameEventKind.HookOnDeck: _sounds.Play("wood", -4); return;
             case GameEventKind.Built or GameEventKind.Crafted or GameEventKind.CrateOpened or GameEventKind.BarrelOpened or GameEventKind.Repaired: _sounds.Play("wood"); break;
             case GameEventKind.LineCast: _sounds.Play("splash", -18); return;
             case GameEventKind.LineIn: return;
@@ -603,7 +607,8 @@ public partial class Main : Node3D
             case GameEventKind.Fainted: _hud.Blackout(); break;
             case GameEventKind.SharkArrives: _sounds.Play("dread", -6); break;
             case GameEventKind.Collected: _sounds.Play("gain", -10); _hud.Gained(e.Item!.Value, e.Count); return;
-            case GameEventKind.NetCaught: _sounds.Play("gain", -14); _hud.Gained(e.Item!.Value, e.Count, T("feed.net")); return;
+            case GameEventKind.NetCaught: _sounds.Play("splash", -16); return;
+            case GameEventKind.NetFull: _sounds.Play("splash", -12); break;
             case GameEventKind.GullGift: _sounds.Play("gain", -10); _hud.Gained(e.Item!.Value, e.Count, T("feed.gull")); break;
             case GameEventKind.StillReady: _sounds.Play("gain", -10); break;
         }
@@ -624,7 +629,7 @@ public partial class Main : Node3D
         float dt = (float)delta;
         long began = System.Diagnostics.Stopwatch.GetTimestamp();
         MoveCamera(dt);
-        DrawHook(_world.Hook.Strain / _world.Hook.StrainMax, dt);
+        DrawHook(dt);
         DrawTools(dt);
         Aim();
         UpdateWeather(dt);
@@ -632,7 +637,7 @@ public partial class Main : Node3D
         _hintAt = null;
         string hint = _hud.AnyOpen ? "" : Hint();
         Vector2? thing = _hintAt is { } seen && !_cam.IsPositionBehind(seen.G()) ? _cam.UnprojectPosition(seen.G()) : null;
-        _hud.Refresh(_world, _tool, hint, thing, _charging ? _charge : Mathf.Max(0, _removing), delta);
+        _hud.Refresh(_world, _tool, hint, thing, _charging ? _charge : Mathf.Max(0, _removing), _sure, delta);
         var ahead = -_cam.GlobalBasis.Z;
         _hud.Compass.Refresh(_world, new(ahead.X, ahead.Z));
         _lastScript = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
@@ -669,8 +674,6 @@ public partial class Main : Node3D
         _hud.Looking = look && _cam.Fov < _settings.Fov * 0.5f;
         _kick = Mathf.MoveToward(_kick, 0, dt * 4);
         _eyeShift = _eyeShift.Lerp(Vector3.Zero, 1 - Mathf.Exp(-dt * 9));
-        float strain = _world.Hook.Strain / _world.Hook.StrainMax;
-        float tremble = strain > 0.6f ? (strain - 0.6f) * 0.012f : 0;
         if (player.Swimming)
         {
             float sway = Mathf.Sin((float)_elapsed * 1.1f) * 0.025f * _settings.Roll;
@@ -691,12 +694,22 @@ public partial class Main : Node3D
             _body.GlobalTransform = new Transform3D(stance * new Basis(Vector3.Up, _yaw), _raft.GlobalTransform * player.Feet.G() + _eyeShift);
             _cam.Position = new Vector3(0, EyeHeight, 0) + gait;
         }
-        _cam.Rotation = new Vector3(_pitch - _kick * 0.035f + GD.Randf() * tremble + nod, GD.Randf() * tremble, roll);
+        _cam.Rotation = new Vector3(_pitch - _kick * 0.035f + nod, 0, roll);
     }
 
-    void DrawHook(float strain, float dt)
+    void DrawHook(float dt)
     {
         var hook = _world.Hook;
+        // While the arm goes back, a mark on the water shows where the claws will fall.
+        bool aiming = _charging && _tool == Tool.Hook;
+        _sure = false;
+        if (aiming)
+        {
+            var (landing, _, target) = hook.Aim(_held.GlobalPosition.S(), (-_cam.GlobalBasis.Z).S(), _charge);
+            _sure = target != null;
+            _mark.Put(landing.G(), _sure, dt);
+        }
+        _mark.Visible = aiming && _settings.ThrowMark;
         bool outside = hook.State != HookState.Idle;
         _held.Visible = !outside && _tool == Tool.Hook && !BareHands;
         // Charging lifts the hook over the shoulder; the throw snaps it forward.
@@ -706,14 +719,14 @@ public partial class Main : Node3D
         _hookWorld.Visible = outside;
         _rope.Visible = outside;
         if (!outside) return;
-        // Hand over hand while reeling, braced and trembling under strain.
-        if (_reeling) _pull += dt * (5.5f - strain * 2.5f);
+        // Hand over hand while reeling.
+        if (_reeling) _pull += dt * 8;
         float swing = Mathf.Sin(_pull);
         var right = new Vector3(0.15f, -0.25f - Mathf.Max(0, Mathf.Cos(_pull)) * 0.03f, -0.50f + swing * 0.09f);
         var left = new Vector3(-0.02f, -0.30f - Mathf.Max(0, -Mathf.Cos(_pull)) * 0.03f, -0.40f - swing * 0.09f);
         var hand = _cam.GlobalTransform * (right.Z < left.Z ? right : left);
         var rear = _cam.GlobalTransform * (right.Z < left.Z ? left : right);
-        var p = hook.Position.G() + (hook.State == HookState.Hooked ? Vector3.Up * 0.12f : Vector3.Zero);
+        var p = hook.Position.G() + (hook.Caught.Count > 0 ? Vector3.Up * 0.12f : Vector3.Zero);
         var away = (p - hand).Normalized();
         _hookWorld.GlobalTransform = new Transform3D(new Basis(new Quaternion(Vector3.Up, away)), p);
         var aim = (_cam.GlobalBasis.Inverse() * away).Normalized();
@@ -722,7 +735,7 @@ public partial class Main : Node3D
         var grip = new Basis(lateral, aim, lateral.Cross(aim));
         _ropeRight.Transform = new Transform3D(grip, right);
         _ropeLeft.Transform = new Transform3D(grip, left);
-        _rope.Draw(rear, hand, p - away * 0.2f, hook.State == HookState.Flying ? 0.5f : 0.25f + strain * 0.75f, (float)_elapsed);
+        _rope.Draw(rear, hand, p - away * 0.2f, hook.State == HookState.Flying ? 0.5f : _reeling ? 0.85f : 0.25f, (float)_elapsed);
     }
 
     void DrawTools(float dt)
@@ -858,8 +871,6 @@ public partial class Main : Node3D
 
     string Hint()
     {
-        var hook = _world.Hook;
-        if (hook.State == HookState.Hooked && hook.Strain > 0.6f * hook.StrainMax) return T("strain.warn");
         if (_world.Player.CanClimb) return T("hint.climb");
         if (_tool == Tool.Hammer && _world.Player.Aboard) return HammerHint();
         if (_tool == Tool.Spear && !_world.HasSpear) return T("spear.missing");
@@ -906,6 +917,7 @@ public partial class Main : Node3D
 
     string StationHint(Tile tile)
     {
+        if (tile.Net) return T("net.empty", tile.Caught.Count, Tile.NetRoom);
         switch (tile.Station)
         {
             case Station.SolarStill:

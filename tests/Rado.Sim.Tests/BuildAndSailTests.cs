@@ -238,8 +238,8 @@ public class SailingDebrisTests
         var dir = Vector2.Normalize(w.Raft.Velocity);
         var d = w.Debris.First(x => x.Kind == DebrisKind.Barrel);
         d.Position = w.Raft.Position - new Vector3(dir.X, 0, dir.Y) * 12;
-        (d.Hooked, w.Hook.State, w.Hook.Position, w.Hook.DebrisId, w.Hook.StrainMax) = (true, HookState.Hooked, d.Position, d.Id, 99);
-        for (int k = 0; k < 60 * 25 && w.Debris.Contains(d); k++) w.Step(new Intents(true, dir));
+        Assert.True(w.Hook.Throw(w.Player.Eyes, Vector3.Normalize(d.Position - w.Player.Eyes), 1));
+        for (int k = 0; k < 60 * 8 && w.Debris.Contains(d); k++) w.Step(new Intents(w.Hook.State == HookState.InWater, dir));
         Assert.DoesNotContain(d, w.Debris);
     }
 
@@ -410,7 +410,7 @@ public class StoreyWalkTests
         var eyes = new Vector3(0, 1.62f, 0);
         foreach (var piece in Enum.GetValues<Piece>().Where(p => p is not (Piece.Floor or Piece.Roof)))
         {
-            var goal = new Spot(piece, piece == Piece.Foundation ? new(2, 1) : new(2, 0));
+            var goal = new Spot(piece, piece is Piece.Foundation or Piece.Net ? new(2, 1) : new(2, 0));
             if (w.Raft.Has(goal)) continue;
             var got = w.Raft.AimFree(piece, 0, eyes, Vector3.Normalize(goal.Centre - eyes));
             Assert.NotNull(got);
