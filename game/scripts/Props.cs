@@ -21,7 +21,7 @@ public static class Props
         Rust = Grain(new Color(0.62f, 0.34f, 0.20f), 0.5f, 0.75f), Steel = Mats.Std(new Color(0.58f, 0.60f, 0.62f), 0.38f, 0.9f),
         Skin = Grain(new Color(0.95f, 0.72f, 0.42f)), Beetroot = Grain(new Color(0.62f, 0.10f, 0.24f)), Straw = Grain(new Color(1.0f, 0.82f, 0.46f)),
         Roast = Grain(new Color(0.55f, 0.32f, 0.14f)), Soil = Grain(new Color(0.30f, 0.21f, 0.14f)), Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
-        Weed = TwoSided(new Color(0.62f, 0.60f, 0.12f)), Ember = new() { AlbedoColor = new Color(1, 0.5f, 0.15f), EmissionEnabled = true, Emission = new Color(1, 0.35f, 0.08f), EmissionEnergyMultiplier = 3 };
+        Husk = Grain(new Color(0.50f, 0.34f, 0.20f), scale: 6), Weed = TwoSided(new Color(0.62f, 0.60f, 0.12f)), Ember = new() { AlbedoColor = new Color(1, 0.5f, 0.15f), EmissionEnabled = true, Emission = new Color(1, 0.35f, 0.08f), EmissionEnergyMultiplier = 3 };
     static StandardMaterial3D TwoSided(Color c) => new() { AlbedoColor = c, Roughness = 0.75f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
     static readonly Mesh Leaf = Shapes.PalmLeaf(), Pebble = Shapes.Lump(4, 0.75f, new Vector3(1, 0.7f, 0.85f)), Heap = Shapes.Lump(9, 0.35f, new Vector3(1, 0.42f, 0.9f)),
@@ -221,6 +221,20 @@ public static class Props
                 Scaled(n, Bulb, Straw, 0.17f);
                 foreach (int k in new[] { 0, 60, 120 }) Scaled(n, Ring, Mats.Rope, 0.82f, default, new Vector3(90, k, 0));
                 Lay(n, false, 0.42f, new Vector3(0.05f, 0.17f, 0.02f), 30);
+                break;
+            case Sim.Item.Coconut:
+                Scaled(n, Bulb, Husk, new Vector3(0.115f, 0.15f, 0.115f));
+                foreach (int k in new[] { 0, 1, 2 }) Mats.Part(n, Mats.Cyl(0.011f, 0.01f, 8), Mats.Std(new Color(0.10f, 0.06f, 0.04f)), new Vector3(Mathf.Cos(k * 2.1f) * 0.03f, 0.145f, Mathf.Sin(k * 2.1f) * 0.03f));
+                break;
+            case Sim.Item.Banana: Models.Add(n, "bananas", 0.75f); break;
+            case Sim.Item.Milk:
+                Models.Add(n, "wooden_bucket_02", 0.44f);
+                Mats.Part(n, Mats.Cyl(0.155f, 0.02f, 20), Mats.Std(new Color(0.95f, 0.93f, 0.87f), 0.25f), new Vector3(0, 0.11f, 0));
+                break;
+            case Sim.Item.Crab or Sim.Item.GrilledCrab:
+                var crab = AnimalsView.CrabModel(i == Sim.Item.GrilledCrab);
+                crab.Scale = Vector3.One * 2.3f;
+                n.AddChild(crab);
                 break;
             case Sim.Item.Gear:
                 Scaled(n, Ring, Mats.Brass, new Vector3(1, 1.4f, 1), new Vector3(0, 0.03f, 0));

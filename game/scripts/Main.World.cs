@@ -236,6 +236,9 @@ public partial class Main
         _seaMat.SetShaderParameter("raft_radius", _world.Raft.Radius);
         var through = _world.Raft.Velocity - c2;
         _seaMat.SetShaderParameter("raft_speed", new Vector2(through.X, through.Y));
+        var isle = _world.Island.Centre;
+        _seaMat.SetShaderParameter("island", new Vector3(isle.X, isle.Y, 96));
+        _island.Sync(_world, cam, (float)(wt % 3600));
         _seabed.Sync(_world, cam, (float)(wt % 3600));
         _reef.Sync(_world.Reef, cam);
         _wrecks.Sync(_world, cam, (float)(wt % 3600));

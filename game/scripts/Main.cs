@@ -26,6 +26,7 @@ public partial class Main : Node3D
     AnimalsView _animals = null!;
     WreckView _wrecks = null!;
     ShoalsView _shoals = null!;
+    IslandView _island = null!;
     Hud _hud = null!;
     Sounds _sounds = null!;
     Node3D _body = null!, _held = null!, _spear = null!, _hammer = null!, _paddle = null!, _rod = null!, _float = null!;
@@ -48,10 +49,11 @@ public partial class Main : Node3D
     Tool _tool = Tool.Hook;
     Vector3 _eyeShift; // smooths the jump between deck and water
     float _yaw, _pitch, _charge, _kick, _thrust, _step;
-    bool _charging, _waitRelease, _wasSwimming;
+    bool _charging, _waitRelease, _wasOff;
     Piece _piece = Piece.Foundation;
     Recipe? _placing; // a station in hand, waiting for its place
     int _turn;
+    bool _landed;
     float _removing;
     Cell? _aimTile;
     Spot? _aimSpot, _aimBuilt;
@@ -78,7 +80,7 @@ public partial class Main : Node3D
         _world = loaded ?? new World(seed, ArgF("hour", 8f));
         // Looking where the raft goes: that is where everything comes from.
         var way = _world.Raft.Velocity.LengthSquared() > 0.01f ? _world.Raft.Velocity : _world.Wind.Direction;
-        _yaw = _args.ContainsKey("yaw") ? Mathf.DegToRad(ArgF("yaw", 60)) : Mathf.Atan2(-way.X, -way.Y) - (_world.Player.Swimming ? 0 : _world.Raft.Yaw);
+        _yaw = _args.ContainsKey("yaw") ? Mathf.DegToRad(ArgF("yaw", 60)) : Mathf.Atan2(-way.X, -way.Y) - (_world.Player.Aboard ? _world.Raft.Yaw : 0);
         _pitch = Mathf.DegToRad(ArgF("pitch", -8));
         SetUpScene();
         if (_args.ContainsKey("give"))
@@ -98,6 +100,7 @@ public partial class Main : Node3D
         AddChild(_reef = new ReefView());
         AddChild(_wrecks = new WreckView());
         AddChild(_shoals = new ShoalsView());
+        AddChild(_island = new IslandView());
         AddChild(_raft = new RaftView());
         AddChild(_debris = new DebrisView());
         AddChild(_shark = new SharkView());
@@ -152,7 +155,7 @@ public partial class Main : Node3D
         _cam.AddChild(_ropeLeft = new ArmModel(-1, new Vector3(0.40f, -0.85f, -0.40f), 0.0075f));
         BuildParticles();
         _cam.MakeCurrent();
-        _wasSwimming = _world.Player.Swimming;
+        _wasOff = !_world.Player.Aboard;
 
         _ghostMat = Mats.Std(new Color(0.95f, 0.65f, 0.2f), 0.8f, 0, 0.45f);
         if (_args.TryGetValue("piece", out var piece)) _piece = Enum.Parse<Piece>(piece);
@@ -261,6 +264,7 @@ public partial class Main : Node3D
             else if (_world.Fishing.State != LineState.In) { _world.Fishing.Pull(); (_kick, _waitRelease) = (1, true); }
         }
         else if (_world.Hook.State == HookState.Idle && (_world.Player.Swimming || _world.Shark.InReach)) Strike(false);
+        else if (_world.Player.Ashore) _hud.Say(T("hook.ashore"));
     }
 
     void Strike(bool spear)
@@ -378,7 +382,7 @@ public partial class Main : Node3D
         bool rod = _tool == Tool.Rod && _world.HasTool(Recipe.Rod) && _world.Fishing.State == LineState.In;
         if (_tool != Tool.Hook && !rod || !Playing || _world.Player.Swimming) { _charging = false; _charge = 0; }
         if (!held) _waitRelease = false;
-        bool press = held && !_waitRelease && (_tool == Tool.Hook || rod) && !_world.Player.Swimming;
+        bool press = held && !_waitRelease && (_tool == Tool.Hook && _world.Player.Aboard || rod && !_world.Player.Swimming);
         bool reel = false;
         if (_args.ContainsKey("demo")) reel = Bot();
         else if (_world.Hook.State == HookState.Idle)
@@ -404,14 +408,20 @@ public partial class Main : Node3D
         if (Playing && _tool != Tool.Hammer && Keys.Held(Act.Turn)) _world.TurnSail(flat);
         if (held && !_waitRelease && _tool == Tool.Paddle && _world.Paddle(flat)) _thrust = 1;
         Dismantle((float)delta);
-        var before = _world.Player.OnRaft;
+        var (before, wasAt) = (_world.Player.OnRaft, _world.Player.Head);
         _world.Step(new Intents(reel, new N.Vector2(fwd.X, fwd.Z), new N.Vector2(move.X, move.Y), fwd.Y, up, dive));
         // After a catch or a landing, the click must be released before it can charge a new throw.
         if (_world.Hook.State == HookState.Idle && reel) _waitRelease = true;
         while (_world.Events.TryDequeue(out var e)) OnEvent(e);
 
         var player = _world.Player;
-        if (!player.Swimming && player.FallSpeed == 0 && move != Vector2.Zero && N.Vector2.Distance(before, player.OnRaft) > 0.01f)
+        if (player.Ashore && player.FallSpeed == 0 && N.Vector3.Distance(wasAt, player.Head) > 0.015f)
+        {
+            float was = _step;
+            _step += (float)delta * 1.75f;
+            if ((int)was != (int)_step) _sounds.Play(player.Ground.Y < 0.05f ? "wade" : _world.Island.Inland(player.Ground.X, player.Ground.Z) > 9 ? "leaves" : "sand", -20);
+        }
+        else if (player.Aboard && player.FallSpeed == 0 && move != Vector2.Zero && N.Vector2.Distance(before, player.OnRaft) > 0.01f)
         {
             float was = _step;
             _step += (float)delta * 1.9f;
@@ -423,7 +433,8 @@ public partial class Main : Node3D
         _debris.Sync(_world);
         _shark.Sync(_world.Shark, (float)delta);
         _animals.Sync(_world, (float)delta);
-        if (player.Swimming != _wasSwimming) ChangeElement();
+        if (player.Aboard == _wasOff) ChangeElement();
+        LandSounds((float)delta);
     }
 
     /// <summary>Hold the key to take a piece apart: a slip must not cost a wall.</summary>
@@ -438,11 +449,26 @@ public partial class Main : Node3D
 
     float RaftYaw => _raft.Basis.GetEuler().Y;
 
-    /// <summary>Deck to water or back: the view keeps its direction, and the eyes glide to their new place.</summary>
+    /// <summary>Birds in the trees, goats now and then.</summary>
+    void LandSounds(float dt)
+    {
+        var at = _cam.GlobalPosition;
+        float inland = _world.Island.Inland(at.X, at.Z);
+        if (inland < -30 || (_callIn -= dt) > 0) return;
+        _callIn = 3 + GD.Randf() * 9;
+        var goat = _world.Fauna.Animals.Where(a => a.Kind == AnimalKind.Goat).Select(a => a.Position.G().DistanceTo(at)).DefaultIfEmpty(999).Min();
+        bool day = _world.IsDaylight;
+        if (goat < 30 && GD.Randf() < 0.35f) _sounds.Play("goat", -8 - goat * 0.5f);
+        else if (day) _sounds.Play(GD.Randf() < 0.3f ? "parrot" : "bird", -18 - Mathf.Clamp(-inland, 0, 30) * 0.5f);
+        else _sounds.Play("cricket", -22 - Mathf.Clamp(-inland, 0, 30) * 0.5f);
+    }
+    float _callIn = 4;
+
+    /// <summary>Deck to water, to land, or back: the view keeps its direction, and the eyes glide to their new place.</summary>
     void ChangeElement()
     {
-        _wasSwimming = _world.Player.Swimming;
-        _yaw += _wasSwimming ? RaftYaw : -RaftYaw;
+        _wasOff = !_world.Player.Aboard;
+        _yaw += _wasOff ? RaftYaw : -RaftYaw;
         _eyeShift = _cam.GlobalPosition - _world.Player.Eyes.G();
         if (_eyeShift.Length() > 4) _eyeShift = Vector3.Zero;
     }
@@ -475,6 +501,14 @@ public partial class Main : Node3D
     {
         switch (e.Kind)
         {
+            case GameEventKind.SteppedAshore: _sounds.Play("wade", -8); if (!_landed) _hud.Say(T("ev.SteppedAshore"), 6); _landed = true; return;
+            case GameEventKind.ParrotFlew: if (_world.Player.Ashore) _sounds.Play("parrot", -14); return;
+            case GameEventKind.Beached: _sounds.Play("wade", -2); _hud.Say(T("ev.Beached"), 6); return;
+            case GameEventKind.LandAhead: _sounds.Play("gull", -8); _hud.Say(T("ev.LandAhead"), 6); return;
+            case GameEventKind.SpringDrunk: _sounds.Play("drink"); break;
+            case GameEventKind.ChestOpened: _sounds.Play("wood", 0); break;
+            case GameEventKind.GoatMilked: _sounds.Play("goat", -8); break;
+            case GameEventKind.JournalRead: _sounds.Play("leaves", -6); _hud.Read(T("journal." + e.Count), T("journal.page", e.Count, Island.Pages)); return;
             case GameEventKind.HookSplash: _sounds.Play("splash", -10); return;
             case GameEventKind.Splash: _sounds.Play("splash", -4); return;
             case GameEventKind.ClimbedAboard: _sounds.Play("wood", -8); return;
@@ -540,6 +574,11 @@ public partial class Main : Node3D
             float sway = Mathf.Sin((float)_elapsed * 1.1f) * 0.025f * _settings.Roll;
             _body.GlobalTransform = new Transform3D(new Basis(Vector3.Up, _yaw) * new Basis(Vector3.Back, sway), player.Head.G() + _eyeShift);
             _cam.Position = Vector3.Zero;
+        }
+        else if (player.Ashore)
+        {
+            _body.GlobalTransform = new Transform3D(new Basis(Vector3.Up, _yaw), player.Head.G() + _eyeShift);
+            _cam.Position = new Vector3(0, Mathf.Sin(_step * Mathf.Tau) * 0.022f, 0);
         }
         else
         {
@@ -627,7 +666,7 @@ public partial class Main : Node3D
         var o = inv * _cam.GlobalPosition;
         var d = (inv.Basis * -_cam.GlobalBasis.Z).Normalized();
         var raft = _world.Raft;
-        if (_tool == Tool.Hammer && !_world.Player.Swimming && !_hud.AnyOpen)
+        if (_tool == Tool.Hammer && _world.Player.Aboard && !_hud.AnyOpen)
         {
             int level = Mathf.RoundToInt(_world.Player.Feet.Y / Raft.Storey);
             float floor = level * Raft.Storey;
@@ -678,7 +717,7 @@ public partial class Main : Node3D
         var hook = _world.Hook;
         if (hook.State == HookState.Hooked && hook.Strain > 0.6f * hook.StrainMax) return T("strain.warn");
         if (_world.Player.CanClimb) return T("hint.climb");
-        if (_tool == Tool.Hammer && !_world.Player.Swimming) return HammerHint();
+        if (_tool == Tool.Hammer && _world.Player.Aboard) return HammerHint();
         if (_tool == Tool.Spear && !_world.HasSpear) return T("spear.missing");
         if (_tool == Tool.Paddle && !_world.HasPaddle) return T("paddle.missing");
         if (_tool == Tool.Rod && !_world.Player.Swimming)
@@ -688,6 +727,9 @@ public partial class Main : Node3D
             if (_world.Fishing.State == LineState.Waiting) return T("rod.wait");
         }
         var r = _world.InReach();
+        if (r.Beast is { } beast) return beast.Kind == AnimalKind.Goat ? T("hint.goat", T("item." + _world.LandLife.GoatFood).ToLowerInvariant()) : T("hint.crab");
+        if (r.Place != IslandPlace.None) return T("hint." + r.Place);
+        if (r.Find is { } find) return T("hint.grab", T("item." + find.Item).ToLowerInvariant());
         if (r.Gull != null) return T("hint.gull", r.Gull.Fed);
         if (r.Station is { } cell) return StationHint(_world.Raft.TileAt(cell)!);
         if (r.Cache != null) return T("hint.cache");

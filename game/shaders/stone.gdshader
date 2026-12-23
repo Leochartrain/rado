@@ -8,6 +8,7 @@ uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float scale = 0.3;
 uniform float weed = 0.6;
 uniform float bump = 1.0;
+uniform float grey = 0.0; // takes the rust out of the rock
 uniform float time = 0.0;
 varying vec3 wpos;
 varying vec3 wn;
@@ -27,7 +28,7 @@ void fragment() {
 	n = normalize(n + (vec3(0.0, tx.y, tx.x) * w.x + vec3(ty.x, 0.0, ty.y) * w.y + vec3(tz.x, tz.y, 0.0) * w.z) * bump);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	float g = texture(noise, wpos.xz * 0.21 + wpos.y * 0.13).r;
-	c *= COLOR.rgb;
+	c = mix(c, vec3(dot(c, vec3(0.4))) * vec3(0.92, 0.93, 0.88), grey) * COLOR.rgb;
 	c = mix(c, vec3(0.11, 0.16, 0.07) * (0.5 + g), smoothstep(0.35, 0.85, n.y + (g - 0.5) * 1.2) * weed);
 	ALBEDO = c * sea_light(wpos.y) * (0.80 + 1.0 * sea_caustics(noise, wpos, time) * max(n.y, 0.0));
 	ROUGHNESS = 0.95;

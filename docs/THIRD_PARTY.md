@@ -18,8 +18,22 @@ Rien ne vient d'un jeu existant (brief, section 2).
 | Cliff Side (textures) | polyhaven.com/a/cliff_side | CC0 | Parois des canyons, rochers |
 | Coral Ground 02 (textures) | polyhaven.com/a/coral_ground_02 | CC0 | Sol des récifs, coraux |
 | Coast Sand 01 (textures) | polyhaven.com/a/coast_sand_01 | CC0 | Fond marin, rochers |
+| Fern 02 | polyhaven.com/a/fern_02 | CC0 | Fougères de l'île |
+| Anthurium Botany 01 | polyhaven.com/a/anthurium_botany_01 | CC0 | Grandes feuilles au pied des arbres |
+| Calathea Orbifolia 01 | polyhaven.com/a/calathea_orbifolia_01 | CC0 | Sous-bois de l'île |
+| Shrub Sorrel 01 | polyhaven.com/a/shrub_sorrel_01 | CC0 | Fleurs roses, agrandies |
+| Pachira Aquatica 01 | polyhaven.com/a/pachira_aquatica_01 | CC0 | Arbres de la jungle, agrandis |
+| Bananas | polyhaven.com/a/bananas | CC0 | Régimes et bananes du sac |
+| Dry Branches Medium 01 | polyhaven.com/a/dry_branches_medium_01 | CC0 | Bois flotté |
+| Lambis Shell | polyhaven.com/a/lambis_shell | CC0 | Coquillages |
+| Damp Beach Sand (textures) | polyhaven.com/a/damp_beach_sand | CC0 | Sable mouillé |
+| Forest Leaves 02 (textures) | polyhaven.com/a/forest_leaves_02 | CC0 | Sol de la jungle |
+| Forest Ground 04 (textures) | polyhaven.com/a/forest_ground_04 | CC0 | Sol du campement |
+| Palm Tree Bark (textures) | polyhaven.com/a/palm_tree_bark | CC0 | Troncs |
+| Thatch Roof Angled (textures) | polyhaven.com/a/thatch_roof_angled | CC0 | Toit de la cabane, relief du poil des chèvres |
+| Bamboo Wall (textures) | polyhaven.com/a/bamboo_wall | CC0 | Murs et poteaux de la cabane |
 
 Textures en 1024 px, téléchargées par l'interface publique de Poly Haven (empreintes MD5 vérifiées).
-Tout le reste (mouettes, raies, tortue, baleine, poissons, méduses, coraux, coffres, mains, lance, marteau, algues, sons, ciel, mer) est généré par notre code.
+Tout le reste (mouettes, raies, tortue, baleine, poissons, méduses, coraux, chèvres, crabes, perroquets, cocotiers, bananiers, cabane, coffres, mains, lance, marteau, algues, sons, ciel, mer) est généré par notre code.
 
 **Sons** : BigSoundBank et OpenGameArt ont de bons sons CC0, mais leurs sites refusent les téléchargements automatiques. Il faudrait les télécharger à la main.

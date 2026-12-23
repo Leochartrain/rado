@@ -77,8 +77,10 @@ public partial class AnimalsView : Node3D
 
     public void Sync(World w, float dt)
     {
+        SyncLand(w, dt);
         foreach (var a in w.Fauna.Animals)
         {
+            if (LandLife.Lives(a.Kind)) continue;
             if (a.Kind is AnimalKind.Turtle or AnimalKind.Whale) { SyncSwimmer(a, dt); continue; }
             if (!_bodies.TryGetValue(a.Id, out var b)) _bodies[a.Id] = b = a.Kind == AnimalKind.Ray ? Ray() : Gull();
             var v = a.Velocity.G();

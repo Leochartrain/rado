@@ -491,6 +491,33 @@ public partial class Hud : CanvasLayer
         if (_messages.Count > 5) _messages.RemoveAt(0);
     }
 
+    PanelContainer? _page;
+    double _pageUntil;
+
+    /// <summary>A page of the castaway's journal, on paper, until the player walks on.</summary>
+    public void Read(string text, string foot)
+    {
+        _page?.QueueFree();
+        _page = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(620, 0) };
+        _page.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.87f, 0.80f, 0.63f, 0.97f), ContentMarginLeft = 44, ContentMarginRight = 44, ContentMarginTop = 34, ContentMarginBottom = 26, BorderColor = new Color(0.55f, 0.42f, 0.26f), BorderWidthBottom = 3, BorderWidthRight = 3, BorderWidthLeft = 1, BorderWidthTop = 1, ShadowSize = 18, ShadowColor = new Color(0, 0, 0, 0.4f) });
+        var rows = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        rows.AddThemeConstantOverride("separation", 20);
+        _page.AddChild(rows);
+        foreach (var (t, size) in new[] { (text, 21), (foot, 15) })
+        {
+            var l = new Label { Text = t, AutowrapMode = TextServer.AutowrapMode.WordSmart, MouseFilter = Control.MouseFilterEnum.Ignore };
+            l.AddThemeFontSizeOverride("font_size", size);
+            l.AddThemeColorOverride("font_color", new Color(0.17f, 0.12f, 0.09f));
+            rows.AddChild(l);
+        }
+        AddChild(_page);
+        _page.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
+        _page.GrowHorizontal = _page.GrowVertical = Control.GrowDirection.Both;
+        _pageUntil = _now + 40;
+        _pageAt = null;
+    }
+    System.Numerics.Vector3? _pageAt;
+
     public void Blackout()
     {
         _fade.Modulate = Colors.White;
@@ -506,6 +533,11 @@ public partial class Hud : CanvasLayer
     public void Refresh(World w, Tool tool, string hint, float charge, double delta)
     {
         _now += delta;
+        if (_page != null)
+        {
+            _pageAt ??= w.Player.Eyes;
+            if (_now > _pageUntil || System.Numerics.Vector3.Distance(w.Player.Eyes, _pageAt.Value) > 0.7f) { _page.QueueFree(); _page = null; }
+        }
         var s = w.Survival;
         foreach (var (bar, value) in new[] { (_health, s.Health), (_thirst, s.Thirst), (_hunger, s.Hunger) })
         {

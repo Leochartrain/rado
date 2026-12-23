@@ -161,14 +161,17 @@ public partial class ShoalsView : Node3D
         AddChild(new MultiMeshInstance3D { Multimesh = _jellies, MaterialOverride = _jellySkin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-1e5f, -60, -1e5f), new Vector3(2e5f, 60, 2e5f)) });
     }
 
+    World _land = null!;
+
     public void Sync(World w, Vector3 cam, float dt)
     {
+        _land = w;
         _pulse = (_pulse + dt * 2.1f) % Mathf.Tau;
         _jellySkin.SetShaderParameter("phase", _pulse);
         int n = 0, cx = Mathf.FloorToInt(cam.X / Jellies.Cell), cz = Mathf.FloorToInt(cam.Z / Jellies.Cell);
         for (int x = cx - 2; x <= cx + 2; x++)
             for (int z = cz - 2; z <= cz + 2; z++)
-                if (Jellies.InCell(x, z, w.Time) is { } j)
+                if (Jellies.InCell(x, z, w.Time) is { } j && !w.Island.Covers(j.Position.X, j.Position.Z))
                 {
                     float lean = Mathf.Sin((float)(w.Time * 0.4 % Mathf.Tau) + j.Id) * 0.18f;
                     _jellies.SetInstanceTransform(n, new Transform3D(new Basis(Vector3.Right, lean).Scaled(Vector3.One * j.Size), j.Position.G()));
@@ -186,8 +189,8 @@ public partial class ShoalsView : Node3D
     /// <summary>Appears at the limit of what the water lets through.</summary>
     void Place(Shoal s, Vector3 cam)
     {
-        float a = U() * Mathf.Tau, d = s.Placed ? 46 : 8 + U() * 34, x = cam.X + Mathf.Cos(a) * d, z = cam.Z + Mathf.Sin(a) * d, floor = Seabed.HeightAt(x, z);
-        s.At = new Vector3(x, Mathf.Max(floor + 1.5f + U() * 5, -24), z);
+        float a = U() * Mathf.Tau, d = s.Placed ? 46 : 8 + U() * 34, x = cam.X + Mathf.Cos(a) * d, z = cam.Z + Mathf.Sin(a) * d, floor = _land.GroundAt(x, z);
+        s.At = new Vector3(x, Mathf.Min(Mathf.Max(floor + 1.5f + U() * 5, -24), -1.4f), z);
         s.Heading = new Vector3(-Mathf.Cos(a), 0, -Mathf.Sin(a)).Rotated(Vector3.Up, U() * 2 - 1);
         s.Placed = true;
     }
@@ -201,7 +204,8 @@ public partial class ShoalsView : Node3D
         if (s.Scare > 0 && away.LengthSquared() > 0.01f) s.Heading = s.Heading.Lerp(away.Normalized(), s.Scare * dt * 2.5f);
         // Keeps to the water: above the ground ahead, under the surface.
         var ahead = s.At + s.Heading * 5;
-        float low = Mathf.Max(Seabed.HeightAt(ahead.X, ahead.Z), Seabed.HeightAt(s.At.X, s.At.Z)) + 1.6f;
+        float low = Mathf.Max(_land.GroundAt(ahead.X, ahead.Z), _land.GroundAt(s.At.X, s.At.Z)) + 1.6f;
+        low = Mathf.Min(low, -1.2f); // under the sand of the beach: out of sight
         float want = Mathf.Clamp(s.At.Y, low, Mathf.Max(low + 0.5f, Mathf.Min(low + 7, -2.2f)));
         s.Heading = (s.Heading with { Y = Mathf.Clamp((want - s.At.Y) * 0.5f, -0.6f, 0.6f) }).Normalized();
         float pace = s.Pace * (1 + s.Scare * 2.2f);

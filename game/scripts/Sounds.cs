@@ -51,6 +51,32 @@ public partial class Sounds : Node
             song += f / Rate * Math.Tau;
             return (Math.Sin(song) * 0.6 + Math.Sin(song * 2) * 0.22 + Math.Sin(song * 3.01) * 0.08) * Math.Sin(Math.PI * t / 5.5) * (0.65 + 0.35 * Math.Sin(t * 3.4)) * 0.5;
         });
+        // The island. Placeholders too, until real recordings.
+        _bank["sand"] = Make(0.16, (t, _) => { s += (Noise() - s) * 0.45; return s * Math.Sin(Math.PI * t / 0.16) * 0.8; });
+        _bank["leaves"] = Make(0.24, (t, _) => (Noise() * 0.5 * (Math.Sin(t * 190) > 0.2 ? 1 : 0.25)) * Math.Sin(Math.PI * t / 0.24) * 0.6);
+        _bank["wade"] = Make(0.45, (t, _) => { s += (Noise() - s) * (0.30 * Math.Exp(-t * 7) + 0.05); return s * Math.Sin(Math.PI * Math.Min(1, t / 0.45)) * 1.3; });
+        double gp = 0;
+        _bank["goat"] = Make(0.8, (t, _) =>
+        {
+            double f = 330 - 50 * t + 22 * Math.Sin(t * Math.Tau * 11); // the shake in the voice
+            gp += f / Rate * Math.Tau;
+            return Math.Tanh(1.6 * (Math.Sin(gp) + 0.6 * Math.Sin(2 * gp) + 0.5 * Math.Sin(3 * gp) + 0.3 * Math.Sin(5 * gp))) * (0.7 + 0.3 * Math.Sin(t * Math.Tau * 11)) * Math.Min(1, t * 18) * Math.Min(1, (0.8 - t) * 5) * 0.32;
+        });
+        double pp = 0;
+        _bank["parrot"] = Make(0.7, (t, _) =>
+        {
+            double p = t % 0.23;
+            pp += (1500 - 2600 * p + 160 * Math.Sin(p * 700)) / Rate * Math.Tau;
+            return (Math.Tanh(3 * Math.Sin(pp)) * 0.7 + Noise() * 0.3) * Math.Sin(Math.PI * Math.Min(1, p / 0.19)) * 0.22;
+        });
+        double bp = 0;
+        _bank["bird"] = Make(1.1, (t, _) =>
+        {
+            double p = t % 0.27, k = Math.Floor(t / 0.27);
+            bp += (2600 + 500 * Math.Sin(k * 2.1) + 900 * Math.Sin(p * 24)) / Rate * Math.Tau;
+            return Math.Sin(bp) * Math.Pow(Math.Sin(Math.PI * Math.Min(1, p / 0.18)), 2) * 0.35;
+        });
+        _bank["cricket"] = Make(1.2, (t, _) => Math.Sin(t * Math.Tau * 4300) * Math.Max(0, Math.Sin(t * Math.Tau * 28)) * (t % 0.4 < 0.22 ? 1 : 0) * 0.25);
         double r1 = 0;
         _bank["rain"] = Make(4, (_, _) => { double n = Noise(); r1 += (n - r1) * 0.55; return (n - r1) * 0.28 + r1 * 0.12; }, loop: true);
 

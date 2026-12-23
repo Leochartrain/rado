@@ -30,6 +30,8 @@ uniform vec2 raft_speed = vec2(0.0); // through the water, world XZ
 uniform vec2 raft_tiles[64];
 uniform int raft_tile_count = 0;
 
+uniform vec3 island = vec3(0.0); // centre XZ, and how far its surf reaches
+
 #include "water.gdshaderinc"
 varying vec3 wpos;
 varying float crest;
@@ -124,6 +126,14 @@ void fragment() {
 		amount = max(amount, (arms * 0.72 + trail * 0.8) * age * strength);
 		float bow = 1.0 - smoothstep(0.75, 1.55, raft_distance(rl.xz));
 		amount = max(amount, bow * smoothstep(0.2, -0.6, back / max(raft_radius, 1.0)) * strength);
+	}
+	// Surf: a white edge where the sea touches the sand, and lines of foam coming in.
+	if (FRONT_FACING && distance(wpos.xz, island.xy) < island.z) {
+		vec4 g = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth_tex, SCREEN_UV).r, 1.0);
+		float deep = wpos.y - (INV_VIEW_MATRIX * vec4(g.xyz / g.w, 1.0)).y;
+		float roll = sin(deep * 5.0 + sim_time * 0.8 + big * 9.0);
+		amount = max(amount, (1.0 - smoothstep(0.02, 0.32, deep)) * 1.05);
+		amount = max(amount, smoothstep(0.55, 0.95, roll) * (1.0 - smoothstep(0.35, 1.5, deep)) * 0.80);
 	}
 	float foam = smoothstep(1.02 - amount * 0.46, 1.20 - amount * 0.36, lace) * step(0.02, amount);
 	foam *= 1.0 - smoothstep(90.0, 420.0, dist);

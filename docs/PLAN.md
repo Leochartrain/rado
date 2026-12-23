@@ -1,7 +1,7 @@
 # Rado : plan de production
 
 > Phases, jalons, état. Mis à jour à chaque fin de tâche.
-> Dernière mise à jour : 2026-12-22.
+> Dernière mise à jour : 2026-12-23.
 
 ## État
 
@@ -146,6 +146,18 @@ Reste provisoire : sons synthétisés, pas de bras visibles pendant la nage, mou
 **Mesure** 1080p, qualité moyenne : 124 img/s grand radeau (99e centile 9,1 ms), 126 sac ouvert, 158 au fond d'un canyon avec la lampe, 141 dans les algues, 123 devant une épave. 520 à 650 Mo de mémoire vidéo.
 
 Pas fait : sac à places limitées, usure des outils, îles, vrais sons, bras visibles pendant la nage.
+
+### Demandes de Léo du 2026-12-23, troisième série
+**Dérive** : le radeau avance six fois plus vite (1,3 m/s, 2,3 sous voile), les débris arrivent de devant et glissent le long de la coque, sillage et moustache d'écume. Le radeau ralentit pour un nageur (ADR 0008).
+
+**Île déserte** (ADR 0010, `Island.cs`, `LandLife.cs`, `IslandView.cs`)
+- Première île à 250 m dans le sens du vent. Le radeau s'y échoue et attend.
+- Cocotiers, bananiers, jungle, fougères, fleurs, source d'eau douce, colline avec un drapeau, « SOS » en pierres, épave sur le bord du lagon.
+- Campement d'un naufragé : cabane, foyer, coffre, journal de cinq pages.
+- À ramasser : noix de coco, bananes, bois flotté, feuilles, pierres, argile, algues. Tout repousse ou revient en 10 à 25 min.
+- Chèvres (fuient si l'on court, donnent du lait contre à manger), crabes (à attraper, à griller), perroquets.
+- **Sauvegarde version 6**, versions 1 à 5 encore lues.
+- **Mesure** 1080p, qualité moyenne : 79 img/s face à l'île, 95 sur la plage, 108 dans la jungle, 114 en mer (99e centile 13,6 ms au pire), 787 Mo de mémoire vidéo.
 
 ## Questions pour Léo (sans urgence, le PMV n'en dépend pas)
 1. **Q1, priorité** : après le PMV, d'abord la beauté (phase 2) ou d'abord plus de jeu (phase 3) ?

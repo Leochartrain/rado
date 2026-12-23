@@ -25,7 +25,7 @@ public partial class SeabedView : Node3D
     static readonly Color[] Tints = [new(1.25f, 0.42f, 0.32f), new(1.15f, 0.72f, 0.28f), new(0.72f, 0.50f, 0.78f), new(1.25f, 1.12f, 0.88f), new(0.32f, 0.78f, 0.70f), new(1.20f, 0.56f, 0.62f)];
     MeshInstance3D _floor = null!;
 
-    static ShaderMaterial Stone(string tex, float scale, float weed, float bump)
+    internal static ShaderMaterial Stone(string tex, float scale, float weed, float bump)
     {
         var m = Shade("stone");
         m.SetShaderParameter("diff", Models.Tex(tex + "/diff.jpg"));
@@ -81,17 +81,20 @@ public partial class SeabedView : Node3D
         List<(Transform3D, Color)> weeds = [], kelp = [], pebbles = [];
         var crags = new List<(Transform3D, Color)>[] { [], [], [] };
         var corals = new List<(Transform3D, Color)>[] { [], [], [], [] };
-        (float x, float z, float h) Spot() { float x = (k.X + U()) * Chunk, z = (k.Y + U()) * Chunk; return (x, z, Seabed.HeightAt(x, z)); }
+        (float x, float z, float h) Spot() { float x = (k.X + U()) * Chunk, z = (k.Y + U()) * Chunk; return (x, z, w.GroundAt(x, z)); }
+        // Nothing of this grows on the beach.
+        const float shallow = -1.3f;
         Transform3D Put(float x, float y, float z, Vector3 size) => new(new Basis(Vector3.Up, U() * Mathf.Tau).Scaled(size), new Vector3(x - k.X * Chunk, y, z - k.Y * Chunk));
 
         for (int cx = Mathf.FloorToInt(k.X * Chunk / Crags.Cell); cx * Crags.Cell < (k.X + 1) * Chunk; cx++)
             for (int cz = Mathf.FloorToInt(k.Y * Chunk / Crags.Cell); cz * Crags.Cell < (k.Y + 1) * Chunk; cz++)
-                if (w.Crags.InCell(cx, cz) is { } c && Mathf.FloorToInt(c.Position.X / Chunk) == k.X && Mathf.FloorToInt(c.Position.Z / Chunk) == k.Y)
+                if (w.Crags.InCell(cx, cz) is { } c && !w.Island.Covers(c.Position.X, c.Position.Z) && Mathf.FloorToInt(c.Position.X / Chunk) == k.X && Mathf.FloorToInt(c.Position.Z / Chunk) == k.Y)
                     crags[Math.Abs(cx + cz) % 3].Add((new Transform3D(new Basis(Vector3.Up, c.Turn).Scaled(Vector3.One * c.Radius), c.Position.G() - node.Position), Colors.White * (0.75f + U() * 0.35f)));
         for (int i = 0; i < 26; i++)
         {
             var (x, z, h) = Spot();
-            float slope = Seabed.SlopeAt(x, z);
+            if (h > shallow) continue;
+            float slope = w.Island.Covers(x, z) && h > Seabed.HeightAt(x, z) + 0.1f ? 0.1f : Seabed.SlopeAt(x, z);
             if (U() < 0.25f + slope) pebbles.Add((Put(x, h, z, Vector3.One * (0.12f + U() * U() * 0.6f)), Colors.White * (0.7f + U() * 0.4f)));
             if (slope < 0.6f && U() < 0.5f && h > -24) { float s = 0.6f + U() * 1.5f; weeds.Add((Put(x + U(), h - 0.05f, z + U(), new Vector3(1.4f / Mathf.Sqrt(s), 1, 1.4f / Mathf.Sqrt(s)) * s), Colors.White * (0.8f + U() * 0.4f))); }
         }
@@ -99,7 +102,7 @@ public partial class SeabedView : Node3D
         {
             // Gardens: crowded in places, bare in others.
             var (x, z, h) = Spot();
-            if (h < -12.6f || U() > 0.12f + 1.3f * Mathf.Max(0, Mathf.Sin(x * 0.17f + 2 * Mathf.Sin(z * 0.07f)) * Mathf.Sin(z * 0.15f + 1.1f))) continue;
+            if (h < -12.6f || h > shallow || U() > 0.12f + 1.3f * Mathf.Max(0, Mathf.Sin(x * 0.17f + 2 * Mathf.Sin(z * 0.07f)) * Mathf.Sin(z * 0.15f + 1.1f))) continue;
             // Corals of a kind grow together.
             int kind = (int)(Mathf.PosMod(Mathf.Sin(x * 0.21f + z * 0.05f) + Mathf.Sin(z * 0.19f), 1f) * 3.999f);
             var tint = Tints[(kind * 2 + (int)(U() * 2.4f)) % Tints.Length] * (1.5f + U() * 0.7f);
@@ -108,7 +111,7 @@ public partial class SeabedView : Node3D
         for (int i = 0; i < 5; i++)
             for (int j = 0; j < 5; j++)
             {
-                float x = (k.X + (i + U()) / 5) * Chunk, z = (k.Y + (j + U()) / 5) * Chunk, d = Seabed.KelpAt(x, z);
+                float x = (k.X + (i + U()) / 5) * Chunk, z = (k.Y + (j + U()) / 5) * Chunk, d = w.Island.Covers(x, z) ? 0 : Seabed.KelpAt(x, z);
                 if (d <= 0 || U() > d) continue;
                 int stems = U() < 0.45f ? 3 : 2;
                 for (int s = 0; s < stems; s++)
@@ -266,7 +269,7 @@ public partial class WreckView : Node3D
         foreach (long id in _ships.Keys.Where(id => near.All(n => n.Id != id)).ToList()) { _ships[id].Root.QueueFree(); _ships.Remove(id); }
         foreach (var n in near)
         {
-            if (!_ships.TryGetValue(n.Id, out var ship)) AddChild((_ships[n.Id] = ship = Build(n)).Root);
+            if (!_ships.TryGetValue(n.Id, out var ship)) AddChild((_ships[n.Id] = ship = Build(w, n)).Root);
             for (int i = 0; i < ship.Lids.Length; i++)
             {
                 float open = w.Reef.IsTaken(ship.Ids[i]) ? -1.9f : 0;
@@ -275,7 +278,7 @@ public partial class WreckView : Node3D
         }
     }
 
-    Ship Build(Wreck w)
+    Ship Build(World world, Wreck w)
     {
         var root = new Node3D();
         foreach (var p in w.Parts)
@@ -291,7 +294,7 @@ public partial class WreckView : Node3D
         for (int i = 0; i < 14; i++)
         {
             float a = U() * Mathf.Tau, d = 3 + U() * 7, x = w.Position.X + Mathf.Cos(a) * d, z = w.Position.Z + Mathf.Sin(a) * d;
-            Mats.Part(root, Mats.Box(1.2f + i % 4 * 0.5f, 0.06f, 0.22f), Models.Deck[i % 3], new Vector3(x, Seabed.HeightAt(x, z) + 0.05f, z), new Vector3(U() * 16 - 8, U() * 360, U() * 24 - 12)).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            Mats.Part(root, Mats.Box(1.2f + i % 4 * 0.5f, 0.06f, 0.22f), Models.Deck[i % 3], new Vector3(x, world.GroundAt(x, z) + 0.05f, z), new Vector3(U() * 16 - 8, U() * 360, U() * 24 - 12)).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
         var lids = new Node3D[w.Caches.Count];
         for (int i = 0; i < lids.Length; i++)

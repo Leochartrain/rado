@@ -48,6 +48,9 @@ public partial class Main
             _world.StageDive(at.X, at.Z, at.Y - Rado.Sim.Sea.Seabed.HeightAt(at.X, at.Z));
             _yaw = Mathf.Atan2(at.X - to.X, at.Z - to.Z);
         }
+        if (_args.ContainsKey("island")) { var d = F("island"); _world.StageIsland(d[0], d[1]); }
+        if (_args.ContainsKey("seen")) _world.StageOffshore(ArgF("seen", 100));
+        if (_args.ContainsKey("beast")) _stageBeast = _args["beast"];
         if (_args.ContainsKey("gear")) { foreach (var i in Enum.GetValues<Item>()) _world.Inventory.Add(i, 40); _world.LearnAll(); foreach (var r in new[] { Recipe.Flippers, Recipe.AirFlask, Recipe.DiveLamp }) _world.Craft(r); }
         if (_args.ContainsKey("whale")) _world.StageBig(AnimalKind.Whale, _world.Player.Head + new N.Vector3(-6, 1.5f, -13), new N.Vector3(2.4f, 0, 0.1f));
         if (_args.ContainsKey("turtle")) _world.StageBig(AnimalKind.Turtle, _world.Player.Head + new N.Vector3(-1.2f, -0.3f, -3.0f), new N.Vector3(0.9f, 0, -0.5f));
@@ -84,8 +87,26 @@ public partial class Main
         if (_args.ContainsKey("q")) { var at = new Hex((int)ArgF("q", 0), (int)ArgF("r", 0)).ToLocal(); _world.StagePlayer(new N.Vector3(at.X, ArgF("level", 0) * Raft.Storey, at.Y)); }
     }
 
+    string? _stageBeast;
+    /// <summary>For captures: the player beside an animal or a place of the island, looking at it.</summary>
+    void StageBeast()
+    {
+        N.Vector3 at = _stageBeast switch
+        {
+            "Hut" => _world.Island.Fire, "Spring" => _world.Island.Spring, "Ship" => _world.Island.Ship.Position,
+            _ => _world.Fauna.Animals.FirstOrDefault(a => a.Kind.ToString() == _stageBeast)?.Position ?? default,
+        };
+        if (at == default) return;
+        _stageBeast = null;
+        float a = Mathf.DegToRad(ArgF("from", 0)) + _world.Island.Turn, d = ArgF("away", 3);
+        var p = _world.Island.Collide(new N.Vector2(at.X + Mathf.Cos(a) * d, at.Z + Mathf.Sin(a) * d), 0.3f);
+        _world.StageAt(p);
+        _yaw = Mathf.Atan2(p.X - at.X, p.Y - at.Z);
+    }
+
     void Automation(double delta)
     {
+        if (_stageBeast != null && _elapsed > ArgF("at", 3) - 1.2f) StageBeast();
         if (_args.TryGetValue("bench", out _) && _elapsed > 4)
         {
             _frames.Add(delta * 1000);
