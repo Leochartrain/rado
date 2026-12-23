@@ -65,14 +65,16 @@ public sealed class Tile
 
 /// <summary>
 /// The raft. PMV buoyancy is kinematic: height and tilt follow a plane fitted to the Gerstner surface
-/// under the tiles, smoothed. It drifts downwind, slower than the debris, unless a sail or an anchor says otherwise (ADR 0008).
+/// under the tiles, smoothed. It drifts downwind, faster than the debris, unless a sail or an anchor says otherwise (ADR 0008).
 /// </summary>
 public sealed partial class Raft
 {
     public const float Freeboard = 0.28f;
-    /// <summary>The raft drifts slower than the water: debris overtakes it.</summary>
-    public const float DriftFactor = 0.3f;
-    public const float SailSpeed = 1.4f;
+    /// <summary>Speed of the raft with no sail (m/s). It outruns the debris, which therefore comes from ahead.</summary>
+    public const float Drift = 1.3f;
+    public const float SailSpeed = 2.3f;
+    /// <summary>Someone is overboard: the lifeline trails in the water and the raft goes no faster than the sea.</summary>
+    public bool Trailing { get; internal set; }
 
     public Dictionary<Hex, Tile> Tiles { get; } = [];
     public Vector3 Position { get; set; }
@@ -131,8 +133,8 @@ public sealed partial class Raft
     public void Step(float dt, float t, Waves waves, Wind wind)
     {
         bool anchored = Anchored;
-        var target = anchored ? Vector2.Zero : (SailPush(wind) ?? wind.Current * DriftFactor) + ExternalPull;
-        Velocity = Vector2.Lerp(Velocity, target, MathF.Min(1f, dt * (anchored ? 1.5f : 0.6f)));
+        var target = anchored ? Vector2.Zero : (Trailing ? wind.Current : SailPush(wind) ?? wind.Direction * Drift) + ExternalPull;
+        Velocity = Vector2.Lerp(Velocity, target, MathF.Min(1f, dt * (anchored || Trailing ? 1.5f : 0.6f)));
         ExternalPull = Vector2.Zero;
 
         var yawRot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw);
@@ -185,7 +187,7 @@ public sealed partial class Raft
     /// <summary>One paddle stroke. A big raft barely notices.</summary>
     internal void Paddle(Vector2 direction)
     {
-        if (!Anchored) Velocity += direction * 0.6f / (1 + MathF.Max(0, Tiles.Count - 4) * 0.03f);
+        if (!Anchored) Velocity += direction * 1.05f / (1 + MathF.Max(0, Tiles.Count - 4) * 0.03f);
     }
 
     static Quaternion FromTo(Vector3 a, Vector3 b)

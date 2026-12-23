@@ -106,18 +106,18 @@ public class SailTests
     static float Downwind(World w) => Vector2.Dot(w.Raft.Velocity, w.Wind.Direction);
 
     [Fact]
-    public void Without_a_sail_the_raft_drifts_downwind_slower_than_the_debris()
+    public void Without_a_sail_the_raft_drifts_downwind_faster_than_the_debris()
     {
         var w = Sailing(0, open: false);
-        Assert.InRange(Downwind(w), 0.15f, Wind.SeaDrift * 0.5f);
-        Assert.All(w.Debris.Where(d => !d.Hooked), d => Assert.True(Vector2.Distance(d.Velocity, w.Wind.Current) < 0.05f));
+        Assert.InRange(Downwind(w), 1.2f, 1.35f);
+        Assert.All(w.Debris.Where(d => !d.Hooked && Vector3.Distance(d.Position, w.Raft.Position) > 40), d => Assert.True(Vector2.Distance(d.Velocity, w.Wind.Current) < 0.05f));
     }
 
     [Fact]
     public void The_sail_drives_downwind_faster_than_across_and_never_upwind()
     {
         float with = Sailing(0).Raft.Velocity.Length(), slanted = Sailing(45).Raft.Velocity.Length(), across = Sailing(90).Raft.Velocity.Length();
-        Assert.True(with > Wind.SeaDrift * 1.5f && with > slanted && slanted > across && across > 0.3f, $"{with} {slanted} {across}");
+        Assert.True(with > Raft.Drift * 1.4f && with > slanted && slanted > across && across > 0.3f, $"{with} {slanted} {across}");
         foreach (float a in new[] { 100f, 135, 180, 225 }) Assert.InRange(Downwind(Sailing(a)), -0.02f, 0.1f);
         Assert.InRange(Sailing(180).Raft.Velocity.Length(), 0, 0.03f);
     }
@@ -155,7 +155,7 @@ public class SailTests
         var at = w.Raft.Position;
         Rich.Run(w, 30, Rich.Idle);
         Assert.InRange(Vector2.Distance(new(at.X, at.Z), new(w.Raft.Position.X, w.Raft.Position.Z)), 0, 0.05f);
-        Assert.Contains(w.Debris, d => d.Velocity.Length() > 0.5f);
+        Assert.Contains(w.Debris, d => d.Velocity.Length() > 0.2f);
     }
 
     [Fact]
@@ -188,6 +188,72 @@ public class SailTests
 
 public class SailingDebrisTests
 {
+    /// <summary>What Léo asked for: the raft moves, and things to catch come from where it is going.</summary>
+    [Theory] [InlineData(1)] [InlineData(2)] [InlineData(3)]
+    public void Debris_comes_from_ahead_and_within_reach_of_the_hook(int seed)
+    {
+        var w = new World(seed);
+        w.Weather.Left = 9999;
+        w.Fauna.Animals.Clear();
+        w.Shark.RaftIn = 9999;
+        var start = w.Raft.Position;
+        var met = new HashSet<int>();
+        int ahead = 0;
+        for (int k = 0; k < 60 * 180; k++)
+        {
+            w.Step(Rich.Idle);
+            foreach (var d in w.Debris.Where(d => d.Depth == 0))
+            {
+                var to = new Vector2(d.Position.X - w.Raft.Position.X, d.Position.Z - w.Raft.Position.Z);
+                if (to.Length() < 15 && met.Add(d.Id) && Vector2.Dot(to, w.Raft.Velocity) > 0) ahead++;
+            }
+        }
+        Assert.InRange(Vector3.Distance(start, w.Raft.Position), 200, 260);
+        Assert.True(met.Count >= 18, $"{met.Count} met in three minutes");
+        Assert.True(ahead >= met.Count * 0.85f, $"{ahead} of {met.Count} from ahead");
+    }
+
+    [Fact]
+    public void Debris_slides_along_the_hull_instead_of_going_through()
+    {
+        var w = new World(4);
+        Rich.Run(w, 5, Rich.Idle);
+        var dir = Vector2.Normalize(w.Raft.Velocity);
+        var d = w.Debris.First(x => x.Depth == 0);
+        d.Position = w.Raft.Position + new Vector3(dir.X, 0, dir.Y) * 8;
+        for (int k = 0; k < 60 * 40; k++)
+        {
+            w.Step(Rich.Idle);
+            var l = w.Raft.WorldToLocal(d.Position);
+            Assert.False(w.Raft.Tiles.ContainsKey(Hex.FromLocal(l.X, l.Z)));
+        }
+        Assert.True(Vector2.Dot(new Vector2(d.Position.X - w.Raft.Position.X, d.Position.Z - w.Raft.Position.Z), dir) < 0);
+    }
+
+    [Fact]
+    public void Even_a_heavy_barrel_left_behind_can_be_reeled_in_under_sail()
+    {
+        var w = SailTests.Sailing(0);
+        var dir = Vector2.Normalize(w.Raft.Velocity);
+        var d = w.Debris.First(x => x.Kind == DebrisKind.Barrel);
+        d.Position = w.Raft.Position - new Vector3(dir.X, 0, dir.Y) * 12;
+        (d.Hooked, w.Hook.State, w.Hook.Position, w.Hook.DebrisId, w.Hook.StrainMax) = (true, HookState.Hooked, d.Position, d.Id, 99);
+        for (int k = 0; k < 60 * 25 && w.Debris.Contains(d); k++) w.Step(new Intents(true, dir));
+        Assert.DoesNotContain(d, w.Debris);
+    }
+
+    [Fact]
+    public void The_raft_waits_for_whoever_is_overboard()
+    {
+        var w = SailTests.Sailing(0);
+        w.StageSwimmer(0, 6);
+        Rich.Run(w, 6, Rich.Idle);
+        Assert.InRange(w.Raft.Velocity.Length(), 0, Wind.SeaDrift + 0.05f);
+        float gap = Vector3.Distance(w.Player.Head, w.Raft.Position);
+        Rich.Run(w, 20, Rich.Idle);
+        Assert.InRange(Vector3.Distance(w.Player.Head, w.Raft.Position), gap - 1, gap + 1);
+    }
+
     /// <summary>Ten minutes of sailing, all in all, from several starts.</summary>
     [Theory] [InlineData(0)] [InlineData(80)]
     public void Debris_still_comes_near_a_sailing_raft(float angle)

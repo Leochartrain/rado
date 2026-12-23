@@ -3,13 +3,13 @@ using System.Numerics;
 namespace Rado.Sim;
 
 /// <summary>
-/// One wind for the whole sea. It holds its direction, and swings when the weather changes. The surface drifts with it:
-/// everything that floats goes where the streamer points. Replaces the current field of ADR 0005 (see ADR 0008).
+/// One wind for the whole sea. It holds its direction, and swings when the weather changes. The surface creeps along with it,
+/// and the raft, which stands high in the wind, runs over what floats low. Replaces the current field of ADR 0005 (see ADR 0008).
 /// </summary>
 public sealed class Wind
 {
     /// <summary>Speed of the surface water (m/s).</summary>
-    public const float SeaDrift = 0.7f;
+    public const float SeaDrift = 0.3f;
     const float SwingPerSecond = 0.03f;
 
     /// <summary>Radians; the direction the wind blows toward, in XZ.</summary>

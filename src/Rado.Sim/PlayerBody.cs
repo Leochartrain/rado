@@ -130,7 +130,7 @@ public sealed class PlayerBody(World world)
         if (surface || sub < 0.3f && wish.Y >= 0) wish.Y = Math.Clamp((sub + 0.13f) * 4f, -3, 3); // floats, eyes above water
         else if (wish.LengthSquared() < 0.01f) wish.Y = 0.18f; // lungs lift a diver at rest
         Velocity = Vector3.Lerp(Velocity, wish, MathF.Min(1, dt * (surface ? 5f : 2.6f)));
-        var c = world.Raft.Anchored ? Vector2.Zero : world.Wind.Current * Raft.DriftFactor;
+        var c = world.Raft.Anchored ? Vector2.Zero : world.Wind.Current;
         var next = Head + (Velocity + new Vector3(c.X, 0, c.Y)) * dt;
         float top = world.Waves.HeightAt(next.X, next.Z, world.WaveTime) + 0.2f, bottom = Seabed.HeightAt(next.X, next.Z) + 0.45f;
         next.Y = Math.Clamp(next.Y, bottom, MathF.Max(bottom, top));

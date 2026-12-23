@@ -76,7 +76,9 @@ public partial class Main : Node3D
         if (_args.ContainsKey("selftest")) _store?.Archive(); // its own file, never the player's
         var loaded = _store?.Read();
         _world = loaded ?? new World(seed, ArgF("hour", 8f));
-        _yaw = Mathf.DegToRad(ArgF("yaw", 60));
+        // Looking where the raft goes: that is where everything comes from.
+        var way = _world.Raft.Velocity.LengthSquared() > 0.01f ? _world.Raft.Velocity : _world.Wind.Direction;
+        _yaw = _args.ContainsKey("yaw") ? Mathf.DegToRad(ArgF("yaw", 60)) : Mathf.Atan2(-way.X, -way.Y) - (_world.Player.Swimming ? 0 : _world.Raft.Yaw);
         _pitch = Mathf.DegToRad(ArgF("pitch", -8));
         SetUpScene();
         if (_args.ContainsKey("give"))

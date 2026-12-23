@@ -96,7 +96,7 @@ public sealed class Fauna(World world)
         float radius = nervous ? 9f : 3.2f + a.Id % 2 * 2.2f;
         a.Angle += dt * (nervous ? 0.32f : 0.24f);
         var target = new Vector3(raft.X + MathF.Cos(a.Angle) * radius, surface - RayDepth, raft.Z + MathF.Sin(a.Angle) * radius);
-        Steer(a, target, 3.2f, 1.4f, dt);
+        Steer(a, target, 3.2f, 1.4f, dt, Carry);
         a.Timer -= dt;
         if (!nervous) { a.Timer = MathF.Max(a.Timer, rng.Range(1, 9)); return; }
         if (a.Timer > 0) return;
@@ -144,7 +144,7 @@ public sealed class Fauna(World world)
             target = here + new Vector3(MathF.Cos(a.Angle), 0, MathF.Sin(a.Angle)) * (world.Raft.Radius + 5);
         }
         target.Y = -2.6f - 1.2f * MathF.Sin(a.Angle * 3);
-        Steer(a, target, a.State == AnimalState.Circle ? 1.6f : 1.15f, 0.8f, dt);
+        Steer(a, target, a.State == AnimalState.Circle ? 1.6f : 1.15f, 0.8f, dt, Carry);
     }
 
     static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
@@ -160,7 +160,7 @@ public sealed class Fauna(World world)
             a.Angle = rng.Range(0, MathF.Tau);
             var dir = new Vector3(MathF.Cos(a.Angle), 0, MathF.Sin(a.Angle));
             var side = new Vector3(-dir.Z, 0, dir.X) * (world.Raft.Radius + 14) * (rng.Unit() < 0.5f ? 1 : -1);
-            (a.State, a.Position, a.Velocity, a.Timer) = (AnimalState.Swim, raft + new Vector3(world.Raft.Velocity.X, 0, world.Raft.Velocity.Y) * 38 - dir * 95 + side + new Vector3(0, WhaleDepth, 0), dir * 2.4f, 80);
+            (a.State, a.Position, a.Velocity, a.Timer) = (AnimalState.Swim, raft - dir * 95 + side + new Vector3(0, WhaleDepth, 0), dir * 2.4f, 80);
             return;
         }
         var ahead = new Vector3(MathF.Cos(a.Angle), 0, MathF.Sin(a.Angle));
@@ -169,7 +169,7 @@ public sealed class Fauna(World world)
         // It rises to breathe as it passes, then sinks into the blue.
         float y = left < -20 ? WhaleDepth : left < 25 ? -2.2f : -16f;
         y = MathF.Max(y, Seabed.HeightAt(a.Position.X, a.Position.Z) + 3);
-        Steer(a, a.Position + ahead * 20 + new Vector3(0, (y - a.Position.Y) * 1.4f, 0), 2.4f, 0.5f, dt);
+        Steer(a, a.Position + ahead * 20 + new Vector3(0, (y - a.Position.Y) * 1.4f, 0), 2.4f, 0.5f, dt, Carry);
         if (left < 95 && a.Timer > 0) return;
         (a.State, a.Timer, a.Position) = (AnimalState.Away, rng.Range(520, 840), raft + new Vector3(0, -200, 0));
     }
@@ -194,7 +194,7 @@ public sealed class Fauna(World world)
             case AnimalState.Circle:
                 a.Angle += dt * 0.27f;
                 float height = 9 + a.Id % 3 * 2.5f;
-                Steer(a, raft + around * (16 + a.Id % 4 * 4) + new Vector3(0, height, 0), 8.5f, 1.5f, dt);
+                Steer(a, raft + around * (16 + a.Id % 4 * 4) + new Vector3(0, height, 0), 8.5f, 1.5f, dt, Carry);
                 if (a.Timer > 0) break;
                 a.Timer = rng.Range(25, 60);
                 var crate = world.Debris.Where(d => d.Kind == DebrisKind.Barrel && !d.Hooked && Animals.All(o => o.Crate != d.Id))
@@ -226,7 +226,7 @@ public sealed class Fauna(World world)
                 float near = Vector2.Distance(player, new Vector2(a.Perch.X, a.Perch.Z));
                 if (a.State == AnimalState.ToRaft)
                 {
-                    if (Land(a, spot, dt)) { a.State = AnimalState.OnRaft; a.Timer = 25; }
+                    if (Land(a, spot, dt, Carry)) { a.State = AnimalState.OnRaft; a.Timer = 25; }
                     break;
                 }
                 (a.Position, a.Velocity) = (spot, Vector3.Zero);
@@ -254,20 +254,23 @@ public sealed class Fauna(World world)
         a.Velocity = new Vector3(a.Velocity.X, 3.5f, a.Velocity.Z);
     }
 
-    static bool Land(Animal a, Vector3 target, float dt)
+    static bool Land(Animal a, Vector3 target, float dt, Vector3 carry = default)
     {
         float d = Vector3.Distance(a.Position, target);
         // From far away, aim above the perch so the bird comes down on it instead of skimming the waves.
-        Steer(a, target + new Vector3(0, MathF.Min(6, d * 0.35f), 0), MathF.Min(9, 1.2f + d * 1.1f), 3.5f, dt);
+        Steer(a, target + new Vector3(0, MathF.Min(6, d * 0.35f), 0), MathF.Min(9, 1.2f + d * 1.1f), 3.5f, dt, carry);
         return d < 0.45f;
     }
 
-    static void Steer(Animal a, Vector3 target, float speed, float agility, float dt)
+    /// <summary>What follows the raft moves with it: speeds are relative.</summary>
+    Vector3 Carry => new(world.Raft.Velocity.X, 0, world.Raft.Velocity.Y);
+
+    static void Steer(Animal a, Vector3 target, float speed, float agility, float dt, Vector3 carry = default)
     {
         var to = target - a.Position;
         float d = to.Length();
         var wish = d > 1e-3f ? to / d * MathF.Min(speed, d * 2.5f) : Vector3.Zero;
-        a.Velocity = Vector3.Lerp(a.Velocity, wish, MathF.Min(1, dt * agility));
+        a.Velocity = Vector3.Lerp(a.Velocity, wish + carry, MathF.Min(1, dt * agility));
         a.Position += a.Velocity * dt;
     }
 

@@ -79,8 +79,8 @@ public sealed class World
 {
     public const float Dt = 1f / 60f;
     public const float DayLengthSeconds = 40f * 60f;
-    const int TargetDebris = 45, TargetBarrels = 7;
-    const float GrabReach = 1.9f, Behind = 100f;
+    const int TargetDebris = 56, TargetBarrels = 7;
+    const float GrabReach = 1.9f;
     const float CollectMargin = 1.2f;
     const float CatchRadius = 1.6f;
     const float NetRadius = 2.2f;
@@ -144,6 +144,7 @@ public sealed class World
         Inventory.Add(Item.Plastic, 2);
         Inventory.Add(Item.Leaf, 2);
         Raft.Position = new Vector3(0, Waves.HeightAt(0, 0, 0) + Raft.Freeboard, 0);
+        Raft.Velocity = Wind.Direction * Raft.Drift;
         for (int i = 0; i < TargetDebris; i++) SpawnDebris(initial: true, Vector2.UnitX);
         for (int i = 0; i < TargetBarrels; i++) SpawnBarrel(initial: true);
     }
@@ -159,6 +160,7 @@ public sealed class World
         Survival.Thirst = MathF.Max(0, Survival.Thirst - Survival.ThirstPerSecond * Dt);
         Survival.Hunger = MathF.Max(0, Survival.Hunger - Survival.HungerPerSecond * Dt);
 
+        Raft.Trailing = Player.Swimming;
         Raft.Step(Dt, t, Waves, Wind);
         foreach (var w in Wrecks.Near(Raft.Position.X, Raft.Position.Z, 60)) if (w.Mast is { } mast) Raft.PushOff(mast);
         StepDebris(t);
@@ -237,6 +239,8 @@ public sealed class World
     {
         var raft = new Vector2(Raft.Position.X, Raft.Position.Z);
         var coming = ComingFrom;
+        // Under way, what is behind will not come back. At rest, it may still be in sight.
+        float behind = Vector2.Distance(Raft.Velocity, Wind.Current) > 0.5f ? 70 : 100;
         for (int i = Debris.Count - 1; i >= 0; i--)
         {
             var d = Debris[i];
@@ -245,12 +249,13 @@ public sealed class World
                 d.Velocity = Vector2.Lerp(d.Velocity, Wind.Current, MathF.Min(1, Dt * 0.8f));
                 d.Yaw += d.YawRate * Dt;
             }
+            if (d.Depth == 0 && !d.Hooked) Fend(d);
             float x = d.Position.X + d.Velocity.X * Dt, z = d.Position.Z + d.Velocity.Y * Dt;
             d.Position = new Vector3(x, Waves.HeightAt(x, z, t) * (d.Depth > 0 ? 0.4f : 1) - DebrisInfo.Draft(d.Kind) - d.Depth, z);
             if (d.Depth > 0) d.Position = d.Position with { Y = MathF.Max(d.Position.Y, Seabed.HeightAt(x, z) + 0.6f) };
             // What the raft has left behind makes room for new things ahead.
             var off = new Vector2(x, z) - raft;
-            if (!d.Hooked && (off.Length() > (d.Depth > 0 ? 100f : 220f) || Vector2.Dot(off, coming) < -Behind)) Debris.RemoveAt(i);
+            if (!d.Hooked && (off.Length() > (d.Depth > 0 ? 100f : 220f) || Vector2.Dot(off, coming) < -behind)) Debris.RemoveAt(i);
         }
         // Nets catch what drifts past them.
         _netCooldown = MathF.Max(0, _netCooldown - Dt);
@@ -267,7 +272,28 @@ public sealed class World
         }
     }
 
-    /// <summary>Where floating things arrive from, seen from the raft: upwind when it drifts, ahead when it sails.</summary>
+    /// <summary>What meets the raft bumps against it and slides along its side: time to pick it up by hand.</summary>
+    void Fend(Debris d)
+    {
+        var l = Raft.WorldToLocal(d.Position);
+        var p = new Vector2(l.X, l.Z);
+        if (p.Length() > Raft.Radius + 1) return;
+        var hex = Raft.Tiles.Keys.MinBy(h => Vector2.DistanceSquared(h.ToLocal(), p));
+        var away = p - hex.ToLocal();
+        float gap = Hex.Size + 0.4f - away.Length();
+        if (gap <= 0) return;
+        away = away.LengthSquared() > 1e-6f ? Vector2.Normalize(away) : Vector2.UnitX;
+        l += new Vector3(away.X, 0, away.Y) * MathF.Min(gap, 3 * Dt);
+        var w = Raft.LocalToWorld(l);
+        d.Position = new Vector3(w.X, d.Position.Y, w.Z);
+        // Carried along for a while, and eased toward the nearer side.
+        var ahead = Raft.Velocity.LengthSquared() > 1e-4f ? Vector2.Normalize(Raft.Velocity) : Wind.Direction;
+        var side = new Vector2(-ahead.Y, ahead.X);
+        float s = Vector2.Dot(new Vector2(w.X - Raft.Position.X, w.Z - Raft.Position.Z), side);
+        d.Velocity = Raft.Velocity * 0.75f + side * (s < 0 ? -0.35f : 0.35f);
+    }
+
+    /// <summary>Where floating things arrive from, seen from the raft: ahead under way, upwind at anchor.</summary>
     Vector2 ComingFrom
     {
         get
@@ -288,13 +314,13 @@ public sealed class World
         {
             if (initial)
             {
-                float a = _rng.Unit() * MathF.Tau;
-                p = raft + new Vector2(MathF.Cos(a), MathF.Sin(a)) * Range(8, 150);
+                p = raft + up * Range(-25, 170) + side * (Range(-16, 16) + Range(-16, 16));
+                if (Vector2.Distance(p, raft) < 6) continue;
             }
             else
             {
                 // Triangular spread: most debris aims at the raft, some passes wide.
-                p = raft + up * Range(110, 180) + side * (Range(-22, 22) + Range(-22, 22));
+                p = raft + up * Range(110, 180) + side * (Range(-15, 15) + Range(-15, 15));
                 // Never pop into view: outside a 100-degree cone unless far away.
                 var to = Vector2.Normalize(p - raft);
                 if (view.LengthSquared() > 0.1f && Vector2.Dot(to, Vector2.Normalize(view)) > 0.64f
@@ -412,6 +438,7 @@ public sealed class World
             // Heavy things come slower, and drag the raft toward them.
             float speed = 4.2f / (1f + mass * 0.45f);
             var v = dir * speed;
+            v += Raft.Velocity; // reeled toward a raft under way
             Hook.Position += new Vector3(v.X * Dt, 0, v.Y * Dt);
             Raft.ExternalPull += -dir * (mass * 0.12f);
             Hook.Strain += (mass * 0.17f - 0.22f) * Dt;

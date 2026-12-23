@@ -171,10 +171,12 @@ public sealed class Shark(World world)
 
     void SwimTo(Vector3 target, float speed, float agility, float dt)
     {
+        // It keeps pace with the raft: speeds are relative to it.
+        var carry = new Vector3(world.Raft.Velocity.X, 0, world.Raft.Velocity.Y);
         var to = target - Position;
         float d = to.Length();
         var wish = d > 1e-3f ? to / d * MathF.Min(speed, 0.6f + d * 1.6f) : Vector3.Zero;
-        Velocity = Vector3.Lerp(Velocity, wish, MathF.Min(1, dt * agility));
+        Velocity = Vector3.Lerp(Velocity, wish + carry, MathF.Min(1, dt * agility));
         Position += Velocity * dt;
         if (Velocity.LengthSquared() > 0.04f) Turn(Velocity, dt * 4);
     }

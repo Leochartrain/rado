@@ -26,6 +26,7 @@ uniform vec3 sun_light = vec3(1.0);
 uniform mat4 raft_inverse;
 uniform mat4 raft_transform;
 uniform float raft_radius = 0.0;
+uniform vec2 raft_speed = vec2(0.0); // through the water, world XZ
 uniform vec2 raft_tiles[64];
 uniform int raft_tile_count = 0;
 
@@ -107,6 +108,22 @@ void fragment() {
 		if (!FRONT_FACING && raft_hex(rl.xz) < 1.02) discard;
 		float rd = raft_distance(rl.xz);
 		amount = max(amount, (1.0 - smoothstep(0.62, 1.05, rd)) * 0.85);
+	}
+	// Under way: a moustache at the bow, and a wake that widens and fades behind.
+	float pace = length(raft_speed);
+	vec2 from_raft = wpos.xz - raft_transform[3].xz;
+	if (pace > 0.15 && dot(from_raft, from_raft) < 1600.0) {
+		vec2 ahead = raft_speed / pace;
+		float back = -dot(from_raft, ahead);
+		float across = abs(from_raft.x * ahead.y - from_raft.y * ahead.x);
+		float strength = clamp(pace * 0.8, 0.0, 1.0);
+		float half_width = raft_radius * 0.85 + max(back, 0.0) * 0.16;
+		float arms = 1.0 - smoothstep(0.0, 0.5 + max(back, 0.0) * 0.07, abs(across - half_width));
+		float trail = (1.0 - smoothstep(half_width * 0.35, half_width, across)) * 0.62;
+		float age = smoothstep(-raft_radius * 0.6, raft_radius * 0.5, back) * (1.0 - smoothstep(4.0 + pace * 5.0, 12.0 + pace * 12.0, back));
+		amount = max(amount, (arms * 0.72 + trail * 0.8) * age * strength);
+		float bow = 1.0 - smoothstep(0.75, 1.55, raft_distance(rl.xz));
+		amount = max(amount, bow * smoothstep(0.2, -0.6, back / max(raft_radius, 1.0)) * strength);
 	}
 	float foam = smoothstep(1.02 - amount * 0.46, 1.20 - amount * 0.36, lace) * step(0.02, amount);
 	foam *= 1.0 - smoothstep(90.0, 420.0, dist);
