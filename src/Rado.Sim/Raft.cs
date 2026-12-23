@@ -35,7 +35,8 @@ public enum Station { None, SolarStill, Streamer, Sail, Anchor, Smelter, Lantern
     // Furniture and decoration: nothing but comfort (the bed is slept in, the lamp shines).
     Table, Chair, Bench, Rocker, Shelf, Cupboard, Bed, PottedPlant, Vase, Clock, Rug, Flag, OilLamp,
     // Things are put away in these.
-    Crate, Chest, Trunk }
+    Crate, Chest, Trunk,
+    Purifier }
 
 public sealed class Tile
 {

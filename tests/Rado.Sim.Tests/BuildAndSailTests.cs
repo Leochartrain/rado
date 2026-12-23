@@ -24,6 +24,9 @@ static class Rich
         return w;
     }
 
+    /// <summary>Eats, drinks or throws one of these, wherever it is in the bag.</summary>
+    public static bool Serve(this World w, Item i) => Enumerable.Range(0, w.Inventory.Size).Any(s => w.Inventory.At(s) is { Empty: false } p && p.Item == i && w.Consume(w.Inventory, s));
+
     public static void Run(World w, float seconds, Intents i) { for (int k = 0; k < seconds * 60; k++) w.Step(i); }
     public static readonly Intents Idle = new(false, Vector2.UnitX);
 }
@@ -34,10 +37,11 @@ public class ResourceTests
     public void Everything_can_be_made_from_what_the_sea_gives()
     {
         // Floating things, barrels and the sea floor, then whatever they allow, until nothing new appears.
-        var have = new HashSet<Item> { Item.Gear, Item.Fish, Item.Coconut, Item.Banana, Item.Milk, Item.Crab, Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Water, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre };
+        var have = new HashSet<Item> { Item.Gear, Item.Fish, Item.Coconut, Item.Banana, Item.Milk, Item.Crab, Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre };
         for (int k = 0; k < 5; k++)
         {
-            foreach (var (raw, made) in Recipes.Smelting.Concat(Recipes.Cooking)) if (have.Contains(raw)) have.Add(made);
+            foreach (var (raw, made) in Recipes.Smelting.Concat(Recipes.Cooking).Concat(Recipes.Purifying)) if (have.Contains(raw)) have.Add(made);
+            if (have.Contains(Item.Bottle)) have.Add(Item.SeaWater);
             foreach (var r in Enum.GetValues<Recipe>()) if (Recipes.Makes(r) is var (item, _) && Recipes.Cost(r).All(c => have.Contains(c.item))) have.Add(item);
         }
         foreach (var i in Enum.GetValues<Item>()) Assert.Contains(i, have);

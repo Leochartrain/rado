@@ -127,7 +127,6 @@ public sealed class Shark(World world)
                 if (Timer <= 0) { Timer = 0.8f; world.Events.Enqueue(new(GameEventKind.SharkBites)); }
                 if (tile.Health > 0) break;
                 world.Lose(square);
-                world.Events.Enqueue(new(GameEventKind.TileLost));
                 Leave();
                 break;
             }

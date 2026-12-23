@@ -14,7 +14,7 @@ public static class Items
     /// <summary>How many share one square.</summary>
     public static int Stack(Item i) => IsGear(i) ? 1 : 20;
     /// <summary>Kept at hand: held, eaten or drunk.</summary>
-    public static bool Handy(Item i) => IsGear(i) || i == Item.Bait || Recipes.Quench(i) > 0 || Recipes.Meal(i) != null;
+    public static bool Handy(Item i) => IsGear(i) || i is Item.Bait or Item.Bottle or Item.SeaWater || Recipes.Quench(i) > 0 || Recipes.Meal(i) != null;
     /// <summary>How many times it serves before it breaks. 0: it does not wear.</summary>
     public static int Uses(Item i) => i switch { Item.Hook => 200, Item.IronHook => 700, Item.Spear => 40, Item.Rod => 40, _ => 0 };
     /// <summary>The square of the body where it is worn, -1 for the rest: head, back, side, feet.</summary>
@@ -111,6 +111,26 @@ public sealed class Inventory(int size, int bar = 0, Func<int>? open = null, Fun
         if (n <= 0) return default;
         _squares[square] = n == p.Count ? default : p with { Count = p.Count - n };
         return p with { Count = n };
+    }
+
+    /// <summary>One of the things in a square becomes another: a bottle is filled, or emptied. In place if it was alone. False when there is no room for it.</summary>
+    public bool Turn(int square, Item into)
+    {
+        var p = At(square);
+        if (p.Empty) return false;
+        _squares[square] = p.Count == 1 ? new(into, 1) : p with { Count = p.Count - 1 };
+        if (p.Count == 1 || Add(into) == 0) return true;
+        _squares[square] = p;
+        return false;
+    }
+
+    /// <summary>The same for as many as n of them, wherever they are. Returns how many.</summary>
+    public int TurnAll(Item from, Item into, int n)
+    {
+        int done = 0;
+        for (int s = 0; s < Size; s++)
+            while (done < n && _squares[s] is { Empty: false } p && p.Item == from && Turn(s, into)) done++;
+        return done;
     }
 
     /// <summary>Takes this thing in hand if it is on the bar.</summary>

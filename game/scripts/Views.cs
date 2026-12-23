@@ -158,6 +158,11 @@ public partial class RaftView : Node3D
                     lid.Rotation = new Vector3(Mathf.MoveToward(lid.Rotation.X, tile.Store == open ? -1.75f : 0, 0.10f), 0, 0);
                     break;
                 case Station.Smelter: s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0; break;
+                case Station.Purifier:
+                    s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0;
+                    s.GetNode<Node3D>("Content/Bottle").Visible = tile.MeltLeft > 0;
+                    s.GetNode<Node3D>("Content/Water").Visible = tile.MeltLeft <= 0 && tile.Melting != null;
+                    break;
                 case Station.Grill:
                     s.GetNode<Node3D>("Open").Visible = tile.MeltLeft > 0;
                     foreach (var part in s.GetNode("Content").GetChildren().Cast<Node3D>()) part.Visible = part.Name == $"{tile.Melting}{tile.MeltLeft <= 0}";

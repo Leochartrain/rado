@@ -54,7 +54,7 @@ public class SimTests
     {
         var w = new World(1);
         Assert.False(w.Build(new Spot(Piece.Foundation, new Square(9, 9))));
-        w.Inventory.TryTake([(Item.Plank, 4)]);
+        w.Inventory.Add(Item.Plastic, 5);
         Assert.False(w.Build(new Spot(Piece.Foundation, new Square(-1, 0))));
         w.Inventory.Add(Item.Plank, 3);
         int wood = w.Inventory[Item.Plank];
@@ -129,9 +129,11 @@ public class StationTests
         w.StageRiches(10); w.LearnAll();
         Assert.True(w.Craft(Recipe.Still, new Cell(default, 0)));
         for (int i = 0; i < 60 * 90; i++) w.Step(Idle);
-        int before = w.Inventory[Item.Water];
+        int before = w.Inventory[Item.Water], bottles = w.Inventory[Item.Bottle];
         Assert.True(w.CollectStill(new Cell(default, 0)));
         Assert.True(w.Inventory[Item.Water] > before);
-        Assert.True(w.Drink());
+        Assert.Equal(before + bottles, w.Inventory[Item.Water] + w.Inventory[Item.Bottle]);
+        Assert.True(w.Serve(Item.Water));
+        Assert.Equal(before + bottles, w.Inventory[Item.Water] + w.Inventory[Item.Bottle]);
     }
 }

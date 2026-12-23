@@ -273,7 +273,11 @@ public partial class Main
         await Take(Item.Water);
         Check("a key of the bar takes the water in hand", _tool == Tool.None && bag.InHand.Item == Item.Water && _morsel != null);
         Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
-        Check("clicking drinks it", _world.Survival.Thirst > thirst && bag.InHand.Empty);
+        Check("clicking drinks it and the bottle stays", _world.Survival.Thirst > thirst && bag.InHand.Item == Item.Bottle);
+        player.PutOnDeck(new Square(-1, 1).ToLocal());
+        (_yaw, _pitch) = (Mathf.Pi / 2, -0.75f); await Wait(0.1);
+        Click(MouseButton.Left, true); await Wait(0.05); Click(MouseButton.Left, false); await Wait(0.1);
+        Check("clicking on the sea fills it", bag.InHand.Item == Item.SeaWater);
         await Take(Item.Hammer);
         _pitch = -0.75f;
         for (int i = 0; i < 40 && _aimSpot == null; i++) { _yaw += 0.16f; await Wait(0.03); }

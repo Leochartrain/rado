@@ -90,16 +90,15 @@ public class IslandTests
     }
 
     [Fact]
-    public void The_spring_quenches_and_fills_a_few_bottles_only()
+    public void The_spring_quenches_and_fills_the_empty_bottles()
     {
         var w = OnLand(2);
+        w.Inventory.Add(Item.Bottle, 3);
         w.Player.Head = w.Island.Spring + new Vector3(3.6f, 0, 0) is var p ? p with { Y = w.Island.HeightAt(p.X, p.Z) + PlayerBody.EyeHeight } : default;
         w.Survival.Thirst = 5;
         Assert.True(w.Use());
         Assert.Equal(100, w.Survival.Thirst);
-        Assert.Equal(6, w.Inventory[Item.Water]);
-        w.Use();
-        Assert.Equal(6, w.Inventory[Item.Water]);
+        Assert.Equal((0, 4), (w.Inventory[Item.Bottle], w.Inventory[Item.Water]));
     }
 
     [Fact]

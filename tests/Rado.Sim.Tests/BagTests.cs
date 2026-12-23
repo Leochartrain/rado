@@ -149,6 +149,7 @@ public class BagTests
         w.Debris.Clear();
         w.Step(Rich.Idle);
         w.Debris.Clear();
+        w.Inventory.Add(Item.Plank, 5);
         int planks = w.Inventory[Item.Plank];
         int at = Enumerable.Range(0, 25).First(s => w.Inventory.At(s) is { Count: > 0, Item: Item.Plank });
         Assert.True(w.Discard(w.Inventory, at, 3));

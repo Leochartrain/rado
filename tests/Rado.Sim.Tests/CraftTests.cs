@@ -51,7 +51,7 @@ public class CraftTests
     {
         // From known recipes, sea and wrecks, every study material can be had without the recipe it opens.
         var known = Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).Count == 0).ToHashSet();
-        var have = new HashSet<Item> { Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Water, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre, Item.Gear, Item.Coconut, Item.Banana, Item.Milk, Item.Crab };
+        var have = new HashSet<Item> { Item.Plank, Item.Plastic, Item.Leaf, Item.Scrap, Item.Potato, Item.Beet, Item.Stone, Item.Sand, Item.Clay, Item.Seaweed, Item.MetalOre, Item.CopperOre, Item.Gear, Item.Coconut, Item.Banana, Item.Milk, Item.Crab };
         for (int k = 0; k < 12; k++)
         {
             foreach (var r in Enum.GetValues<Recipe>().Where(r => Recipes.Study(r).All(have.Contains))) known.Add(r);
@@ -59,6 +59,7 @@ public class CraftTests
             {
                 if (Recipes.Makes(r) is var (item, _)) have.Add(item);
                 if (r == Recipe.Rod) have.Add(Item.Fish);
+                if (r == Recipe.Bottle) have.Add(Item.SeaWater);
                 foreach (var (raw, made) in Recipes.Turns(Recipes.Places(r))) if (have.Contains(raw)) have.Add(made);
             }
         }
@@ -129,11 +130,10 @@ public class CraftTests
     {
         foreach (var (raw, made) in Recipes.Cooking) Assert.True(Recipes.Meal(made)!.Value.hunger > Recipes.Meal(raw)!.Value.hunger + 10);
         var w = Rich(6, 1);
-        Assert.Equal(Item.BakedPotato, w.Food);
         w.Survival.Hunger = 10;
-        Assert.True(w.Eat(Item.Fish));
+        Assert.True(w.Serve(Item.Fish));
         Assert.InRange(w.Survival.Health, 93, 95);
-        Assert.False(w.Eat(Item.Stone));
+        Assert.False(w.Serve(Item.Stone));
     }
 
     [Fact]
@@ -163,8 +163,8 @@ public class CraftTests
         w.Shark.RaftIn = 1;
         for (int k = 0; k < 60 * 90 && w.Shark.State != SharkState.Bite; k++) w.Step(Idle);
         Assert.Equal(SharkState.Bite, w.Shark.State);
-        Assert.True(w.ThrowBait());
-        Assert.False(w.ThrowBait());
+        Assert.True(w.Serve(Item.Bait));
+        Assert.False(w.Serve(Item.Bait));
         Assert.Equal(SharkState.Flee, w.Shark.State);
         Assert.True(w.Shark.RaftIn > 400);
     }
@@ -200,7 +200,7 @@ public class GoalTests
         Assert.True(w.Craft(Recipe.Grill, new Cell(new Square(1, 0), 0)));
         for (int k = 0; k < 60; k++) w.Step(idle);
         Assert.Equal([Goal.Planks, Goal.Grill], w.Goals.Done.Order());
-        Assert.Equal(Goal.Still, w.Goals.Next);
+        Assert.Equal(Goal.Hammer, w.Goals.Next);
         Assert.Equal(2, w.Events.Count(e => e.Kind == GameEventKind.GoalReached));
         w.Inventory.TryTake([(Item.Plank, w.Inventory[Item.Plank])]);
         var again = new World(SaveData.FromJson(w.Save().ToJson()));

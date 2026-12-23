@@ -43,7 +43,7 @@ public enum GameEventKind
     LineCast, LineIn, FishBites, FishGone, FishCaught, Cooked, CookStarted, Planted, Grown, DeskOpened, Studied, Learned, BaitThrown,
     LandAhead, Beached, SteppedAshore, SpringDrunk, ChestOpened, JournalRead, GoatMilked, ParrotFlew, NoWater, FireLit, FireFed, GoalReached, Slept, NotTired, NotNow, Dug, TreasureFound, NoShovel,
     CacheOpened, SharkLost, SharkArrives, Stung, WhalePasses, WreckNear,
-    BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown,
+    BagFull, ToolBroke, NotEmpty, ChestUsed, Thrown, BottleFilled, NoBottle, Purified,
     ClimbedAboard, Drowning, Repaired, SpearMissed, SharkComes, SharkStalks, SharkBites, SharkHit, SharkFlees, TileLost, PlayerBitten,
 }
 
@@ -161,12 +161,10 @@ public sealed class World
         Crags = new Crags(Wrecks);
         LandLife = new LandLife(this);
         SetSea(new Archipelago(seed, new Landfall(Archipelago.HomeId, Wind.Direction * FirstIsland, Wind.Angle + MathF.PI, Math.Abs(seed), IslandKind.Jungle)));
-        foreach (var tool in new[] { Item.Hook, Item.Hammer }) Inventory.Add(tool);
-        Inventory.Add(Item.Water, 1);
+        // A hook, a last bottle of water, something to eat: the rest is on the water.
+        Inventory.Add(Item.Hook);
+        Inventory.Add(Item.Water);
         Inventory.Add(Item.Potato, 2);
-        Inventory.Add(Item.Plank, 4);
-        Inventory.Add(Item.Plastic, 2);
-        Inventory.Add(Item.Leaf, 2);
         Raft.Position = new Vector3(0, Waves.HeightAt(0, 0, 0) + Raft.Freeboard, 0);
         Raft.Velocity = Wind.Direction * Raft.Drift;
         for (int i = 0; i < TargetDebris; i++) SpawnDebris(initial: true, Vector2.UnitX);
@@ -774,7 +772,7 @@ public sealed class World
         }
     }
 
-    static float Seconds(Station s) => s switch { Station.Grill => 25f, Station.Planter => 260f, _ => 40f };
+    static float Seconds(Station s) => s switch { Station.Grill => 25f, Station.Purifier => 30f, Station.Planter => 260f, _ => 40f };
     const int Harvest = 3;
 
     void StepStations()
@@ -787,7 +785,7 @@ public sealed class World
             {
                 // Rain waters the vegetables.
                 tile.MeltLeft -= Dt * (tile.Station == Station.Planter ? 1 + Weather.Look.Rain : 1);
-                if (tile.MeltLeft <= 0) Events.Enqueue(new(tile.Station switch { Station.Grill => GameEventKind.Cooked, Station.Planter => GameEventKind.Grown, _ => GameEventKind.MeltDone }));
+                if (tile.MeltLeft <= 0) Events.Enqueue(new(tile.Station switch { Station.Grill => GameEventKind.Cooked, Station.Planter => GameEventKind.Grown, Station.Purifier => GameEventKind.Purified, _ => GameEventKind.MeltDone }));
             }
             if (tile.Station != Station.SolarStill || tile.StillWater >= 3f) continue;
             bool wasReady = tile.StillWater >= 1f;
@@ -813,7 +811,8 @@ public sealed class World
         }
         if (NextFor(tile.Station) is not { } raw || !Inventory.TryTake([(raw, 1), (Feeds(tile.Station), 1)])) { Events.Enqueue(new(GameEventKind.CannotAfford)); return false; }
         (tile.Melting, tile.MeltLeft) = (raw, Seconds(tile.Station));
-        Events.Enqueue(new(tile.Station switch { Station.Grill => GameEventKind.CookStarted, Station.Planter => GameEventKind.Planted, _ => GameEventKind.MeltStarted }));
+        if (Feeds(tile.Station) == Item.Water) Give(Item.Bottle, 1);
+        Events.Enqueue(new(tile.Station switch { Station.Grill or Station.Purifier => GameEventKind.CookStarted, Station.Planter => GameEventKind.Planted, _ => GameEventKind.MeltStarted }));
         return true;
     }
 
@@ -844,6 +843,8 @@ public sealed class World
 
     // --- What the player can use from where they stand -----------------------------------------
 
+    static readonly HashSet<Station> Usable = [Station.Purifier, Station.SolarStill, Station.Sail, Station.Anchor, Station.Smelter, Station.Desk, Station.Grill, Station.Planter, Station.Hammock, Station.Bed, Station.Crate, Station.Chest, Station.Trunk];
+
     /// <summary>Closest usable thing: a gull on deck, a station, something on the bottom or something floating.</summary>
     public Reach InReach()
     {
@@ -852,7 +853,7 @@ public sealed class World
         {
             var gull = Fauna.Animals.Where(a => a is { Kind: AnimalKind.Gull, State: AnimalState.OnRaft, Tame: false })
                 .FirstOrDefault(a => Vector3.Distance(a.Perch, Player.Feet) < 1.9f);
-            var near = Raft.AllTiles().Where(t => t.tile.Station is Station.SolarStill or Station.Sail or Station.Anchor or Station.Smelter or Station.Desk or Station.Grill or Station.Planter or Station.Hammock or Station.Bed or Station.Crate or Station.Chest or Station.Trunk)
+            var near = Raft.AllTiles().Where(t => Usable.Contains(t.tile.Station))
                 .Select(t => (t.cell, dist: Vector3.Distance(new Spot(Piece.Floor, t.cell.Square, t.cell.Level).Centre, Player.Feet)))
                 .Where(t => t.dist < 1.5f).OrderBy(t => t.dist).Take(1).ToList();
             // A net is emptied from the deck beside it.
@@ -1017,7 +1018,7 @@ public sealed class World
         {
             case IslandPlace.Spring:
                 Survival.Thirst = 100;
-                Inventory.Add(Item.Water, Math.Max(0, SpringFill - Inventory[Item.Water]));
+                Inventory.TurnAll(Item.Bottle, Item.Water, int.MaxValue);
                 Events.Enqueue(new(GameEventKind.SpringDrunk));
                 return true;
             case IslandPlace.Chest:
@@ -1094,9 +1095,6 @@ public sealed class World
         return true;
     }
 
-    /// <summary>Bottles filled at the spring.</summary>
-    const int SpringFill = 6;
-
     bool UseStation(Cell cell)
     {
         var tile = Raft.TileAt(cell)!;
@@ -1104,7 +1102,7 @@ public sealed class World
         switch (tile.Station)
         {
             case Station.SolarStill: return CollectStill(cell);
-            case Station.Smelter or Station.Grill or Station.Planter: return UseSlow(tile);
+            case Station.Smelter or Station.Purifier or Station.Grill or Station.Planter: return UseSlow(tile);
             case Station.Hammock or Station.Bed: return Sleep();
             case Station.Desk: Events.Enqueue(new(GameEventKind.DeskOpened)); return true;
             case Station.Crate or Station.Chest or Station.Trunk: Events.Enqueue(new(GameEventKind.ChestUsed)); return true;
@@ -1172,23 +1170,38 @@ public sealed class World
         if (Raft.TileAt(cell) is not { Station: Station.SolarStill } tile) return false;
         int n = (int)tile.StillWater;
         if (n == 0) return false;
-        n = Math.Min(n, Inventory.RoomFor(Item.Water));
-        if (n == 0) { Events.Enqueue(new(GameEventKind.BagFull)); return false; }
+        n = Inventory.TurnAll(Item.Bottle, Item.Water, n);
+        if (n == 0) { Events.Enqueue(new(GameEventKind.NoBottle)); return false; }
         tile.StillWater -= n;
-        Give(Item.Water, n);
+        Events.Enqueue(new(GameEventKind.Collected, Item.Water, n));
         return true;
     }
 
-    public bool Drink()
+    const float DipReach = 3.3f;
+    /// <summary>Is there water at arm's length where the player looks? Not through the deck.</summary>
+    public bool CanDip(Vector3 look)
     {
-        if (Drinkable is not { } drink || !Inventory.TryTake([(drink, 1)])) return false;
-        Quaff(drink);
-        Events.Enqueue(new(GameEventKind.Drank));
-        return true;
+        if (Player.Swimming) return true;
+        look = Vector3.Normalize(look);
+        for (float d = 0.2f; d < DipReach; d += 0.1f)
+        {
+            var p = Player.Eyes + look * d;
+            if (Player.Aboard && Raft.WorldToLocal(p) is var l && l.Y < 0 && Raft.Tiles.TryGetValue(Square.FromLocal(l.X, l.Z), out var under) && !under.Net) return false;
+            if (GroundAt(p.X, p.Z) > p.Y) return false;
+            if (p.Y < Waves.HeightAt(p.X, p.Z, WaveTime)) return true;
+        }
+        return false;
     }
 
-    /// <summary>What the player would drink next: water first.</summary>
-    public Item? Drinkable => new[] { Item.Water, Item.Coconut, Item.Milk }.Where(i => Inventory[i] > 0).Select(i => (Item?)i).FirstOrDefault();
+    /// <summary>Fills the bottle in hand at the sea.</summary>
+    public bool Dip(Vector3 look)
+    {
+        if (Inventory.InHand is not { Empty: false, Item: Item.Bottle } || !CanDip(look)) return false;
+        if (!Inventory.Turn(Inventory.Hand, Item.SeaWater)) { Events.Enqueue(new(GameEventKind.BagFull)); return false; }
+        Events.Enqueue(new(GameEventKind.BottleFilled));
+        Events.Enqueue(new(GameEventKind.Collected, Item.SeaWater, 1));
+        return true;
+    }
 
     void Quaff(Item i)
     {
@@ -1198,37 +1211,22 @@ public sealed class World
         Survival.Health = Math.Clamp(Survival.Health + health, 1, 100);
     }
 
-    /// <summary>What the player would eat next: cooked first, raw fish last.</summary>
-    public Item? Food => new[] { Item.BakedPotato, Item.GrilledFish, Item.GrilledCrab, Item.Banana, Item.Potato, Item.Beet, Item.Coconut, Item.Milk, Item.Crab, Item.Fish }.Where(i => Inventory[i] > 0).Select(i => (Item?)i).FirstOrDefault();
-
     /// <summary>What a gull accepts: raw things, fish first.</summary>
     public Item? GullFood => new[] { Item.Fish, Item.Potato, Item.Beet }.Where(i => Inventory[i] > 0).Select(i => (Item?)i).FirstOrDefault();
-
-    public bool Eat(Item? choice = null)
-    {
-        if ((choice ?? Food) is not { } food || Recipes.Meal(food) == null || !Inventory.TryTake([(food, 1)])) return false;
-        Quaff(food);
-        Events.Enqueue(new(GameEventKind.Ate, food));
-        return true;
-    }
 
     /// <summary>Eats, drinks or throws one of what is in a square.</summary>
     public bool Consume(Inventory from, int square)
     {
         var item = from.At(square) is { Empty: false } p ? p.Item : (Item?)null;
         if (item is not { } what || what != Item.Bait && Recipes.Quench(what) == 0 && Recipes.Meal(what) == null) return false;
-        from.TakeAt(square, 1);
+        // The bottle stays.
+        if (what != Item.Water || !from.Turn(square, Item.Bottle))
+        {
+            from.TakeAt(square, 1);
+            if (what == Item.Water) Give(Item.Bottle, 1);
+        }
         if (what == Item.Bait) Shark.Lure(); else Quaff(what);
         Events.Enqueue(what == Item.Bait ? new(GameEventKind.BaitThrown) : what is Item.Water or Item.Milk ? new(GameEventKind.Drank, what) : new(GameEventKind.Ate, what));
-        return true;
-    }
-
-    /// <summary>A smelly bundle thrown far: the shark follows it and forgets the raft for a while.</summary>
-    public bool ThrowBait()
-    {
-        if (!Inventory.TryTake([(Item.Bait, 1)])) return false;
-        Shark.Lure();
-        Events.Enqueue(new(GameEventKind.BaitThrown));
         return true;
     }
 

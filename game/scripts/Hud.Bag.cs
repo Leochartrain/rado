@@ -301,7 +301,7 @@ public partial class Hud
 
     static Node3D TabModel(Craftbook page) => page switch
     {
-        Craftbook.Materials => Props.Item(Item.Rope), Craftbook.Tools => new HammerModel(), Craftbook.Living => Props.Station(Station.SolarStill), Craftbook.Storage => Props.Station(Station.Chest),
+        Craftbook.Materials => Props.Item(Item.Rope), Craftbook.Tools => new HammerModel(), Craftbook.Living => Props.Station(Station.Purifier), Craftbook.Storage => Props.Station(Station.Chest),
         Craftbook.Sailing => RaisedSail(), Craftbook.Decor => Props.Station(Station.Chair), _ => ItemModel(Item.Backpack),
     };
 

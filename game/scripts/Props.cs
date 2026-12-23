@@ -20,7 +20,7 @@ public static class Props
         CopperRock = Grain(new Color(0.42f, 0.52f, 0.46f), 0.1f, 0.8f), Copper = Mats.Std(new Color(0.86f, 0.44f, 0.24f), 0.32f, 0.9f),
         Rust = Grain(new Color(0.62f, 0.34f, 0.20f), 0.5f, 0.75f), Steel = Mats.Std(new Color(0.58f, 0.60f, 0.62f), 0.38f, 0.9f),
         Skin = Grain(new Color(0.95f, 0.72f, 0.42f)), Beetroot = Grain(new Color(0.62f, 0.10f, 0.24f)), Straw = Grain(new Color(1.0f, 0.82f, 0.46f)),
-        Sack = Grain(new Color(0.92f, 0.78f, 0.55f), scale: 5), Roast = Grain(new Color(0.55f, 0.32f, 0.14f)), Soil = Grain(new Color(0.30f, 0.21f, 0.14f)), Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
+        Fresh = Mats.Std(new Color(0.20f, 0.50f, 0.62f), 0.1f), Salty = Mats.Std(new Color(0.24f, 0.44f, 0.30f), 0.12f), Sack = Grain(new Color(0.92f, 0.78f, 0.55f), scale: 5), Roast = Grain(new Color(0.55f, 0.32f, 0.14f)), Soil = Grain(new Color(0.30f, 0.21f, 0.14f)), Green = Mats.Std(new Color(0.24f, 0.36f, 0.12f), 0.7f), Palm = TwoSided(new Color(0.38f, 0.47f, 0.14f)), DryPalm = TwoSided(new Color(0.66f, 0.54f, 0.27f)),
         Hammock = TwoSided(new Color(0.72f, 0.42f, 0.24f)), Husk = Grain(new Color(0.50f, 0.34f, 0.20f), scale: 6), Weed = TwoSided(new Color(0.62f, 0.60f, 0.12f)), Ember = new() { AlbedoColor = new Color(1, 0.5f, 0.15f), EmissionEnabled = true, Emission = new Color(1, 0.35f, 0.08f), EmissionEnergyMultiplier = 3 };
     static StandardMaterial3D TwoSided(Color c) => new() { AlbedoColor = c, Roughness = 0.75f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
@@ -316,9 +316,11 @@ public static class Props
                 Mats.Part(n, Mats.Box(0.40f, 0.52f, 0.02f), Mats.Std(new Color(0.55f, 0.85f, 0.82f), 0.05f, 0.1f, 0.65f), rotDeg: new Vector3(-12, 20, 0));
                 Mats.Part(n, Mats.Box(0.40f, 0.52f, 0.02f), Mats.Std(new Color(0.55f, 0.85f, 0.82f), 0.05f, 0.1f, 0.65f), new Vector3(0.12f, -0.02f, -0.12f), new Vector3(-12, 8, 0));
                 break;
-            case Sim.Item.Water:
-                Mats.Part(n, Mats.Cyl(0.11f, 0.26f, 18), Mats.Std(new Color(0.20f, 0.50f, 0.62f), 0.1f));
-                Mats.Part(n, Mats.Cyl(0.11f, 0.07f, 18, 0.04f), Mats.Std(new Color(0.55f, 0.75f, 0.76f), 0.1f), new Vector3(0, 0.165f, 0));
+            case Sim.Item.Bottle or Sim.Item.SeaWater or Sim.Item.Water:
+                // Blown glass, a cork, a turn of rope. Clear blue: to drink. Green and cloudy: straight from the sea.
+                if (i == Sim.Item.Bottle) Mats.Part(n, Mats.Cyl(0.11f, 0.26f, 18), Mats.Std(new Color(0.62f, 0.80f, 0.78f), 0.05f, 0, 0.42f));
+                else Mats.Part(n, Mats.Cyl(0.11f, 0.26f, 18), i == Sim.Item.Water ? Fresh : Salty);
+                Mats.Part(n, Mats.Cyl(0.11f, 0.07f, 18, 0.04f), Mats.Std(new Color(0.55f, 0.75f, 0.76f), 0.1f, 0, i == Sim.Item.Bottle ? 0.5f : 1), new Vector3(0, 0.165f, 0));
                 Mats.Part(n, Mats.Cyl(0.035f, 0.07f, 12), Mats.Cork, new Vector3(0, 0.23f, 0));
                 Mats.Part(n, new TorusMesh { InnerRadius = 0.105f, OuterRadius = 0.125f, Rings = 20, RingSegments = 6 }, Mats.Rope, new Vector3(0, 0.05f, 0));
                 break;
@@ -553,6 +555,28 @@ public static class Props
                 fire.AddChild(new FireSound());
                 Scaled(fire, Pebble, Ember, 0.20f, new Vector3(0, 0.20f, 0));
                 fire.AddChild(new OmniLight3D { Position = new Vector3(0.45f, 0.3f, 0), LightColor = new Color(1, 0.45f, 0.15f), OmniRange = 3, LightEnergy = 1.6f });
+                break;
+            case Sim.Station.Purifier:
+                // A pot of sea water over a small fire; the steam runs down a brass pipe into a bottle.
+                Mats.Part(n, Mats.Box(0.98f, 0.05f, 0.62f), Wood[1], new Vector3(0, 0.025f, 0));
+                for (int k = 0; k < 7; k++) Scaled(n, Pebble, Stone, 0.10f, new Vector3(-0.20f + Mathf.Cos(k * 0.9f + 0.4f) * 0.22f, 0.10f, Mathf.Sin(k * 0.9f + 0.4f) * 0.22f), new Vector3(0, k * 70, 0));
+                foreach (int k in new[] { 0, 1, 2 }) Mats.Part(n, Mats.Cyl(0.026f, 0.34f, 8), Wood[k], new Vector3(-0.20f, 0.09f + k * 0.025f, 0), new Vector3(90, k * 60, 0));
+                foreach (int k in new[] { 0, 1, 2 }) Mats.Part(n, Mats.Cyl(0.014f, 0.48f, 6), Mats.Iron, new Vector3(-0.20f + Mathf.Cos(k * 2.094f) * 0.20f, 0.27f, Mathf.Sin(k * 2.094f) * 0.20f), new Vector3(Mathf.Sin(k * 2.094f) * -14, 0, Mathf.Cos(k * 2.094f) * 14));
+                Models.Add(n, "brass_pot_01", 0.36f, new Vector3(-0.20f, 0.56f, 0));
+                Mats.Part(n, Mats.Cyl(0.155f, 0.16f, 18, 0.03f), Copper, new Vector3(-0.20f, 0.72f, 0));
+                Mats.Part(n, Shapes.Tube([new(-0.20f, 0.78f, 0), new(-0.12f, 0.87f, 0), new(0.10f, 0.80f, 0), new(0.27f, 0.56f, 0), new(0.30f, 0.40f, 0)], [0.022f, 0.022f, 0.020f, 0.018f, 0.016f], 10, 6), Mats.Brass);
+                Mats.Part(n, Mats.Box(0.20f, 0.10f, 0.24f), Wood[0], new Vector3(0.30f, 0.10f, 0));
+                var boil = Child(n, "Open");
+                boil.AddChild(new FireSound());
+                Scaled(boil, Pebble, Ember, 0.13f, new Vector3(-0.20f, 0.08f, 0));
+                boil.AddChild(new OmniLight3D { Position = new Vector3(-0.20f, 0.3f, 0), LightColor = new Color(1, 0.45f, 0.15f), OmniRange = 3, LightEnergy = 1.4f });
+                var flasks = Child(n, "Content");
+                foreach (var what in new[] { Sim.Item.Bottle, Sim.Item.Water })
+                {
+                    var flask = Item(what);
+                    (flask.Name, flask.Position, flask.Scale, flask.Visible) = ($"{what}", new Vector3(0.30f, 0.245f, 0), Vector3.One * 0.72f, false);
+                    flasks.AddChild(flask);
+                }
                 break;
             case Sim.Station.Desk:
                 for (int k = 0; k < 4; k++) Mats.Part(n, Mats.Box(0.86f, 0.035f, 0.135f), Wood[k % 3], new Vector3(0, 0.72f, k * 0.14f - 0.21f));

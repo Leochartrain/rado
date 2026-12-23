@@ -66,6 +66,7 @@ public class SaveTests
         var w = Open("save-v6.json");
         Assert.True(w.Island.Burning > 0);
         Assert.Superset(new HashSet<Goal> { Goal.Planks, Goal.Spear, Goal.Hammock, Goal.Ashore, Goal.Hearth }, w.Goals.Done.ToHashSet());
+        Assert.Contains(Goal.Hammer, w.Goals.Done);
         Assert.Equal(Goal.Still, w.Goals.Next);
         Play(w, 0, 3000);
     }

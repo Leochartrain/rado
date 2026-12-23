@@ -18,7 +18,8 @@ public enum Item
     Fish, GrilledFish, BakedPotato, Bait,
     // From the island
     Coconut, Banana, Milk, Crab, GrilledCrab,
-    Water,
+    // A bottle: empty, filled at the sea, fit to drink.
+    Bottle, SeaWater, Water,
     // Gear, one to a square: Items.IsGear relies on the first and the last.
     Hook, IronHook, Hammer, Spear, Paddle, Rod, Compass, Spyglass, DiveLamp, Backpack, AirFlask, Flippers,
 }
@@ -45,7 +46,7 @@ public enum Recipe
 {
     Rope, SeaweedRope, Nail, Brick,
     Hammer, Hook, Spear, Paddle, ReinforcedHook, Rod, Bait,
-    Still, Streamer, Sail, Anchor, Smelter, Lantern,
+    Purifier, Bottle, Still, Streamer, Sail, Anchor, Smelter, Lantern,
     Desk, Grill, Planter, Crate, Chest, Trunk,
     Backpack, Flippers, AirFlask, DiveLamp,
     Hammock, Compass, Spyglass,
@@ -72,7 +73,9 @@ public static class Recipes
         Recipe.Spear => [(Item.Plank, 6), (Item.Rope, 3)],
         Recipe.Paddle => [(Item.Plank, 5), (Item.Rope, 2)],
         Recipe.ReinforcedHook => [(Item.MetalIngot, 2), (Item.Rope, 4)],
-        Recipe.Still => [(Item.Plank, 5), (Item.Plastic, 6), (Item.Leaf, 3)],
+        Recipe.Purifier => [(Item.Plank, 6), (Item.Leaf, 4), (Item.Plastic, 4)],
+        Recipe.Bottle => [(Item.Plastic, 3)],
+        Recipe.Still => [(Item.Plank, 6), (Item.Glass, 3), (Item.CopperIngot, 2), (Item.Rope, 2)],
         Recipe.Streamer => [(Item.Plank, 2), (Item.Leaf, 2), (Item.Rope, 1)],
         Recipe.Sail => [(Item.Plank, 6), (Item.Leaf, 6), (Item.Rope, 2)],
         Recipe.Anchor => [(Item.Plank, 3), (Item.Rope, 6), (Item.Stone, 5)],
@@ -81,7 +84,7 @@ public static class Recipes
         Recipe.Rod => [(Item.Plank, 3), (Item.Rope, 4), (Item.Nail, 1)],
         Recipe.Bait => [(Item.Fish, 2), (Item.Rope, 1)],
         Recipe.Desk => [(Item.Plank, 8), (Item.Nail, 2), (Item.Leaf, 2)],
-        Recipe.Grill => [(Item.Plank, 3), (Item.Stone, 4), (Item.Scrap, 2)],
+        Recipe.Grill => [(Item.Plank, 6), (Item.Leaf, 4), (Item.Scrap, 2)],
         Recipe.Planter => [(Item.Plank, 6), (Item.Sand, 3), (Item.Clay, 2)],
         Recipe.Flippers => [(Item.Plastic, 6), (Item.Seaweed, 4), (Item.Rope, 2)],
         Recipe.AirFlask => [(Item.Gear, 2), (Item.CopperIngot, 2), (Item.Plastic, 4), (Item.Rope, 2)],
@@ -112,6 +115,7 @@ public static class Recipes
         Recipe.Nail => (Item.Nail, 3),
         Recipe.Brick => (Item.Brick, 1),
         Recipe.Bait => (Item.Bait, 1),
+        Recipe.Bottle => (Item.Bottle, 1),
         Recipe.Hammer => (Item.Hammer, 1), Recipe.Hook => (Item.Hook, 1), Recipe.ReinforcedHook => (Item.IronHook, 1), Recipe.Spear => (Item.Spear, 1),
         Recipe.Paddle => (Item.Paddle, 1), Recipe.Rod => (Item.Rod, 1), Recipe.Compass => (Item.Compass, 1), Recipe.Spyglass => (Item.Spyglass, 1),
         Recipe.Backpack => (Item.Backpack, 1), Recipe.Flippers => (Item.Flippers, 1), Recipe.AirFlask => (Item.AirFlask, 1), Recipe.DiveLamp => (Item.DiveLamp, 1),
@@ -121,7 +125,7 @@ public static class Recipes
     /// <summary>What it becomes on the raft, None for the rest.</summary>
     public static Station Places(Recipe r) => r switch
     {
-        Recipe.Still => Station.SolarStill, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
+        Recipe.Purifier => Station.Purifier, Recipe.Still => Station.SolarStill, Recipe.Streamer => Station.Streamer, Recipe.Sail => Station.Sail,
         Recipe.Anchor => Station.Anchor, Recipe.Smelter => Station.Smelter, Recipe.Lantern => Station.Lantern,
         Recipe.Desk => Station.Desk, Recipe.Grill => Station.Grill, Recipe.Planter => Station.Planter, Recipe.Hammock => Station.Hammock,
         Recipe.Crate => Station.Crate, Recipe.Chest => Station.Chest, Recipe.Trunk => Station.Trunk,
@@ -144,6 +148,7 @@ public static class Recipes
     {
         Recipe.ReinforcedHook or Recipe.Trunk => [Item.MetalIngot],
         Recipe.Bait => [Item.Fish],
+        Recipe.Still => [Item.Glass],
         Recipe.Smelter => [Item.Brick, Item.Nail],
         Recipe.Lantern => [Item.CopperIngot, Item.Glass],
         Recipe.Flippers => [Item.Seaweed, Item.Plastic],
@@ -181,9 +186,11 @@ public static class Recipes
     };
 
     /// <summary>What a station turns into something else, given time.</summary>
-    public static IReadOnlyDictionary<Item, Item> Turns(Station s) => s switch { Station.Smelter => Smelting, Station.Grill => Cooking, Station.Planter => Growing, _ => new Dictionary<Item, Item>() };
+    public static IReadOnlyDictionary<Item, Item> Turns(Station s) => s switch { Station.Smelter => Smelting, Station.Purifier => Purifying, Station.Grill => Cooking, Station.Planter => Growing, _ => new Dictionary<Item, Item>() };
 
     public static readonly IReadOnlyDictionary<Item, Item> Cooking = new Dictionary<Item, Item> { [Item.Fish] = Item.GrilledFish, [Item.Crab] = Item.GrilledCrab, [Item.Potato] = Item.BakedPotato };
+
+    public static readonly IReadOnlyDictionary<Item, Item> Purifying = new Dictionary<Item, Item> { [Item.SeaWater] = Item.Water };
 
     /// <summary>A planted vegetable gives several.</summary>
     public static readonly IReadOnlyDictionary<Item, Item> Growing = new Dictionary<Item, Item> { [Item.Potato] = Item.Potato, [Item.Beet] = Item.Beet, [Item.Coconut] = Item.Coconut, [Item.Banana] = Item.Banana };

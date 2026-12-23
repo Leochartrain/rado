@@ -95,6 +95,7 @@ public partial class Main : Node3D
         if (_args.ContainsKey("give"))
         {
             _world.StageRiches(150);
+            _world.Inventory.Add(Item.Hammer);
             if (!_args.ContainsKey("selftest")) _world.LearnAll();
             _world.Craft(Recipe.Still, new Cell(new Square(1, 1), 0));
             _world.Build(new Spot(Piece.Net, new Square(2, 0)));
@@ -185,6 +186,7 @@ public partial class Main : Node3D
             case "rod": _world.Craft(Recipe.Rod); Hold(Item.Rod); _world.Fishing.Cast((-_cam.GlobalBasis.Z).S(), 0.3f); break;
             case "keys": _menu.Open(true); _menu.OpenTab(2); break;
             case "spear": _world.Craft(Recipe.Spear); Hold(Item.Spear); break;
+            case "dip": _world.Inventory.Add(Item.Bottle, 2); Hold(Item.Bottle); break;
             case "chest": _world.Craft(Recipe.Chest); if (_world.Raft.AllTiles().First(t => t.tile.Store != null).tile.Store is { } full) { foreach (var i in Items.Loose.Take(12)) full.Add(i, 7 + (int)i); _hud.OpenChest(full, T("recipe.Chest")); } break;
             case "bundle": _world.StageBundle(4); break;
             case "pause": _menu.Open(true); break;
@@ -278,7 +280,11 @@ public partial class Main : Node3D
         }
         else if (_tool == Tool.None)
         {
-            if (_world.Consume(_world.Inventory, _world.Inventory.Hand)) (_bite, _waitRelease) = (1, true);
+            var held = _world.Inventory.InHand;
+            _waitRelease = true;
+            if (held is { Empty: false, Item: Item.Bottle }) { if (_world.Dip((-_cam.GlobalBasis.Z).S())) _scoop = 1; }
+            else if (held is { Empty: false, Item: Item.SeaWater }) _hud.Say(T("sea.salty"));
+            else if (_world.Consume(_world.Inventory, _world.Inventory.Hand)) _bite = 1;
         }
         else if (_tool == Tool.Hook)
         {
@@ -636,7 +642,8 @@ public partial class Main : Node3D
             case GameEventKind.NetCaught: _sounds.Play("splash", -16); return;
             case GameEventKind.NetFull: _sounds.Play("splash", -12); break;
             case GameEventKind.GullGift: _sounds.Play("gain", -10); _hud.Gained(e.Item!.Value, e.Count, T("feed.gull")); break;
-            case GameEventKind.StillReady: _sounds.Play("gain", -10); break;
+            case GameEventKind.StillReady or GameEventKind.Purified: _sounds.Play("gain", -10); break;
+            case GameEventKind.BottleFilled: _sounds.Play("wade", -6); return;
         }
         // The sea has names: which shark, which whale.
         if (e.Kind is GameEventKind.SharkArrives or GameEventKind.SharkComes or GameEventKind.SharkStalks or GameEventKind.SharkFlees or GameEventKind.SharkLost or GameEventKind.TileLost or GameEventKind.PlayerBitten)
@@ -785,13 +792,15 @@ public partial class Main : Node3D
         // To the mouth and back.
         _bite = Mathf.MoveToward(_bite, 0, dt / 0.5f);
         float up = Mathf.Sin(_bite * Mathf.Pi);
+        _scoop = Mathf.MoveToward(_scoop, 0, dt / 0.6f);
+        float down = Mathf.Sin(_scoop * Mathf.Pi);
         if (_morsel == null) return;
         _morsel.Visible = !BareHands;
-        _morsel.Position = new Vector3(0.24f - up * 0.20f, -0.23f + up * 0.10f, -0.46f + up * 0.14f);
-        _morsel.RotationDegrees = new Vector3(up * 25, 0, 6);
+        _morsel.Position = new Vector3(0.24f - up * 0.20f - down * 0.10f, -0.23f + up * 0.10f - down * 0.16f, -0.46f + up * 0.14f - down * 0.24f);
+        _morsel.RotationDegrees = new Vector3(up * 25 - down * 70, 0, 6);
     }
 
-    float _bite;
+    float _bite, _scoop;
     Node3D? _morsel;
     /// <summary>Food, drink or material held in the fist.</summary>
     void ShowHeld(Item? item)
@@ -928,6 +937,8 @@ public partial class Main : Node3D
             if (_world.Fishing.State == LineState.Biting) return T("rod.bite");
             if (_world.Fishing.State == LineState.Waiting) return T("rod.wait");
         }
+        var held = _world.Inventory.InHand;
+        if (held is { Empty: false, Item: Item.Bottle } && !_world.Player.Swimming && _world.CanDip((-_cam.GlobalBasis.Z).S())) return T("bottle.fill");
         var r = _world.InReach();
         _hintAt = _world.PlaceOf(r);
         if (r.Beast is { } beast) return beast.Kind == AnimalKind.Goat ? T("hint.goat", T("item." + _world.LandLife.GoatFood).ToLowerInvariant()) : T("hint.crab");
@@ -968,12 +979,12 @@ public partial class Main : Node3D
         switch (tile.Station)
         {
             case Station.SolarStill:
-                return tile.StillWater >= 1 ? T("still.ready", (int)tile.StillWater) : _world.IsDaylight ? T("still.wait", (int)(tile.StillWater * 100)) : T("still.night");
+                return tile.StillWater >= 1 ? T(_world.Inventory[Item.Bottle] > 0 ? "still.ready" : "still.bottle", (int)tile.StillWater) : _world.IsDaylight ? T("still.wait", (int)(tile.StillWater * 100)) : T("still.night");
             case Station.Anchor: return T(tile.Open ? "anchor.up" : "anchor.down");
             case Station.Desk: return T("desk.open");
             case Station.Crate or Station.Chest or Station.Trunk: return T("chest.open", T("recipe." + Recipes.Of(tile.Station)).ToLowerInvariant());
             case Station.Hammock or Station.Bed: return T(_world.IsBedtime ? "bed.sleep" : "bed.early");
-            case Station.Smelter or Station.Grill or Station.Planter:
+            case Station.Smelter or Station.Purifier or Station.Grill or Station.Planter:
                 string kind = tile.Station.ToString().ToLowerInvariant();
                 if (tile.MeltLeft > 0) return T(kind + ".wait", Mathf.CeilToInt(tile.MeltLeft));
                 if (tile.Melting is { } done) return T("smelter.ready", T("item." + Recipes.Turns(tile.Station)[done]).ToLowerInvariant());
