@@ -491,10 +491,17 @@ public static class Props
                 break;
             case Sim.Piece.Roof:
                 // Rows of palm on a frame, laid like tiles.
-                Mats.Part(n, Mats.Box(Side + 0.04f, 0.12f, Side + 0.04f), Straw, new Vector3(0, 0.02f, 0));
+                Mats.Part(n, Mats.Box(Side + 0.04f, 0.12f, Side + 0.04f), Thatch, new Vector3(0, 0.02f, 0));
                 for (int row = 0; row < 3; row++) for (int k = 0; k < 3; k++)
                     Scaled(n, Leaf, DryPalm, new Vector3(0.95f, 1.2f, 1.3f), new Vector3((row - 1) * 0.5f, 0.10f, (k - 1) * 0.5f), new Vector3(0, row % 2 * 180 + 90, 0));
                 foreach (float z in new[] { -0.5f, 0.5f }) Mats.Part(n, Mats.Box(Side, 0.08f, 0.08f), Wood[1], new Vector3(0, -0.08f, z));
+                break;
+            case Sim.Piece.Slope: return Slope((u, v) => 1.05f * (0.5f - Mathf.Max(Mathf.Abs(u), Mathf.Abs(v))), _ => true);
+            case Sim.Piece.Ladder:
+                // Two poles and their rungs, lashed. They pass the floor above for the hands.
+                Mats.Part(n, Together("ladder wood", new[] { -0.25f, 0.25f }.Select(z => ((Mesh)Mats.Cyl(0.034f, High + 0.62f, 8), new Transform3D(Basis.Identity, new Vector3(Side / 2 - 0.10f, High / 2 + 0.31f, z))))
+                    .Concat(Enumerable.Range(0, 9).Select(k => ((Mesh)Mats.Cyl(0.021f, 0.60f, 8), new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2), new Vector3(Side / 2 - 0.135f, 0.24f + k * 0.26f, 0)))))), Wood[1]);
+                Mats.Part(n, Together("ladder rope", Enumerable.Range(0, 18).Select(k => ((Mesh)Mats.Box(0.085f, 0.05f, 0.085f), new Transform3D(new Basis(Vector3.Right, 0.5f), new Vector3(Side / 2 - 0.112f, 0.24f + k / 2 * 0.26f, k % 2 * 0.5f - 0.25f))))), Mats.Rope);
                 break;
             case Sim.Piece.Armor:
                 Mats.Part(n, Mats.Box(Side + 0.05f, 0.13f, Side + 0.05f), Rust, new Vector3(0, -0.11f, 0));
@@ -506,6 +513,84 @@ public static class Props
                 }
                 break;
         }
+        return n;
+    }
+
+    static readonly StandardMaterial3D Thatch = Grain(new Color(0.78f, 0.68f, 0.46f), scale: 4);
+
+    static Mesh Together(string name, IEnumerable<(Mesh mesh, Transform3D at)> all)
+    {
+        if (Merged.TryGetValue(name, out var had)) return had;
+        var st = new SurfaceTool();
+        foreach (var (mesh, at) in all) st.AppendFrom(mesh, 0, at);
+        return Merged[name] = st.Commit();
+    }
+
+    /// <summary>
+    /// One square of a thatched roof. rise(u, v): its height, (u, v) in squares from its middle, exact at the corners, the sides and the middle.
+    /// It hangs over its eaves.
+    /// </summary>
+    public static Node3D Slope(Func<float, float, float> rise, Func<int, bool> eaves)
+    {
+        const float over = 0.19f, thick = 0.11f, drop = over / Side * Raft.Slant;
+        var h = new float[3, 3];
+        var key = new System.Text.StringBuilder("slope");
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) key.Append(' ').Append(Mathf.RoundToInt((h[i, j] = rise(i / 2f - 0.5f, j / 2f - 0.5f)) * 100));
+        for (int s = 0; s < 4; s++) key.Append(eaves(s) ? 'e' : '-');
+        string name = key.ToString();
+        var n = new Node3D();
+        if (!Merged.ContainsKey(name))
+        {
+            Vector3 At(int i, int j)
+            {
+                float x = i == 2 && eaves(0) ? over : i == 0 && eaves(2) ? -over : 0, z = j == 2 && eaves(3) ? over : j == 0 && eaves(1) ? -over : 0;
+                return new((i / 2f - 0.5f) * Side + x, h[i, j] - (x != 0 || z != 0 ? drop : 0), (j / 2f - 0.5f) * Side + z);
+            }
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+            st.SetSmoothGroup(uint.MaxValue); // flat faces
+            void Tri(Vector3 a, Vector3 b, Vector3 c) { st.AddVertex(a); st.AddVertex(b); st.AddVertex(c); }
+            var rim = new[] { (0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (0, 1) };
+            var under = Vector3.Down * thick;
+            var frame = new List<(Vector3 from, Vector3 to)>();
+            for (int k = 0; k < 8; k++)
+            {
+                var (a, b) = (rim[k], rim[(k + 1) % 8]);
+                Vector3 m = At(1, 1), p = At(a.Item1, a.Item2), q = At(b.Item1, b.Item2);
+                Tri(m, p, q);
+                Tri(m + under, q + under, p + under);
+                // The frame that carries it, seen from inside.
+                foreach (var (from, to) in new[] { (m, p), (p, q) })
+                    if (k % 2 == 0 || from != m) frame.Add((from, to));
+                Tri(p, p + under, q + under); Tri(p, q + under, q);
+            }
+            st.GenerateNormals();
+            Merged[name] = st.Commit();
+            Merged[name + " frame"] = Together(name + " frame", frame.Select(f =>
+            {
+                var way = f.to - f.from;
+                var up = way.Cross(Vector3.Up).Cross(way).Normalized();
+                return ((Mesh)Mats.Box(1, 1, 1), new Transform3D(new Basis(way, up * 0.07f, way.Cross(up).Normalized() * 0.055f), (f.from + f.to) / 2 + Vector3.Down * (thick + 0.02f)));
+            }));
+            var leaves = new SurfaceTool();
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                {
+                    float u = (i - 1) / 3f + (j % 2 - 0.5f) * 0.05f, v = (j - 1) / 3f + (i % 2 - 0.5f) * 0.05f;
+                    var down = new Vector3(rise(u - 0.03f, v) - rise(u + 0.03f, v), 0, rise(u, v - 0.03f) - rise(u, v + 0.03f));
+                    // On a ridge the leaf goes to one side, then to the other.
+                    if (down.LengthSquared() < 1e-5f) down = (h[1, 0] > h[0, 1] ? Vector3.Right : Vector3.Back) * ((i + j) % 2 == 0 ? 1 : -1);
+                    down = down.Normalized();
+                    var along = new Vector3(down.X * Side * 0.1f, rise(u + down.X * 0.1f, v + down.Z * 0.1f) - rise(u, v), down.Z * Side * 0.1f).Normalized();
+                    var side = along.Cross(Vector3.Up).Normalized();
+                    var basis = new Basis(along, side.Cross(along), side) * Basis.FromScale(new Vector3(1.05f, 1.1f, 1.35f));
+                    leaves.AppendFrom(Leaf, 0, new Transform3D(basis, new Vector3(u * Side, rise(u, v) + 0.045f + (i * 3 + j) % 4 * 0.008f, v * Side) + along * 0.10f));
+                }
+            Merged[name + " leaves"] = leaves.Commit();
+        }
+        Mats.Part(n, Merged[name], Thatch);
+        Mats.Part(n, Merged[name + " frame"], Wood[1]);
+        Mats.Part(n, Merged[name + " leaves"], DryPalm);
         return n;
     }
 

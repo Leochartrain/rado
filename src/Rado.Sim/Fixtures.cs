@@ -137,6 +137,16 @@ public sealed partial class Raft
         return new(e.Square.ToLocal() + n * Square.Half, 0.05f, Square.Half - 0.02f, MathF.Atan2(n.Y, n.X));
     }
 
+    /// <summary>A ladder, and the room of whoever climbs it.</summary>
+    static Slab Rungs(Cell c, int side)
+    {
+        var n = Normal(side);
+        return new(c.Square.ToLocal() + n * (Square.Half - 0.3f), 0.28f, 0.34f, MathF.Atan2(n.Y, n.X));
+    }
+
+    /// <summary>What nothing stands through, on a storey.</summary>
+    IEnumerable<Slab> Solid(int level) => Edges.Keys.Where(e => e.Level == level).Select(Of).Concat(Ladders.Where(l => l.Key.Level == level).Select(l => Rungs(l.Key, l.Value)));
+
     bool IsFloor(Vector2 p, int level) => new Cell(Square.FromLocal(p.X, p.Y), level) is var c && TileAt(c) is { Net: false } && !Stairs.ContainsKey(c);
 
     static bool Overlap(Fixture f, Bulk b, float y) => f.Bulk.Flat == b.Flat && f.At.Y < y + b.High - 0.01f && y < f.At.Y + f.Bulk.High - 0.01f;
@@ -152,7 +162,7 @@ public sealed partial class Raft
         if (at.Y > level * Storey + 0.05f) { if (!bulk.Small || Under(bulk, at) == null) return false; }
         else if (!IsFloor(slab.At, level) || !(slab with { X = slab.X * 0.94f, Z = slab.Z * 0.94f }).Corners.All(p => IsFloor(p, level))) return false;
         if (Fixture.NeedsSky(s) && Covered(new(Square.FromLocal(at.X, at.Z), level + 1))) return false;
-        return !Edges.Keys.Any(e => e.Level == level && Of(e).Meets(slab)) && !Fixtures.Any(f => Overlap(f, bulk, at.Y) && f.Slab.Meets(slab));
+        return !(!bulk.Flat || at.Y > level * Storey + 0.05f ? Solid(level) : Edges.Keys.Where(e => e.Level == level).Select(Of)).Any(o => o.Meets(slab)) && !Fixtures.Any(f => Overlap(f, bulk, at.Y) && f.Slab.Meets(slab));
     }
 
     /// <summary>The nearest place where it fits, a step away at most: it slides along walls, edges and other things.</summary>
@@ -164,7 +174,7 @@ public sealed partial class Raft
         var slab = new Fixture(s, at, turn).Slab;
         for (int k = 0; k < 12; k++)
         {
-            foreach (var e in Edges.Keys) if (e.Level == level) slab = slab with { At = slab.At + slab.Off(Of(e)) * 1.02f };
+            foreach (var o in Solid(level)) slab = slab with { At = slab.At + slab.Off(o) * 1.02f };
             foreach (var f in Fixtures) if (Overlap(f, bulk, at.Y)) slab = slab with { At = slab.At + slab.Off(f.Slab) * 1.02f };
             // Corners over the sea or over a net are brought back on the nearest floor.
             var back = Vector2.Zero;

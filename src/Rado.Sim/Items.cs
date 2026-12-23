@@ -188,6 +188,8 @@ public static class Recipes
         Piece.Door => [(Item.Plank, 3), (Item.Nail, 1)],
         Piece.Stairs => [(Item.Plank, 5), (Item.Nail, 2)],
         Piece.Roof => [(Item.Plank, 1), (Item.Leaf, 3)],
+        Piece.Slope => [(Item.Plank, 1), (Item.Leaf, 4)],
+        Piece.Ladder => [(Item.Plank, 3), (Item.Rope, 1)],
         Piece.Armor => [(Item.MetalIngot, 1), (Item.Nail, 2)],
         _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };

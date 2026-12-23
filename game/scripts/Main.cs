@@ -109,6 +109,7 @@ public partial class Main : Node3D
             _world.Build(new Spot(Piece.Foundation, new Square(-1, 0)));
             foreach (var square in new Square[] { new(-1, 1), new(0, 2), new(1, 2) }) _world.Build(new Spot(Piece.Foundation, square));
             if (_args.ContainsKey("base")) StageBase();
+            if (_args.ContainsKey("hut")) StageHut();
             if (_args.TryGetValue("deck", out var size)) { int wide = size.Split('x')[0].ToInt(), deep = size.Split('x')[1].ToInt(); _world.StageRiches(300); for (int ring = 0; ring < wide + deep; ring++) for (int q = 0; q < wide; q++) for (int r = 0; r < deep; r++) _world.Build(new Spot(Piece.Foundation, new Square(q, r))); }
             if (_args.TryGetValue("place", out var all)) foreach (var name in all.Split(',')) Place(name);
             if (_args.ContainsKey("stand")) { var on = _args["stand"].Split(':'); _world.StagePlayer(new N.Vector3(on[0].ToFloat() * Square.Side, 0, on[1].ToFloat() * Square.Side)); }
@@ -497,7 +498,7 @@ public partial class Main : Node3D
         if (held && !_waitRelease && _tool == Tool.Axe && _world.TreeAhead(fwd.S()) != null) Chop();
         Dismantle((float)delta);
         if (Automated && _args.ContainsKey("go")) move = new Vector2(0, 1);
-        var (before, wasAt) = (_world.Player.OnRaft, _world.Player.Head);
+        var (before, wasAt, high) = (_world.Player.OnRaft, _world.Player.Head, _world.Player.Feet.Y);
         bool work = Playing && Keys.Held(Act.Use) || Automated && _args.ContainsKey("work");
         float worked = _world.Work;
         _world.Step(new Intents(reel, new N.Vector2(fwd.X, fwd.Z), new N.Vector2(move.X, move.Y), fwd.Y, up, dive, work));
@@ -517,10 +518,10 @@ public partial class Main : Node3D
             strides = true;
             if ((int)was != (int)_step) _sounds.Play(player.Ground.Y < 0.05f ? "wade" : _world.Island.Inland(player.Ground.X, player.Ground.Z) > 9 ? "leaves" : "sand", -20);
         }
-        else if (player.Aboard && player.FallSpeed == 0 && move != Vector2.Zero && N.Vector2.Distance(before, player.OnRaft) > 0.01f)
+        else if (player.Aboard && player.FallSpeed == 0 && move != Vector2.Zero && (player.Rungs != null ? Mathf.Abs(player.Feet.Y - high) : N.Vector2.Distance(before, player.OnRaft)) > 0.01f)
         {
             float was = _step;
-            _step += N.Vector2.Distance(before, player.OnRaft) / 1.25f;
+            _step += player.Rungs != null ? Mathf.Abs(player.Feet.Y - high) / 0.52f : N.Vector2.Distance(before, player.OnRaft) / 1.25f; // a rung at a time
             strides = true;
             if ((int)was != (int)_step) _sounds.Play("wood", -26);
         }
@@ -777,6 +778,7 @@ public partial class Main : Node3D
             _cam.Position = new Vector3(0, EyeHeight, 0) + gait;
         }
         _cam.Rotation = new Vector3(_pitch - _kick * 0.035f + nod, 0, roll);
+        if (Automated && _args.ContainsKey("eye")) LookOver();
     }
 
     void DrawHook(float dt)
@@ -824,7 +826,7 @@ public partial class Main : Node3D
     {
         _thrust = Mathf.MoveToward(_thrust, 0, dt / 0.42f);
         float go = Mathf.Sin(Mathf.Pow(1 - _thrust, 0.6f) * Mathf.Pi) * (_thrust > 0 ? 1 : 0);
-        _hands.Visible = _placing == null; // they are busy with what is being put down
+        _hands.Visible = _placing == null && !_args.ContainsKey("eye"); // they are busy with what is being put down
         _spear.Visible = _tool == Tool.Spear;
         _spear.Position = new Vector3(0.26f - go * 0.10f, -0.22f + go * 0.03f, -0.30f - go * 0.55f);
         _spear.RotationDegrees = new Vector3(-84, 8 - go * 6, 0);
@@ -964,11 +966,12 @@ public partial class Main : Node3D
     {
         var station = _placing is { } r ? Recipes.Places(r) : Station.None;
         bool show = station != Station.None ? _world.Player.Aboard && !_hud.AnyOpen : _aimSpot != null;
-        string of = station != Station.None ? "station " + station : "piece " + _piece;
+        bool slope = station == Station.None && _piece == Piece.Slope && show;
+        string of = station != Station.None ? "station " + station : slope ? $"slope {_aimSpot} {_world.Raft.Roofs.Count}" : "piece " + _piece;
         if (show && of != _ghostOf)
         {
             _ghost?.QueueFree();
-            _raft.AddChild(_ghost = Props.Ghost(station != Station.None ? Props.Station(station) : Props.Piece(_piece), _ghostMat));
+            _raft.AddChild(_ghost = Props.Ghost(station != Station.None ? Props.Station(station) : slope ? RaftView.Slope(_world.Raft, _aimSpot!.Value.Cell, _aimSpot.Value.Cell) : Props.Piece(_piece), _ghostMat));
             _ghostOf = of;
         }
         if (_ghost == null) return;

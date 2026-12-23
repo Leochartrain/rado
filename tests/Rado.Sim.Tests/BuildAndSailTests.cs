@@ -360,11 +360,11 @@ public class RandomBuildingTests
             var r = w.Raft;
             Assert.All(r.Edges.Keys, e => Assert.True(r.TileAt(new(e.Square, e.Level)) != null || r.TileAt(new(e.Other, e.Level)) != null));
             Assert.All(r.Stairs.Keys, c => Assert.NotNull(r.TileAt(c)));
-            Assert.All(r.Floors.Keys, c => Assert.DoesNotContain(c, r.Roofs));
+            Assert.All(r.Floors.Keys, c => Assert.False(r.Roofs.ContainsKey(c)));
             // Removing nothing more: a second pass finds nothing to drop.
             var loaded = new World(SaveData.FromJson(w.Save().ToJson())).Raft;
-            Assert.Equal((r.Tiles.Count, r.Floors.Count, r.Edges.Count, r.Stairs.Count, r.Roofs.Count),
-                (loaded.Tiles.Count, loaded.Floors.Count, loaded.Edges.Count, loaded.Stairs.Count, loaded.Roofs.Count));
+            Assert.Equal((r.Tiles.Count, r.Floors.Count, r.Edges.Count, r.Stairs.Count, r.Ladders.Count, r.Roofs.Count),
+                (loaded.Tiles.Count, loaded.Floors.Count, loaded.Edges.Count, loaded.Stairs.Count, loaded.Ladders.Count, loaded.Roofs.Count));
             loaded.Add(new Spot(Piece.Armor, default));
             Assert.Empty(loaded.Remove(new Spot(Piece.Armor, default)));
         }
@@ -418,7 +418,7 @@ public class StoreyWalkTests
     {
         var w = Rich.Deck(1, 5);
         var eyes = new Vector3(0, 1.62f, 0);
-        foreach (var piece in Enum.GetValues<Piece>().Where(p => p is not (Piece.Floor or Piece.Roof)))
+        foreach (var piece in Enum.GetValues<Piece>().Where(p => p is not (Piece.Floor or Piece.Roof or Piece.Slope)))
         {
             var goal = new Spot(piece, piece is Piece.Foundation or Piece.Net ? new(2, 1) : new(2, 0));
             if (w.Raft.Has(goal)) continue;

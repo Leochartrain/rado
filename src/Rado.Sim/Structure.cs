@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Rado.Sim;
 
-public enum Piece { Foundation, Floor, Posts, Wall, HalfWall, Window, Door, Stairs, Roof, Armor, LowWall, Gate, Net }
+public enum Piece { Foundation, Floor, Posts, Wall, HalfWall, Window, Door, Stairs, Roof, Armor, LowWall, Gate, Net, Ladder, Slope }
 
 /// <summary>A square at a storey: level 0 is the deck.</summary>
 public readonly record struct Cell(Square Square, int Level);
@@ -34,8 +34,8 @@ public readonly record struct Spot(Piece Piece, Square Square, int Level = 0, in
             var c = Square.ToLocal();
             float y = Level * Raft.Storey;
             if (Piece == Piece.Stairs) return new Vector3(c.X, y + Raft.Storey / 2, c.Y);
-            if (!OnEdge) return new Vector3(c.X, y, c.Y);
-            var n = Raft.Normal(Side) * Square.Half;
+            if (!OnEdge && Piece != Piece.Ladder) return new Vector3(c.X, y, c.Y);
+            var n = Raft.Normal(Side) * (Piece == Piece.Ladder ? Square.Half - 0.15f : Square.Half);
             return new Vector3(c.X + n.X, y + (Piece is Piece.HalfWall or Piece.LowWall or Piece.Gate ? 0.5f : Raft.Storey / 2), c.Y + n.Y);
         }
     }
@@ -54,7 +54,10 @@ public sealed partial class Raft
     public Dictionary<Cell, Tile> Floors { get; } = [];
     public Dictionary<Edge, Piece> Edges { get; } = [];
     public Dictionary<Cell, int> Stairs { get; } = [];
-    public HashSet<Cell> Roofs { get; } = [];
+    /// <summary>Flat or slanted.</summary>
+    public Dictionary<Cell, Piece> Roofs { get; } = [];
+    /// <summary>Ladders lean on a side of their square and lead to the floor beyond it, one storey up.</summary>
+    public Dictionary<Cell, int> Ladders { get; } = [];
 
     /// <summary>Outward unit vector of a side.</summary>
     public static Vector2 Normal(int side) => Vector2.Normalize(Square.Directions[side].ToLocal());
@@ -64,7 +67,9 @@ public sealed partial class Raft
     public IEnumerable<(Cell cell, Tile tile)> AllTiles() =>
         Tiles.Select(t => (new Cell(t.Key, 0), t.Value)).Concat(Floors.Select(f => (f.Key, f.Value)));
 
-    bool Covered(Cell c) => Floors.ContainsKey(c) || Roofs.Contains(c);
+    bool Covered(Cell c) => Floors.ContainsKey(c) || Roofs.ContainsKey(c);
+    /// <summary>One goes up through there: the storey above stays open.</summary>
+    bool IsShaft(Cell c) => Stairs.ContainsKey(c) || Ladders.ContainsKey(c);
 
     bool HeldFromBelow(Cell c)
     {
@@ -82,7 +87,7 @@ public sealed partial class Raft
     {
         var dist = new Dictionary<Square, int>();
         var todo = new Queue<Square>();
-        foreach (var c in Floors.Keys.Concat(Roofs))
+        foreach (var c in Floors.Keys.Concat(Roofs.Keys))
             if (c.Level == level && HeldFromBelow(c) && dist.TryAdd(c.Square, 0)) todo.Enqueue(c.Square);
         while (todo.TryDequeue(out var h))
             if (dist[h] < Overhang)
@@ -101,9 +106,12 @@ public sealed partial class Raft
             case Piece.Foundation or Piece.Net: return s.Level == 0 && CanPlace(s.Square);
             case Piece.Armor: return s.Level == 0 && Tiles.TryGetValue(s.Square, out var t) && t is { Armored: false, Net: false };
             case Piece.Stairs:
-                return s.Level < MaxLevel && TileAt(s.Cell) is { Net: false } && !IsBusy(s.Cell) && !Stairs.ContainsKey(s.Cell) && !Covered(new(s.Square, s.Level + 1));
+                return s.Level < MaxLevel && TileAt(s.Cell) is { Net: false } && !IsBusy(s.Cell) && !IsShaft(s.Cell) && !Covered(new(s.Square, s.Level + 1));
+            case Piece.Ladder:
+                return s.Level < MaxLevel && TileAt(s.Cell) is { Net: false } && !IsShaft(s.Cell) && !Covered(new(s.Square, s.Level + 1))
+                    && !Fixtures.Any(f => f.Level == s.Level && !f.Bulk.Flat && f.Slab.Meets(Rungs(s.Cell, s.Side)));
             default:
-                if (s.Level == 0 || Covered(s.Cell) || Stairs.ContainsKey(new(s.Square, s.Level - 1))
+                if (s.Level == 0 || Covered(s.Cell) || IsShaft(new(s.Square, s.Level - 1))
                     || Fixtures.Any(f => Fixture.NeedsSky(f.Station) && f.Cell == new Cell(s.Square, s.Level - 1))) return false;
                 if (HeldFromBelow(s.Cell)) return true;
                 var reach = Reach(s.Level);
@@ -117,7 +125,8 @@ public sealed partial class Raft
         else if (s.Piece is Piece.Foundation or Piece.Net) Tiles[s.Square] = new Tile { Net = s.Piece == Piece.Net };
         else if (s.Piece == Piece.Armor) Tiles[s.Square].Armored = true;
         else if (s.Piece == Piece.Stairs) Stairs[s.Cell] = s.Side;
-        else if (s.Piece == Piece.Roof) Roofs.Add(s.Cell);
+        else if (s.Piece == Piece.Ladder) Ladders[s.Cell] = s.Side;
+        else if (s.Piece is Piece.Roof or Piece.Slope) Roofs[s.Cell] = s.Piece;
         else Floors[s.Cell] = new Tile();
     }
 
@@ -126,7 +135,8 @@ public sealed partial class Raft
         Piece.Foundation or Piece.Net => Tiles.TryGetValue(s.Square, out var deck) && deck.Net == (s.Piece == Piece.Net),
         Piece.Armor => Tiles.TryGetValue(s.Square, out var t) && t.Armored,
         Piece.Stairs => Stairs.ContainsKey(s.Cell),
-        Piece.Roof => Roofs.Contains(s.Cell),
+        Piece.Ladder => Ladders.ContainsKey(s.Cell),
+        Piece.Roof or Piece.Slope => Roofs.TryGetValue(s.Cell, out var kind) && kind == s.Piece,
         _ => Floors.ContainsKey(s.Cell),
     };
 
@@ -140,7 +150,8 @@ public sealed partial class Raft
         else if (s.Piece is Piece.Foundation or Piece.Net) Tiles.Remove(s.Square);
         else if (s.Piece == Piece.Armor) Tiles[s.Square].Armored = false;
         else if (s.Piece == Piece.Stairs) Stairs.Remove(s.Cell);
-        else if (s.Piece == Piece.Roof) Roofs.Remove(s.Cell);
+        else if (s.Piece == Piece.Ladder) Ladders.Remove(s.Cell);
+        else if (s.Piece is Piece.Roof or Piece.Slope) Roofs.Remove(s.Cell);
         else Floors.Remove(s.Cell);
 
         var fallen = new List<Spot>();
@@ -151,11 +162,13 @@ public sealed partial class Raft
                 if (TileAt(new(e.Square, e.Level)) == null && TileAt(new(e.Other, e.Level)) == null) { Edges.Remove(e); fallen.Add(new(p, e.Square, e.Level, e.Side)); }
             foreach (var (c, dir) in Stairs.ToList())
                 if (TileAt(c) == null) { Stairs.Remove(c); fallen.Add(new(Piece.Stairs, c.Square, c.Level, dir)); }
+            foreach (var (c, side) in Ladders.ToList())
+                if (TileAt(c) == null) { Ladders.Remove(c); fallen.Add(new(Piece.Ladder, c.Square, c.Level, side)); }
             for (int level = 1; level <= MaxLevel; level++)
             {
                 var held = Reach(level);
                 foreach (var c in Floors.Keys.Where(c => c.Level == level && !held.ContainsKey(c.Square)).ToList()) { Floors.Remove(c); fallen.Add(new(Piece.Floor, c.Square, level)); }
-                foreach (var c in Roofs.Where(c => c.Level == level && !held.ContainsKey(c.Square)).ToList()) { Roofs.Remove(c); fallen.Add(new(Piece.Roof, c.Square, level)); }
+                foreach (var (c, kind) in Roofs.Where(r => r.Key.Level == level && !held.ContainsKey(r.Key.Square)).ToList()) { Roofs.Remove(c); fallen.Add(new(kind, c.Square, level)); }
             }
         }
         return fallen;
@@ -193,9 +206,9 @@ public sealed partial class Raft
     /// <summary>The free place for a piece that lies closest to the line of sight (raft-local).</summary>
     public Spot? AimFree(Piece piece, int turn, Vector3 eyes, Vector3 look)
     {
-        var near = AllTiles().Select(t => t.cell).Concat(Roofs).ToList();
+        var near = AllTiles().Select(t => t.cell).Concat(Roofs.Keys).ToList();
         IEnumerable<Spot> spots;
-        if (new Spot(piece, default).OnEdge) spots = near.SelectMany(c => Enumerable.Range(0, 4).Select(s => new Spot(piece, c.Square, c.Level, s)));
+        if (new Spot(piece, default).OnEdge || piece == Piece.Ladder) spots = near.SelectMany(c => Enumerable.Range(0, 4).Select(s => new Spot(piece, c.Square, c.Level, s)));
         else if (piece is Piece.Foundation or Piece.Net) spots = Tiles.Keys.SelectMany(h => h.Neighbors()).Distinct().Select(h => new Spot(piece, h));
         else if (piece == Piece.Armor) spots = Tiles.Keys.Select(h => new Spot(piece, h));
         else if (piece == Piece.Stairs) spots = near.Select(c => new Spot(piece, c.Square, c.Level, turn));
@@ -210,9 +223,36 @@ public sealed partial class Raft
         Edges.Select(e => new Spot(e.Value, e.Key.Square, e.Key.Level, e.Key.Side))
             .Concat(Stairs.Select(s => new Spot(Piece.Stairs, s.Key.Square, s.Key.Level, s.Value)))
             .Concat(Floors.Keys.Select(c => new Spot(Piece.Floor, c.Square, c.Level)))
-            .Concat(Roofs.Select(c => new Spot(Piece.Roof, c.Square, c.Level)))
+            .Concat(Ladders.Select(l => new Spot(Piece.Ladder, l.Key.Square, l.Key.Level, l.Value)))
+            .Concat(Roofs.Select(r => new Spot(r.Value, r.Key.Square, r.Key.Level)))
             .Concat(Tiles.Select(t => new Spot(t.Value.Armored ? Piece.Armor : t.Value.Net ? Piece.Net : Piece.Foundation, t.Key)))
             .Select(s => (s, s.Centre)), eyes, look);
+
+    // --- Slanted roofs ----------------------------------------------------------------------------
+
+    /// <summary>Metres a slanted roof climbs over one square.</summary>
+    public const float Slant = 1.05f;
+
+    /// <summary>Under the same roof: another slanted square, or a room of the storey it leans against.</summary>
+    bool Joins(Cell c, Cell? added = null) => c == added || (Roofs.TryGetValue(c, out var kind) ? kind == Piece.Slope
+        : Floors.ContainsKey(c) && Enumerable.Range(0, 4).Any(s => Edges.TryGetValue(Edge.Of(c.Square, s, c.Level), out var p) && p is Piece.Wall or Piece.Window or Piece.Door));
+
+    /// <summary>Does the roof end on this side of its square?</summary>
+    public bool Eaves(Cell c, int side, Cell? added = null) => !Joins(new(Step(c.Square, side), c.Level), added);
+
+    /// <summary>
+    /// How high a slanted roof is above its eaves, (u, v) in squares from the middle of its cell. It climbs with the distance
+    /// to the nearest eaves, so that the squares together close into one roof with its ridges and hips. One more square may be tried.
+    /// </summary>
+    public float RiseAt(Cell c, float u, float v, Cell? added = null)
+    {
+        float d = 2;
+        for (int i = -2; i <= 2; i++)
+            for (int j = -2; j <= 2; j++)
+                if ((i, j) != (0, 0) && !Joins(new(new(c.Square.Q + i, c.Square.R + j), c.Level), added))
+                    d = MathF.Min(d, MathF.Max(MathF.Max(MathF.Abs(u - i), MathF.Abs(v - j)) - 0.5f, 0));
+        return d * Slant;
+    }
 
     // --- Standing and bumping -------------------------------------------------------------------
 

@@ -112,7 +112,8 @@ public sealed partial class Raft
         [.. AllTiles().Select(t => t.tile.Save(t.cell))],
         [.. Edges.Select(e => new SaveData.PieceData(e.Value, e.Key.Square.Q, e.Key.Square.R, e.Key.Level, e.Key.Side))
             , .. Stairs.Select(s => new SaveData.PieceData(Piece.Stairs, s.Key.Square.Q, s.Key.Square.R, s.Key.Level, s.Value))
-            , .. Roofs.Select(r => new SaveData.PieceData(Piece.Roof, r.Square.Q, r.Square.R, r.Level, 0))],
+            , .. Ladders.Select(l => new SaveData.PieceData(Piece.Ladder, l.Key.Square.Q, l.Key.Square.R, l.Key.Level, l.Value))
+            , .. Roofs.Select(r => new SaveData.PieceData(r.Value, r.Key.Square.Q, r.Key.Square.R, r.Key.Level, 0))],
         [.. Fixtures.Select(f => f.Save())]);
 
     internal void Load(SaveData.RaftData d)

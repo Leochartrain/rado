@@ -65,6 +65,13 @@ public partial class Main
         if (_args.ContainsKey("animals")) _world.StageAnimals();
     }
 
+    /// <summary>--eye=-6:4:7 [--eyeto=2:1:0]: the raft seen from a point beside it, in raft metres, to judge its looks.</summary>
+    void LookOver()
+    {
+        Vector3 Of(string name, string or) { var p = _args.GetValueOrDefault(name, or).Split(':'); return _raft.GlobalTransform * new Vector3(p[0].ToFloat(), p[1].ToFloat(), p[2].ToFloat()); }
+        _cam.LookAtFromPosition(Of("eye", ""), Of("eyeto", "1:1:0"), Vector3.Up);
+    }
+
     /// <summary>"Chair", or "Chair@1:0.4" in squares from the first one, or "Chair@1:0:180" turned, or "Vase@1:0:0:0.4" so high.</summary>
     void Place(string what)
     {
@@ -75,6 +82,20 @@ public partial class Main
         if (part.Length < 3) { _world.Craft(recipe); return; }
         var at = _world.Raft.Settle(Recipes.Places(recipe), new N.Vector3(At(1) * Square.Side, At(4), At(2) * Square.Side), turn);
         if (!_world.Craft(recipe, at, turn)) GD.Print($"NO ROOM for {what}");
+    }
+
+    /// <summary>A house with its porch, under one thatched roof, and a lookout with its ladder.</summary>
+    void StageHut()
+    {
+        _world.StageRiches(900);
+        void B(Piece p, int q, int r, int level = 0, int side = 0) => _world.Build(new Spot(p, new Square(q, r), level, side));
+        for (int ring = 0; ring < 9; ring++) for (int q = -1; q <= 5; q++) for (int r = -1; r <= 3; r++) B(Piece.Foundation, q, r);
+        for (int q = 1; q <= 3; q++) { B(q == 2 ? Piece.Window : Piece.Wall, q, -1, 0, 1); B(q == 2 ? Piece.Door : Piece.Window, q, 1, 0, 3); }
+        for (int r = -1; r <= 1; r++) { B(r == 0 ? Piece.Window : Piece.Wall, 1, r, 0, 2); B(r == 0 ? Piece.Window : Piece.Wall, 3, r, 0, 0); }
+        for (int q = 1; q <= 3; q++) B(Piece.Posts, q, 2, 0, 3);
+        for (int ring = 0; ring < 3; ring++) for (int q = 1; q <= 3; q++) for (int r = -1; r <= 2; r++) B(Piece.Slope, q, r, 1);
+        B(Piece.Posts, -1, 0, 0, 1); B(Piece.Posts, -1, 0, 0, 3); B(Piece.Floor, -1, 0, 1); B(Piece.Ladder, 0, 0, 0, 2); B(Piece.Slope, -1, 0, 2);
+        foreach (int side in new[] { 1, 2, 3 }) B(Piece.HalfWall, -1, 0, 1, side);
     }
 
     /// <summary>A two-storey raft with everything on it, for captures and benchmarks.</summary>
@@ -94,7 +115,7 @@ public partial class Main
         for (int q = 2; q <= 4; q++) { B(q == 2 ? Piece.LowWall : Piece.Posts, q, -2, 1, 1); B(q == 2 ? Piece.HalfWall : Piece.Posts, q, -1, 1, 3); }
         B(Piece.LowWall, 2, -2, 1, 2);
         B(Piece.Stairs, 1, -1, 0, 0);
-        foreach (int q in new[] { 3, 4 }) foreach (int r in new[] { -2, -1 }) B(Piece.Roof, q, r, 2);
+        foreach (int q in new[] { 3, 4 }) foreach (int r in new[] { -2, -1 }) B(Piece.Slope, q, r, 2);
         for (int r = 0; r <= 2; r++) B(r == 1 ? Piece.Gate : Piece.HalfWall, 4, r, 0, 0);
         foreach (int r in new[] { 0, 1 }) B(Piece.Armor, -2, r);
         for (int r = -1; r <= 1; r++)

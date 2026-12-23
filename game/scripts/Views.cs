@@ -194,15 +194,29 @@ public partial class RaftView : Node3D
             }
         foreach (var (c, dir) in raft.Stairs)
             if (!_stairs.ContainsKey(c)) { AddChild(_stairs[c] = Props.Piece(Piece.Stairs)); _stairs[c].Transform = Place(new Spot(Piece.Stairs, c.Square, c.Level, dir)); }
-        foreach (var c in raft.Roofs)
-            if (!_roofs.ContainsKey(c)) { AddChild(_roofs[c] = Props.Piece(Piece.Roof)); _roofs[c].Transform = Place(new Spot(Piece.Roof, c.Square, c.Level)); }
+        foreach (var (c, side) in raft.Ladders)
+            if (!_ladders.ContainsKey(c)) { AddChild(_ladders[c] = Props.Piece(Piece.Ladder)); _ladders[c].Transform = Place(new Spot(Piece.Ladder, c.Square, c.Level, side)); }
+        // The shape of a slanted roof depends on its neighbours.
+        var built = (raft.Roofs.Count, raft.Floors.Count, raft.Edges.Count);
+        if (built != _built)
+        {
+            _built = built;
+            foreach (var n in _roofs.Values) n.QueueFree();
+            _roofs.Clear();
+        }
+        foreach (var (c, kind) in raft.Roofs)
+            if (!_roofs.ContainsKey(c)) { AddChild(_roofs[c] = kind == Piece.Slope ? Slope(raft, c) : Props.Piece(kind)); _roofs[c].Transform = Place(new Spot(kind, c.Square, c.Level)); }
 
         if (_things.Count > raft.Fixtures.Count) foreach (var f in _things.Keys.Where(f => !raft.Fixtures.Contains(f)).ToList()) { _things[f].QueueFree(); _things.Remove(f); }
         foreach (var c in _cells.Keys.Where(c => raft.TileAt(c) == null).ToList()) { _cells[c].Node.QueueFree(); _cells.Remove(c); }
         foreach (var e in _edges.Keys.Where(e => !raft.Edges.ContainsKey(e)).ToList()) { _edges[e].node.QueueFree(); _edges.Remove(e); }
         foreach (var c in _stairs.Keys.Where(c => !raft.Stairs.ContainsKey(c)).ToList()) { _stairs[c].QueueFree(); _stairs.Remove(c); }
-        foreach (var c in _roofs.Keys.Where(c => !raft.Roofs.Contains(c)).ToList()) { _roofs[c].QueueFree(); _roofs.Remove(c); }
+        foreach (var c in _ladders.Keys.Where(c => !raft.Ladders.ContainsKey(c)).ToList()) { _ladders[c].QueueFree(); _ladders.Remove(c); }
     }
+
+    (int, int, int) _built;
+    readonly Dictionary<Cell, Node3D> _ladders = [];
+    public static Node3D Slope(Raft raft, Cell c, Cell? added = null) => Props.Slope((u, v) => raft.RiseAt(c, u, v, added), s => raft.Eaves(c, s, added));
 
     static void Open(Node3D s, bool open) => (s.GetNode<Node3D>("Open").Visible, s.GetNode<Node3D>("Closed").Visible) = (open, !open);
 
@@ -211,7 +225,7 @@ public partial class RaftView : Node3D
     {
         var c = s.Square.ToLocal();
         var n = Raft.Normal(s.Side);
-        bool turned = s.OnEdge || s.Piece == Piece.Stairs;
+        bool turned = s.OnEdge || s.Piece is Piece.Stairs or Piece.Ladder;
         var at = new Vector3(c.X, s.Level * Raft.Storey, c.Y) + (s.OnEdge ? new Vector3(n.X, 0, n.Y) * Square.Half : Vector3.Zero);
         return new Transform3D(turned ? new Basis(Vector3.Up, -Mathf.Atan2(n.Y, n.X)) : Basis.Identity, at);
     }

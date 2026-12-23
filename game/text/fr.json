@@ -146,6 +146,8 @@
   "piece.LowWall": "Demi-mur",
   "piece.Gate": "Portillon",
   "piece.Net": "Filet de récolte",
+  "piece.Ladder": "Échelle",
+  "piece.Slope": "Toit en pente",
   "pieces.title": "CONSTRUIRE",
   "craft.place": "Placer",
   "debris.Plank": "planches",

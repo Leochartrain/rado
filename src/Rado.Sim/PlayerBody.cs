@@ -40,6 +40,8 @@ public sealed class PlayerBody(World world)
     public bool Underwater => Submersion > 0.05f;
     /// <summary>Among the kelp, well under the surface: nothing big can follow.</summary>
     public bool Hidden => Swimming && Submersion > 1.5f && Head.Y < Seabed.HeightAt(Head.X, Head.Z) + 7 && Seabed.KelpAt(Head.X, Head.Z) > 0.5f;
+    /// <summary>The ladder one hangs on: the square it stands in, and the side it leans on.</summary>
+    public (Cell cell, int side)? Rungs { get; private set; }
     public bool CanClimb => (Swimming && Submersion < 0.7f || Ashore) && NearestTile(OnRaft) is var (_, d) && d < ClimbReach;
 
     internal void Step(float dt, in Intents i)
@@ -61,6 +63,8 @@ public sealed class PlayerBody(World world)
         var f = Vector2.Normalize(new Vector2(fwd.X, fwd.Z));
         var wish = f * i.Move.Y + new Vector2(-f.Y, f.X) * i.Move.X;
         if (wish.LengthSquared() > 1) wish = Vector2.Normalize(wish);
+        Rungs ??= Grab(wish, grounded);
+        if (Rungs is { } ladder) { Climb(dt, ladder, wish, i.Up); return; }
         wish *= WalkSpeed * dt;
         // On foot the deck edge stops the feet, one axis at a time so that they slide along it. So do walls, always.
         float x = Feet.X, z = Feet.Z;
@@ -110,6 +114,59 @@ public sealed class PlayerBody(World world)
         Velocity = new Vector3(0, FallSpeed * 0.7f, 0);
         world.Hook.Recall();
         world.Events.Enqueue(new(GameEventKind.Splash));
+    }
+
+    const float LadderSpeed = 1.7f, Hang = Square.Half - 0.3f;
+
+    /// <summary>The ladder one walks to: from its foot, or from the floor it leads to.</summary>
+    (Cell, int)? Grab(Vector2 wish, bool grounded)
+    {
+        if (wish.LengthSquared() < 0.04f) return null;
+        var raft = world.Raft;
+        var at = new Vector2(Feet.X, Feet.Z);
+        var square = Square.FromLocal(at.X, at.Y);
+        int level = Raft.LevelOf(Feet.Y);
+        bool Reached(Vector2 n, float least) => Vector2.Dot(at - square.ToLocal(), n) > least && MathF.Abs(Vector2.Dot(at - square.ToLocal(), new(-n.Y, n.X))) < 0.42f && Vector2.Dot(Vector2.Normalize(wish), n) > 0.6f;
+        if (raft.Ladders.TryGetValue(new(square, level), out int side) && Reached(Raft.Normal(side), Hang - 0.15f)) return (new(square, level), side);
+        if (level > 0 && grounded)
+            for (int s = 0; s < 4; s++)
+            {
+                var below = new Cell(new(square.Q + Square.Directions[s].Q, square.R + Square.Directions[s].R), level - 1);
+                if (raft.Ladders.TryGetValue(below, out int leans) && leans == (s + 2) % 4 && Reached(Raft.Normal(s), Square.Half - FeetRadius - 0.1f)) return (below, leans);
+            }
+        return null;
+    }
+
+    /// <summary>Hands and feet on the rungs: pushing toward the ladder goes up and over the top, pulling away goes down.</summary>
+    void Climb(float dt, (Cell cell, int side) ladder, Vector2 wish, bool letGo)
+    {
+        var raft = world.Raft;
+        var (n, c) = (Raft.Normal(ladder.side), ladder.cell.Square.ToLocal());
+        var across = new Vector2(-n.Y, n.X);
+        var at = new Vector2(Feet.X, Feet.Z) - c;
+        float low = ladder.cell.Level * Raft.Storey, top = low + Raft.Storey, push = Vector2.Dot(wish, n);
+        float near = Vector2.Dot(at, n), off = Vector2.Dot(at, across), y = Feet.Y;
+        FallSpeed = 0;
+        if (letGo || !raft.Ladders.ContainsKey(ladder.cell)) { Rungs = null; return; }
+        float Toward(float from, float to, float by) => from < to ? MathF.Min(to, from + by) : MathF.Max(to, from - by);
+        off = Toward(off, 0, dt);
+        if (push > 0.2f && y < top) (y, near) = (MathF.Min(top, y + push * LadderSpeed * dt), Toward(near, Hang, dt));
+        else if (push > 0.2f)
+        {
+            // Over the last rung, if there is a floor beyond and no wall in the way.
+            var beyond = new Cell(new(ladder.cell.Square.Q + Square.Directions[ladder.side].Q, ladder.cell.Square.R + Square.Directions[ladder.side].R), ladder.cell.Level + 1);
+            var next = near + push * WalkSpeed * 0.7f * dt;
+            if (raft.TileAt(beyond) != null && !raft.WallBetween(c + n * near + across * off, c + n * next + across * off, top, BodyRadius)) near = next;
+            if (near > Square.Half + FeetRadius + 0.01f) Rungs = null;
+        }
+        else if (push < -0.2f && y >= top && near > Hang + 0.01f) near = MathF.Max(Hang, near + push * WalkSpeed * 0.7f * dt);
+        else if (push < -0.2f)
+        {
+            (y, near) = (y + push * LadderSpeed * dt, Toward(near, Hang, dt));
+            if (y <= low) (y, Rungs) = (low, null);
+        }
+        var p = c + n * near + across * off;
+        Feet = new(p.X, y, p.Y);
     }
 
     bool CanStep(float x, float z, float toX, float toZ, bool grounded)
@@ -273,7 +330,7 @@ public sealed class PlayerBody(World world)
 
     public void PutOnDeck(Vector2 p)
     {
-        (Swimming, Ashore, InWater, FallSpeed, Velocity) = (false, false, 0, 0, Vector3.Zero);
+        (Swimming, Ashore, InWater, FallSpeed, Velocity, Rungs) = (false, false, 0, 0, Vector3.Zero, null);
         Feet = new Vector3(p.X, 0, p.Y);
     }
 
